@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -48,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.4"
+var serverBuildTime = "v2.11.5"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1728,7 +1729,18 @@ func initDatabase() (*sql.DB, error) {
 		user_id TEXT PRIMARY KEY,
 		last_seen INTEGER NOT NULL,
 		is_online INTEGER DEFAULT 0
-	);`
+	);
+	CREATE TABLE IF NOT EXISTS moments (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		media_url TEXT NOT NULL,
+		media_type TEXT NOT NULL,
+		caption TEXT,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_moments_expires ON moments (expires_at);
+	CREATE INDEX IF NOT EXISTS idx_moments_user ON moments (user_id);`
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
@@ -1916,6 +1928,9 @@ func main() {
 	http.HandleFunc("/api/presence", hub.handlePresenceCheck)
 	http.HandleFunc("/api/presence/offline", hub.handlePresenceOffline)
 	http.HandleFunc("/api/presence/online", hub.handlePresenceOnline)
+	http.HandleFunc("/api/moments/create", hub.handleMomentCreate)
+	http.HandleFunc("/api/moments/feed", hub.handleMomentsFeed)
+	http.HandleFunc("/api/moments/delete", hub.handleMomentDelete)
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -2304,4 +2319,281 @@ func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
 		"status":    status,
 		"last_seen": ts,
 	})
+}
+
+func (h *Hub) handleMomentCreate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		UserID    string `json:"userId"`
+		MediaURL  string `json:"mediaUrl"`
+		MediaType string `json:"mediaType"` // photo, video, text
+		Caption   string `json:"caption"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	norm := normalizeUserID(req.UserID)
+	if norm == "" {
+		http.Error(w, "Missing userId", http.StatusBadRequest)
+		return
+	}
+	if req.MediaURL == "" {
+		http.Error(w, "Missing mediaUrl", http.StatusBadRequest)
+		return
+	}
+	mediaType := strings.ToLower(strings.TrimSpace(req.MediaType))
+	if mediaType == "" {
+		mediaType = "photo"
+	}
+
+	now := time.Now().UnixMilli()
+	expiresAt := now + (24 * 60 * 60 * 1000) // 24 hours
+	momentID := fmt.Sprintf("moment-%d-%d", now, time.Now().UnixNano()%100000)
+
+	_, err := h.db.Exec(`
+		INSERT INTO moments (id, user_id, media_url, media_type, caption, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?);
+	`, momentID, norm, req.MediaURL, mediaType, req.Caption, now, expiresAt)
+	if err != nil {
+		log.Printf("❌ Failed to create moment: %v", err)
+		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Fetch author's profile
+	var displayName, avatarURL string
+	_ = h.db.QueryRow(`SELECT display_name, avatar_url FROM profiles WHERE user_id = ?`, norm).Scan(&displayName, &avatarURL)
+	if displayName == "" {
+		displayName = norm
+	}
+
+	momentPayload, _ := json.Marshal(map[string]interface{}{
+		"id":          momentID,
+		"userId":      norm,
+		"displayName": displayName,
+		"avatarUrl":   avatarURL,
+		"mediaUrl":    req.MediaURL,
+		"mediaType":   mediaType,
+		"caption":     req.Caption,
+		"createdAt":   now,
+		"expiresAt":   expiresAt,
+	})
+
+	momentEnv, _ := json.Marshal(Envelope{
+		ID:        fmt.Sprintf("env-%s", momentID),
+		From:      norm,
+		To:        "all",
+		Type:      "moment_new",
+		Payload:   momentPayload,
+		Timestamp: now,
+	})
+
+	// Broadcast to all active WebSocket clients so their story ring glows in real time!
+	h.mutex.Lock()
+	for _, clientSet := range h.clients {
+		for peer := range clientSet {
+			select {
+			case peer.Send <- momentEnv:
+			default:
+			}
+		}
+	}
+	h.mutex.Unlock()
+
+	log.Printf("✨ New 24-hour Moment posted by %s: id=%s (%s)", norm, momentID, mediaType)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write(momentPayload)
+}
+
+func (h *Hub) handleMomentsFeed(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	now := time.Now().UnixMilli()
+
+	// Clean up expired moments older than 24 hours
+	go func() {
+		if h.db != nil {
+			_, _ = h.db.Exec(`DELETE FROM moments WHERE expires_at <= ?`, now)
+		}
+	}()
+
+	rows, err := h.db.Query(`
+		SELECT m.id, m.user_id, m.media_url, m.media_type, m.caption, m.created_at, m.expires_at,
+		       COALESCE(p.display_name, m.user_id) as display_name,
+		       COALESCE(p.avatar_url, '') as avatar_url
+		FROM moments m
+		LEFT JOIN profiles p ON p.user_id = m.user_id
+		WHERE m.expires_at > ?
+		ORDER BY m.created_at ASC;
+	`, now)
+	if err != nil {
+		log.Printf("❌ Failed querying moments feed: %v", err)
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	type MomentItem struct {
+		ID        string `json:"id"`
+		MediaURL  string `json:"mediaUrl"`
+		MediaType string `json:"mediaType"`
+		Caption   string `json:"caption"`
+		CreatedAt int64  `json:"createdAt"`
+		ExpiresAt int64  `json:"expiresAt"`
+	}
+
+	type UserMoments struct {
+		UserID      string       `json:"userId"`
+		DisplayName string       `json:"displayName"`
+		AvatarURL   string       `json:"avatarUrl"`
+		LatestTime  int64        `json:"latestTime"`
+		Items       []MomentItem `json:"items"`
+	}
+
+	userMap := make(map[string]*UserMoments)
+	var orderedUserIDs []string
+
+	for rows.Next() {
+		var id, uid, mediaUrl, mediaType string
+		var caption sql.NullString
+		var createdAt, expiresAt int64
+		var dispName, avatarUrl string
+		if err := rows.Scan(&id, &uid, &mediaUrl, &mediaType, &caption, &createdAt, &expiresAt, &dispName, &avatarUrl); err != nil {
+			continue
+		}
+
+		item := MomentItem{
+			ID:        id,
+			MediaURL:  mediaUrl,
+			MediaType: mediaType,
+			Caption:   caption.String,
+			CreatedAt: createdAt,
+			ExpiresAt: expiresAt,
+		}
+
+		if uMoments, exists := userMap[uid]; exists {
+			uMoments.Items = append(uMoments.Items, item)
+			if createdAt > uMoments.LatestTime {
+				uMoments.LatestTime = createdAt
+			}
+		} else {
+			uMoments = &UserMoments{
+				UserID:      uid,
+				DisplayName: dispName,
+				AvatarURL:   avatarUrl,
+				LatestTime:  createdAt,
+				Items:       []MomentItem{item},
+			}
+			userMap[uid] = uMoments
+			orderedUserIDs = append(orderedUserIDs, uid)
+		}
+	}
+
+	// Sort users by latest moment time descending
+	sort.Slice(orderedUserIDs, func(i, j int) bool {
+		return userMap[orderedUserIDs[i]].LatestTime > userMap[orderedUserIDs[j]].LatestTime
+	})
+
+	var feedList []*UserMoments
+	for _, uid := range orderedUserIDs {
+		feedList = append(feedList, userMap[uid])
+	}
+	if feedList == nil {
+		feedList = []*UserMoments{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"moments": feedList,
+	})
+}
+
+func (h *Hub) handleMomentDelete(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	var req struct {
+		ID     string `json:"id"`
+		UserID string `json:"userId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		req.ID = r.URL.Query().Get("id")
+		req.UserID = r.URL.Query().Get("userId")
+	}
+
+	norm := normalizeUserID(req.UserID)
+	if req.ID == "" || norm == "" {
+		http.Error(w, "Missing id or userId", http.StatusBadRequest)
+		return
+	}
+
+	targetPrefix := norm
+	if strings.Contains(norm, "@") {
+		targetPrefix = strings.Split(norm, "@")[0]
+	}
+
+	res, err := h.db.Exec(`
+		DELETE FROM moments 
+		WHERE id = ? AND (user_id = ? OR user_id = ? OR user_id LIKE ?);
+	`, req.ID, norm, targetPrefix, targetPrefix+"@%")
+	if err != nil {
+		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	rowsAffected, _ := res.RowsAffected()
+	if rowsAffected > 0 {
+		deletePayload, _ := json.Marshal(map[string]interface{}{
+			"id":     req.ID,
+			"userId": norm,
+		})
+		delEnv, _ := json.Marshal(Envelope{
+			ID:        fmt.Sprintf("del-%s", req.ID),
+			From:      norm,
+			To:        "all",
+			Type:      "moment_deleted",
+			Payload:   deletePayload,
+			Timestamp: time.Now().UnixMilli(),
+		})
+		h.mutex.Lock()
+		for _, clientSet := range h.clients {
+			for peer := range clientSet {
+				select {
+				case peer.Send <- delEnv:
+				default:
+				}
+			}
+		}
+		h.mutex.Unlock()
+		log.Printf("🗑️ Moment deleted: %s by %s", req.ID, norm)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`{"status":"ok"}`))
 }

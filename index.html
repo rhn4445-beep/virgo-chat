@@ -288,6 +288,244 @@
       white-space: nowrap;
     }
 
+    /* 24-HOUR MOMENTS & STORY VIEWER */
+    .story-ring.active-mine {
+      box-shadow: 0 0 14px rgba(245, 197, 66, 0.7);
+      border: 2px solid var(--virgo-gold-bright);
+      position: relative;
+    }
+    .story-ring.seen {
+      background: rgba(255, 255, 255, 0.15);
+      box-shadow: none;
+    }
+    .story-add-badge {
+      position: absolute;
+      bottom: -2px;
+      right: -2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--virgo-gold-bright);
+      color: #06090e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      border: 2px solid var(--bg-main);
+    }
+    .story-viewer-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      backdrop-filter: blur(16px);
+      z-index: 100000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .story-viewer-backdrop {
+      position: absolute;
+      inset: 0;
+    }
+    .story-viewer-card {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      height: 94vh;
+      max-height: 820px;
+      background: #06090e;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(245, 197, 66, 0.25);
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.8), 0 0 25px rgba(245, 197, 66, 0.15);
+      display: flex;
+      flex-direction: column;
+      z-index: 2;
+    }
+    .story-progress-container {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      gap: 5px;
+      z-index: 10;
+    }
+    .story-progress-bar {
+      flex: 1;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.28);
+      border-radius: 2px;
+      overflow: hidden;
+      position: relative;
+    }
+    .story-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #fff;
+      border-radius: 2px;
+      transition: width 0.1s linear;
+    }
+    .story-viewer-header {
+      position: absolute;
+      top: 24px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 10;
+      background: linear-gradient(180deg, rgba(0,0,0,0.6) 0%, transparent 100%);
+      padding-bottom: 10px;
+    }
+    .story-viewer-author {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .story-viewer-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1.5px solid var(--virgo-gold-bright);
+      object-fit: cover;
+      background: #111;
+    }
+    .story-viewer-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+    }
+    .story-viewer-time {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.7);
+    }
+    .story-viewer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .story-action-btn {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.2s;
+    }
+    .story-action-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+    .story-media-stage {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      position: relative;
+      overflow: hidden;
+    }
+    .story-media-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .story-media-video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .story-media-text {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 28px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: #fff;
+      word-break: break-word;
+    }
+    .story-tap-left, .story-tap-right {
+      position: absolute;
+      top: 60px;
+      bottom: 80px;
+      width: 40%;
+      z-index: 5;
+      cursor: pointer;
+    }
+    .story-tap-left { left: 0; }
+    .story-tap-right { right: 0; }
+    .story-viewer-caption {
+      position: absolute;
+      bottom: 74px;
+      left: 14px;
+      right: 14px;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px 14px;
+      color: #fff;
+      font-size: 13.5px;
+      z-index: 10;
+      text-align: center;
+      line-height: 1.4;
+    }
+    .story-reply-bar {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+    }
+    .story-reply-bar input {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 22px;
+      padding: 10px 16px;
+      color: #fff;
+      font-size: 13.5px;
+      outline: none;
+      backdrop-filter: blur(10px);
+    }
+    .story-reply-bar input:focus {
+      border-color: var(--virgo-gold-bright);
+    }
+    .story-reply-send {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(245, 197, 66, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: transform 0.2s;
+    }
+    .story-reply-send:hover {
+      transform: scale(1.08);
+    }
+
     /* FILTER CHIPS */
     .filter-chips {
       display: flex;
@@ -3334,17 +3572,11 @@
 
     <!-- HORIZONTAL MOMENTS / STORIES BAR -->
     <div id="stories-container">
-      <div class="story-item" onclick="openCameraModal()">
+      <div class="story-item" onclick="openCameraModal(true)">
         <div class="story-ring add">
           <svg style="width:20px;height:20px;fill:var(--virgo-gold-bright);" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
         </div>
         <span class="story-name">Add Story</span>
-      </div>
-      <div class="story-item" onclick="alert('Virgo Starlight Feed active.')">
-        <div class="story-ring">
-          <img class="story-avatar" src="icon.png?v=celestial" alt="Virgo">
-        </div>
-        <span class="story-name">Virgo ✦</span>
       </div>
     </div>
 
@@ -3360,12 +3592,13 @@
 
     <!-- UPDATES / MOMENTS TAB VIEW -->
     <div id="updates-tab-view" style="display:none;flex:1;overflow-y:auto;padding:16px;">
-      <div style="background:var(--bg-card);border:1px solid var(--border-starlight);border-radius:14px;padding:16px;display:flex;align-items:center;gap:12px;cursor:pointer;" onclick="openCameraModal()">
+      <div style="background:var(--bg-card);border:1px solid var(--border-starlight);border-radius:14px;padding:16px;display:flex;align-items:center;gap:12px;cursor:pointer;" onclick="handleMyStoryClick()">
         <img id="status-user-avatar" src="icon.png?v=celestial" style="width:48px;height:48px;border-radius:50%;border:1.5px solid var(--virgo-gold);">
-        <div>
+        <div style="flex:1;">
           <div style="font-weight:600;font-size:15px;color:#fff;">My Moment</div>
-          <div style="font-size:12px;color:var(--text-muted);">Share an update with your contacts</div>
+          <div id="status-user-sub" style="font-size:12px;color:var(--text-muted);">Share an update with your contacts</div>
         </div>
+        <button onclick="event.stopPropagation(); openCameraModal(true);" style="background:var(--virgo-gold);border:none;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:#06090e;font-size:18px;font-weight:700;cursor:pointer;" title="Add new moment">+</button>
       </div>
       <div style="margin-top:22px;font-size:11.5px;font-weight:700;color:var(--virgo-gold-bright);text-transform:uppercase;letter-spacing:0.5px;">Recent Moments</div>
       <div id="status-posts" style="margin-top:12px;display:flex;flex-direction:column;gap:10px;"></div>
@@ -4207,6 +4440,84 @@
     </div>
   </div>
 
+  <!-- FULLSCREEN 24H STORY VIEWER MODAL -->
+  <div id="story-viewer-modal" class="story-viewer-modal" style="display:none;">
+    <div class="story-viewer-backdrop" onclick="closeStoryViewer()"></div>
+    <div class="story-viewer-card" id="story-viewer-card">
+      <!-- Progress Bars Bar -->
+      <div class="story-progress-container" id="story-progress-container"></div>
+      
+      <!-- Header -->
+      <div class="story-viewer-header">
+        <div class="story-viewer-author" onclick="event.stopPropagation()">
+          <img id="story-viewer-avatar" src="icon.png?v=celestial" class="story-viewer-avatar">
+          <div>
+            <div id="story-viewer-name" class="story-viewer-name">User Name</div>
+            <div id="story-viewer-time" class="story-viewer-time">Just now</div>
+          </div>
+        </div>
+        <div class="story-viewer-actions" onclick="event.stopPropagation()">
+          <button id="story-delete-btn" class="story-action-btn" onclick="deleteCurrentStory()" title="Delete Story" style="display:none;">
+            <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:#fca5a5;"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+          </button>
+          <button class="story-action-btn" onclick="closeStoryViewer()" title="Close">
+            <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Media Stage -->
+      <div class="story-media-stage" id="story-media-stage"></div>
+
+      <!-- Tap Zones for navigation (left = prev, right = next) -->
+      <div class="story-tap-left" onclick="prevStoryItem()" onmousedown="pauseStoryTimer()" onmouseup="resumeStoryTimer()" ontouchstart="pauseStoryTimer()" ontouchend="resumeStoryTimer()"></div>
+      <div class="story-tap-right" onclick="nextStoryItem()" onmousedown="pauseStoryTimer()" onmouseup="resumeStoryTimer()" ontouchstart="pauseStoryTimer()" ontouchend="resumeStoryTimer()"></div>
+
+      <!-- Caption bar -->
+      <div id="story-viewer-caption" class="story-viewer-caption" style="display:none;"></div>
+
+      <!-- Reply to Story Bar (when viewing other people's story) -->
+      <div id="story-reply-bar" class="story-reply-bar" style="display:none;" onclick="event.stopPropagation()">
+        <input type="text" id="story-reply-input" placeholder="Reply to story..." onkeydown="if(event.key==='Enter') sendStoryReply()">
+        <button onclick="sendStoryReply()" class="story-reply-send">
+          <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:var(--virgo-gold-bright);"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEXT MOMENT CREATION MODAL -->
+  <div id="text-moment-modal" class="virgo-modal" style="display:none;align-items:center;justify-content:center;">
+    <div class="virgo-dialog" style="max-width:380px;width:92%;padding:22px;border-radius:18px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <div style="font-size:17px;font-weight:700;color:#fff;display:flex;align-items:center;gap:8px;">
+          <span>✍️</span> New Text Moment
+        </div>
+        <button onclick="closeTextMomentModal()" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+      </div>
+
+      <!-- Live Preview Card with selectable background gradient -->
+      <div id="text-moment-preview" style="min-height:160px;border-radius:14px;padding:20px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg, #1e1b4b, #312e81);margin-bottom:14px;border:1px solid rgba(255,255,255,0.15);">
+        <textarea id="text-moment-input" placeholder="What's on your mind?..." maxlength="280" oninput="updateTextMomentPreview(this.value)" style="width:100%;height:120px;background:transparent;border:none;color:#fff;font-size:18px;font-weight:700;text-align:center;resize:none;outline:none;font-family:inherit;line-height:1.4;"></textarea>
+      </div>
+
+      <!-- Color Selector -->
+      <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:18px;">
+        <button onclick="setTextMomentTheme('#1e1b4b, #312e81', this)" class="theme-dot active" style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg, #1e1b4b, #312e81);border:2px solid #fff;cursor:pointer;"></button>
+        <button onclick="setTextMomentTheme('#06090e, #1a1608', this)" class="theme-dot" style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg, #06090e, #1a1608);border:2px solid rgba(255,255,255,0.2);cursor:pointer;"></button>
+        <button onclick="setTextMomentTheme('#064e3b, #047857', this)" class="theme-dot" style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg, #064e3b, #047857);border:2px solid rgba(255,255,255,0.2);cursor:pointer;"></button>
+        <button onclick="setTextMomentTheme('#831843, #be185d', this)" class="theme-dot" style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg, #831843, #be185d);border:2px solid rgba(255,255,255,0.2);cursor:pointer;"></button>
+        <button onclick="setTextMomentTheme('#701a75, #a21caf', this)" class="theme-dot" style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg, #701a75, #a21caf);border:2px solid rgba(255,255,255,0.2);cursor:pointer;"></button>
+      </div>
+
+      <!-- Action Buttons -->
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button onclick="closeTextMomentModal()" style="flex:1;background:rgba(255,255,255,0.06);border:1px solid var(--border-starlight);color:var(--text-muted);border-radius:12px;padding:12px;font-weight:600;font-size:13.5px;cursor:pointer;">Cancel</button>
+        <button onclick="submitTextMoment()" style="flex:1.5;background:linear-gradient(135deg,var(--virgo-gold-bright),var(--virgo-gold));color:#06090e;border:none;border-radius:12px;padding:12px;font-weight:700;font-size:13.5px;cursor:pointer;">Share to Story ✦</button>
+      </div>
+    </div>
+  </div>
+
   <!-- INCOMING CALL MODAL -->
   <div class="virgo-modal" id="incoming-call-modal" style="display:none;align-items:center;justify-content:center;z-index:99999;">
     <div class="virgo-dialog" style="max-width:340px;width:90%;text-align:center;padding:28px 24px;">
@@ -4325,7 +4636,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.4";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.5";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4441,6 +4752,7 @@
               }
             }).catch(() => {});
         }
+        fetchMomentsFeed();
       }
     };
 
@@ -4993,6 +5305,7 @@
               }
             }).catch(() => {});
         }
+        fetchMomentsFeed();
       }
     });
 
@@ -5604,6 +5917,11 @@
       } catch(e) {}
 
       try {
+        fetchMomentsFeed();
+        setInterval(fetchMomentsFeed, 45000);
+      } catch(e) {}
+
+      try {
         subscribeToPushNotifications();
       } catch(e) {}
 
@@ -5678,8 +5996,8 @@
           fab.setAttribute("title", "Start New Chat");
           fab.innerHTML = `<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 10h-5v5h-2v-5H6v-2h5V5h2v5h5v2z"/></svg>`;
         } else if (tab === "updates") {
-          fab.setAttribute("onclick", "openCameraModal()");
-          fab.setAttribute("title", "Camera");
+          fab.setAttribute("onclick", "openCameraModal(true)");
+          fab.setAttribute("title", "Add Story");
           fab.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>`;
         } else if (tab === "calls") {
           fab.setAttribute("onclick", "openNewCallModal()");
@@ -5689,6 +6007,9 @@
       }
 
       document.getElementById("updates-tab-view").style.display = tab === "updates" ? "block" : "none";
+      if (tab === "updates") {
+        fetchMomentsFeed();
+      }
       document.getElementById("calls-tab-view").style.display = tab === "calls" ? "block" : "none";
       if (tab === "calls") {
         renderCallLogs();
@@ -5711,17 +6032,7 @@
     }
 
     function promptNewStatusUpdate() {
-      const text = prompt("Post a Moment on Virgo:");
-      if (text && text.trim()) {
-        const posts = document.getElementById("status-posts");
-        posts.innerHTML = `
-          <div style="background:var(--bg-card);border:1px solid var(--border-starlight);border-radius:12px;padding:14px;">
-            <div style="font-weight:700;color:var(--virgo-gold-bright);">${myId}</div>
-            <div style="color:#fff;margin-top:4px;">${text.trim()}</div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Just now</div>
-          </div>
-        ` + posts.innerHTML;
-      }
+      openTextMomentModal();
     }
 
     // TOAST NOTIFICATION HELPER
@@ -7127,8 +7438,681 @@
       }
     }
 
-    // CAMERA & MOMENTS FUNCTIONS
-    function openCameraModal() {
+    // ==========================================
+    // 24-HOUR MOMENTS & STORY VIEWER ENGINE
+    // ==========================================
+    let cachedMomentsFeed = [];
+    let currentStoryUser = null;
+    let currentStoryIndex = 0;
+    let storyProgressStart = 0;
+    let storyProgressDuration = 5000;
+    let storyProgressElapsed = 0;
+    let isStoryPaused = false;
+    let storyAnimFrame = null;
+    let selectedTextMomentGradient = "linear-gradient(135deg, #1e1b4b, #312e81)";
+    let isMomentsAction = false;
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function formatTimeAgo(timestamp) {
+      if (!timestamp) return "Just now";
+      const diffSec = Math.floor((Date.now() - Number(timestamp)) / 1000);
+      if (diffSec < 60) return "Just now";
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      return `${Math.floor(diffSec / 86400)}d ago`;
+    }
+
+    function getViewedStoryIds() {
+      try {
+        return JSON.parse(localStorage.getItem("virgo_viewed_moments") || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function markStoryItemAsViewed(itemId) {
+      if (!itemId) return;
+      try {
+        const viewed = getViewedStoryIds();
+        if (!viewed.includes(itemId)) {
+          viewed.push(itemId);
+          localStorage.setItem("virgo_viewed_moments", JSON.stringify(viewed.slice(-500)));
+        }
+      } catch {}
+    }
+
+    function hasUserUnviewedMoments(userMoments) {
+      if (!userMoments || !userMoments.items || userMoments.items.length === 0) return false;
+      const viewed = getViewedStoryIds();
+      return userMoments.items.some(item => !viewed.includes(item.id));
+    }
+
+    async function fetchMomentsFeed() {
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/moments/feed`);
+        if (!res.ok) return;
+        const data = await res.json();
+        cachedMomentsFeed = Array.isArray(data.moments) ? data.moments : [];
+        renderStoriesBar();
+        renderUpdatesTabView();
+      } catch (err) {
+        console.warn("fetchMomentsFeed error:", err);
+      }
+    }
+
+    function renderStoriesBar() {
+      const container = document.getElementById("stories-container");
+      if (!container) return;
+
+      const myMoments = cachedMomentsFeed.find(u => isSameUser(u.userId, myId));
+      const otherMoments = cachedMomentsFeed.filter(u => !isSameUser(u.userId, myId));
+
+      let html = "";
+
+      // 1. My Story Slot
+      if (myMoments && myMoments.items && myMoments.items.length > 0) {
+        const myAvatar = myMoments.avatarUrl || "icon.png?v=celestial";
+        html += `
+          <div class="story-item" onclick="handleMyStoryClick()" title="View your 24h story">
+            <div class="story-ring active-mine">
+              <img class="story-avatar" src="${myAvatar}" alt="My Story" onerror="this.src='icon.png?v=celestial'">
+              <div class="story-add-badge" onclick="event.stopPropagation(); openCameraModal(true);" title="Add new moment">+</div>
+            </div>
+            <span class="story-name">Your Story</span>
+          </div>
+        `;
+      } else {
+        html += `
+          <div class="story-item" onclick="openCameraModal(true)" title="Add to story">
+            <div class="story-ring add">
+              <svg style="width:20px;height:20px;fill:var(--virgo-gold-bright);" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+            </div>
+            <span class="story-name">Add Story</span>
+          </div>
+        `;
+      }
+
+      // 2. Contacts' Stories Slots
+      for (const u of otherMoments) {
+        const unviewed = hasUserUnviewedMoments(u);
+        const ringClass = unviewed ? "story-ring" : "story-ring seen";
+        const avatar = u.avatarUrl || "icon.png?v=celestial";
+        const name = u.displayName || (u.userId.includes("@") ? u.userId.split("@")[0] : u.userId);
+        const safeUid = escapeHtml(u.userId);
+
+        html += `
+          <div class="story-item" onclick="viewUserStory('${safeUid}')" title="${escapeHtml(name)}'s story">
+            <div class="${ringClass}">
+              <img class="story-avatar" src="${avatar}" alt="${escapeHtml(name)}" onerror="this.src='icon.png?v=celestial'">
+            </div>
+            <span class="story-name">${escapeHtml(name)}</span>
+          </div>
+        `;
+      }
+
+      container.innerHTML = html;
+    }
+
+    function handleMyStoryClick() {
+      const myMoments = cachedMomentsFeed.find(u => isSameUser(u.userId, myId));
+      if (myMoments && myMoments.items && myMoments.items.length > 0) {
+        viewUserStory(myId, 0);
+      } else {
+        openCameraModal(true);
+      }
+    }
+
+    function renderUpdatesTabView() {
+      const container = document.getElementById("status-posts");
+      const myAvatarEl = document.getElementById("status-user-avatar");
+      const mySubEl = document.getElementById("status-user-sub");
+      if (!container) return;
+
+      const myMoments = cachedMomentsFeed.find(u => isSameUser(u.userId, myId));
+      if (myMoments && myMoments.items && myMoments.items.length > 0) {
+        if (myAvatarEl && myMoments.avatarUrl) myAvatarEl.src = myMoments.avatarUrl;
+        if (mySubEl) mySubEl.innerText = `${myMoments.items.length} active moment${myMoments.items.length > 1 ? 's' : ''} • Tap to view`;
+      } else {
+        if (mySubEl) mySubEl.innerText = "Share an update with your contacts";
+      }
+
+      const otherMoments = cachedMomentsFeed.filter(u => !isSameUser(u.userId, myId));
+
+      if (otherMoments.length === 0 && (!myMoments || myMoments.items.length === 0)) {
+        container.innerHTML = `
+          <div style="text-align:center;padding:36px 16px;color:var(--text-muted);font-size:13.5px;">
+            <div style="font-size:36px;margin-bottom:10px;">✦</div>
+            <div style="color:#fff;font-weight:600;margin-bottom:4px;">No Recent Moments</div>
+            <div>Updates disappear after 24 hours. Be the first to share!</div>
+          </div>
+        `;
+        return;
+      }
+
+      let html = "";
+      for (const u of otherMoments) {
+        const avatar = u.avatarUrl || "icon.png?v=celestial";
+        const name = u.displayName || (u.userId.includes("@") ? u.userId.split("@")[0] : u.userId);
+        const latestItem = u.items[u.items.length - 1];
+        const timeAgo = formatTimeAgo(latestItem ? latestItem.createdAt : u.latestTime);
+        const unviewed = hasUserUnviewedMoments(u);
+        const ringBorder = unviewed ? "border:2px solid var(--virgo-gold-bright);box-shadow:0 0 10px rgba(245,197,66,0.5);" : "border:1.5px solid rgba(255,255,255,0.25);";
+        const safeUid = escapeHtml(u.userId);
+
+        html += `
+          <div style="background:var(--bg-card);border:1px solid var(--border-starlight);border-radius:14px;padding:14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:transform 0.15s, background 0.15s;" onclick="viewUserStory('${safeUid}')">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <img src="${avatar}" style="width:46px;height:46px;border-radius:50%;object-fit:cover;${ringBorder}" onerror="this.src='icon.png?v=celestial'">
+              <div>
+                <div style="font-weight:700;font-size:15px;color:#fff;">${escapeHtml(name)}</div>
+                <div style="font-size:12px;color:var(--text-muted);">${u.items.length} moment${u.items.length > 1 ? 's' : ''} • ${timeAgo}</div>
+              </div>
+            </div>
+            <button style="background:rgba(245,197,66,0.12);border:1px solid rgba(245,197,66,0.3);color:var(--virgo-gold-bright);border-radius:10px;padding:6px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">View</button>
+          </div>
+        `;
+      }
+
+      container.innerHTML = html;
+    }
+
+    function viewUserStory(userId, startIndex = 0) {
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, userId));
+      if (!userCluster || !userCluster.items || userCluster.items.length === 0) {
+        showToast("No active moments found.", "info");
+        return;
+      }
+
+      currentStoryUser = userCluster.userId;
+
+      if (startIndex === 0) {
+        const viewed = getViewedStoryIds();
+        const firstUnviewedIdx = userCluster.items.findIndex(it => !viewed.includes(it.id));
+        currentStoryIndex = firstUnviewedIdx >= 0 ? firstUnviewedIdx : 0;
+      } else {
+        currentStoryIndex = Math.max(0, Math.min(startIndex, userCluster.items.length - 1));
+      }
+
+      const modal = document.getElementById("story-viewer-modal");
+      if (modal) modal.style.display = "flex";
+
+      renderCurrentStoryItem();
+    }
+
+    function closeStoryViewer() {
+      clearStoryTimers();
+      const modal = document.getElementById("story-viewer-modal");
+      if (modal) modal.style.display = "none";
+      const stage = document.getElementById("story-media-stage");
+      if (stage) stage.innerHTML = "";
+      currentStoryUser = null;
+      currentStoryIndex = 0;
+      renderStoriesBar();
+      renderUpdatesTabView();
+    }
+
+    function clearStoryTimers() {
+      if (storyAnimFrame) {
+        cancelAnimationFrame(storyAnimFrame);
+        storyAnimFrame = null;
+      }
+      isStoryPaused = false;
+      storyProgressElapsed = 0;
+    }
+
+    function renderCurrentStoryItem() {
+      clearStoryTimers();
+
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, currentStoryUser));
+      if (!userCluster || !userCluster.items[currentStoryIndex]) {
+        closeStoryViewer();
+        return;
+      }
+
+      const item = userCluster.items[currentStoryIndex];
+      markStoryItemAsViewed(item.id);
+
+      const avatarEl = document.getElementById("story-viewer-avatar");
+      const nameEl = document.getElementById("story-viewer-name");
+      const timeEl = document.getElementById("story-viewer-time");
+      const deleteBtn = document.getElementById("story-delete-btn");
+      const replyBar = document.getElementById("story-reply-bar");
+      const captionEl = document.getElementById("story-viewer-caption");
+
+      if (avatarEl) avatarEl.src = userCluster.avatarUrl || "icon.png?v=celestial";
+      if (nameEl) nameEl.innerText = userCluster.displayName || userCluster.userId;
+      if (timeEl) timeEl.innerText = formatTimeAgo(item.createdAt);
+
+      const isMine = isSameUser(userCluster.userId, myId);
+      if (deleteBtn) deleteBtn.style.display = isMine ? "flex" : "none";
+      if (replyBar) replyBar.style.display = isMine ? "none" : "flex";
+
+      // Render Progress Bars
+      const progressContainer = document.getElementById("story-progress-container");
+      if (progressContainer) {
+        progressContainer.innerHTML = "";
+        userCluster.items.forEach((it, idx) => {
+          const bar = document.createElement("div");
+          bar.className = "story-progress-bar";
+          const fill = document.createElement("div");
+          fill.className = "story-progress-fill";
+          fill.id = `story-prog-fill-${idx}`;
+          if (idx < currentStoryIndex) {
+            fill.style.width = "100%";
+          } else {
+            fill.style.width = "0%";
+          }
+          bar.appendChild(fill);
+          progressContainer.appendChild(bar);
+        });
+      }
+
+      // Handle Caption
+      if (captionEl) {
+        if (item.caption && item.mediaType !== "text") {
+          captionEl.innerText = item.caption;
+          captionEl.style.display = "block";
+        } else {
+          captionEl.style.display = "none";
+        }
+      }
+
+      // Render Stage Content
+      const stage = document.getElementById("story-media-stage");
+      if (!stage) return;
+      stage.innerHTML = "";
+
+      const mediaType = (item.mediaType || "photo").toLowerCase();
+
+      if (mediaType === "video") {
+        const video = document.createElement("video");
+        video.className = "story-media-video";
+        video.src = item.mediaUrl;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.controls = false;
+        stage.appendChild(video);
+
+        video.onloadedmetadata = () => {
+          const durMs = (video.duration && !isNaN(video.duration)) ? Math.round(video.duration * 1000) : 10000;
+          startStoryProgress(durMs, video);
+        };
+        video.onended = () => {
+          nextStoryItem();
+        };
+        video.onerror = () => {
+          startStoryProgress(5000);
+        };
+        video.play().catch(() => {
+          video.muted = true;
+          video.play().catch(() => {});
+          startStoryProgress(5000);
+        });
+      } else if (mediaType === "text") {
+        const textDiv = document.createElement("div");
+        textDiv.className = "story-media-text";
+        textDiv.style.background = item.mediaUrl.startsWith("linear-gradient") ? item.mediaUrl : "linear-gradient(135deg, #1e1b4b, #312e81)";
+        textDiv.innerText = item.caption || "";
+        stage.appendChild(textDiv);
+        startStoryProgress(5000);
+      } else {
+        const img = document.createElement("img");
+        img.className = "story-media-img";
+        img.src = item.mediaUrl;
+        stage.appendChild(img);
+        startStoryProgress(5000);
+      }
+    }
+
+    function startStoryProgress(durationMs, videoEl = null) {
+      storyProgressDuration = durationMs;
+      storyProgressStart = performance.now();
+      storyProgressElapsed = 0;
+      isStoryPaused = false;
+
+      const fill = document.getElementById(`story-prog-fill-${currentStoryIndex}`);
+
+      function step(now) {
+        if (isStoryPaused) {
+          storyAnimFrame = requestAnimationFrame(step);
+          return;
+        }
+        const elapsed = storyProgressElapsed + (now - storyProgressStart);
+        const progress = Math.min(1, elapsed / storyProgressDuration);
+        if (fill) {
+          fill.style.width = (progress * 100) + "%";
+        }
+
+        if (progress >= 1) {
+          nextStoryItem();
+        } else {
+          storyAnimFrame = requestAnimationFrame(step);
+        }
+      }
+
+      storyAnimFrame = requestAnimationFrame(step);
+    }
+
+    function pauseStoryTimer() {
+      if (isStoryPaused) return;
+      isStoryPaused = true;
+      storyProgressElapsed += performance.now() - storyProgressStart;
+      if (storyAnimFrame) cancelAnimationFrame(storyAnimFrame);
+      const video = document.querySelector("#story-media-stage video");
+      if (video && !video.paused) {
+        video.pause();
+      }
+    }
+
+    function resumeStoryTimer() {
+      if (!isStoryPaused) return;
+      isStoryPaused = false;
+      storyProgressStart = performance.now();
+      const video = document.querySelector("#story-media-stage video");
+      if (video && video.paused) {
+        video.play().catch(() => {});
+      }
+      const fill = document.getElementById(`story-prog-fill-${currentStoryIndex}`);
+      function step(now) {
+        if (isStoryPaused) {
+          storyAnimFrame = requestAnimationFrame(step);
+          return;
+        }
+        const elapsed = storyProgressElapsed + (now - storyProgressStart);
+        const progress = Math.min(1, elapsed / storyProgressDuration);
+        if (fill) fill.style.width = (progress * 100) + "%";
+        if (progress >= 1) {
+          nextStoryItem();
+        } else {
+          storyAnimFrame = requestAnimationFrame(step);
+        }
+      }
+      storyAnimFrame = requestAnimationFrame(step);
+    }
+
+    function nextStoryItem() {
+      clearStoryTimers();
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, currentStoryUser));
+      if (!userCluster) {
+        closeStoryViewer();
+        return;
+      }
+
+      if (currentStoryIndex < userCluster.items.length - 1) {
+        currentStoryIndex++;
+        renderCurrentStoryItem();
+      } else {
+        const userIndex = cachedMomentsFeed.findIndex(u => isSameUser(u.userId, currentStoryUser));
+        if (userIndex >= 0 && userIndex < cachedMomentsFeed.length - 1) {
+          const nextUser = cachedMomentsFeed[userIndex + 1];
+          viewUserStory(nextUser.userId, 0);
+        } else {
+          closeStoryViewer();
+        }
+      }
+    }
+
+    function prevStoryItem() {
+      clearStoryTimers();
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, currentStoryUser));
+      if (!userCluster) {
+        closeStoryViewer();
+        return;
+      }
+
+      if (currentStoryIndex > 0) {
+        currentStoryIndex--;
+        renderCurrentStoryItem();
+      } else {
+        const userIndex = cachedMomentsFeed.findIndex(u => isSameUser(u.userId, currentStoryUser));
+        if (userIndex > 0) {
+          const prevUser = cachedMomentsFeed[userIndex - 1];
+          viewUserStory(prevUser.userId, prevUser.items.length - 1);
+        } else {
+          renderCurrentStoryItem();
+        }
+      }
+    }
+
+    async function deleteCurrentStory() {
+      pauseStoryTimer();
+      if (!confirm("Delete this moment?")) {
+        resumeStoryTimer();
+        return;
+      }
+
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, currentStoryUser));
+      if (!userCluster || !userCluster.items[currentStoryIndex]) {
+        resumeStoryTimer();
+        return;
+      }
+
+      const item = userCluster.items[currentStoryIndex];
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/moments/delete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.id, userId: myId })
+        });
+        if (res.ok) {
+          showToast("Moment deleted.", "info");
+          userCluster.items.splice(currentStoryIndex, 1);
+          if (userCluster.items.length === 0) {
+            cachedMomentsFeed = cachedMomentsFeed.filter(u => !isSameUser(u.userId, currentStoryUser));
+            closeStoryViewer();
+          } else {
+            if (currentStoryIndex >= userCluster.items.length) {
+              currentStoryIndex = userCluster.items.length - 1;
+            }
+            renderCurrentStoryItem();
+          }
+          renderStoriesBar();
+          renderUpdatesTabView();
+        } else {
+          alert("Failed to delete moment.");
+          resumeStoryTimer();
+        }
+      } catch (err) {
+        alert("Delete error: " + err.message);
+        resumeStoryTimer();
+      }
+    }
+
+    async function sendStoryReply() {
+      const input = document.getElementById("story-reply-input");
+      if (!input || !input.value.trim() || !currentStoryUser) return;
+      const replyText = input.value.trim();
+      input.value = "";
+
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, currentStoryUser));
+      const item = userCluster ? userCluster.items[currentStoryIndex] : null;
+      const snippet = item ? (item.mediaType === "text" ? `"${(item.caption||'').slice(0, 30)}..."` : `[${item.mediaType}]`) : "";
+      const formattedMsg = `💬 Replying to your Story ${snippet}: ${replyText}`;
+
+      await sendDirectTextMessage(currentStoryUser, formattedMsg);
+      showToast("Reply sent to " + (userCluster ? userCluster.displayName : currentStoryUser), "success");
+    }
+
+    async function sendDirectTextMessage(targetId, text) {
+      if (!targetId || !text || !myId) return;
+      const msgId = "msg-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
+      const isOnline = ws && ws.readyState === WebSocket.OPEN;
+      const initialStatus = isOnline ? "sent" : "pending";
+
+      saveMessageToLocal({
+        id: msgId,
+        chatWith: targetId,
+        content: text,
+        direction: "sent",
+        mediaType: null,
+        timestamp: Date.now(),
+        status: initialStatus
+      });
+
+      if (activeChatId && isSameUser(activeChatId, targetId)) {
+        displayMessage(text, "sent", msgId, null, Date.now(), initialStatus);
+      }
+
+      if (isOnline) {
+        try {
+          const pubKey = await exportPublicKey();
+          const encrypted = await encryptText(targetId, text);
+          if (encrypted) {
+            ws.send(JSON.stringify({
+              id: msgId,
+              from: myId,
+              to: targetId,
+              type: "chat",
+              payload: {
+                ciphertext: encrypted.ciphertext,
+                iv: encrypted.iv,
+                senderJwk: pubKey,
+                jwk: pubKey
+              }
+            }));
+          } else {
+            ws.send(JSON.stringify({
+              id: msgId,
+              from: myId,
+              to: targetId,
+              type: "chat",
+              payload: { text: text, senderJwk: pubKey, jwk: pubKey }
+            }));
+          }
+        } catch(err) {
+          try {
+            ws.send(JSON.stringify({
+              id: msgId,
+              from: myId,
+              to: targetId,
+              type: "chat",
+              payload: { text: text }
+            }));
+          } catch(e) {}
+        }
+      }
+    }
+
+    // TEXT MOMENT FUNCTIONS
+    function openTextMomentModal() {
+      closeCameraModal();
+      const m = document.getElementById("text-moment-modal");
+      if (m) {
+        m.style.display = "flex";
+        const inp = document.getElementById("text-moment-input");
+        if (inp) {
+          inp.value = "";
+          setTimeout(() => inp.focus(), 100);
+        }
+      }
+    }
+
+    function closeTextMomentModal() {
+      const m = document.getElementById("text-moment-modal");
+      if (m) m.style.display = "none";
+    }
+
+    function updateTextMomentPreview(val) {
+      const input = document.getElementById("text-moment-input");
+      if (input) {
+        if (val.length > 100) {
+          input.style.fontSize = "15px";
+        } else if (val.length > 50) {
+          input.style.fontSize = "17px";
+        } else {
+          input.style.fontSize = "20px";
+        }
+      }
+    }
+
+    function setTextMomentTheme(gradient, el) {
+      selectedTextMomentGradient = gradient.startsWith("linear-gradient") ? gradient : `linear-gradient(135deg, ${gradient})`;
+      const preview = document.getElementById("text-moment-preview");
+      if (preview) {
+        preview.style.background = selectedTextMomentGradient;
+      }
+      document.querySelectorAll("#text-moment-modal .theme-dot").forEach(d => {
+        d.classList.remove("active");
+        d.style.borderColor = "rgba(255,255,255,0.2)";
+      });
+      if (el) {
+        el.classList.add("active");
+        el.style.borderColor = "#fff";
+      }
+    }
+
+    async function submitTextMoment() {
+      const inp = document.getElementById("text-moment-input");
+      if (!inp || !inp.value.trim()) {
+        showToast("Please enter text for your moment.", "info");
+        return;
+      }
+      const text = inp.value.trim();
+      closeTextMomentModal();
+      await createMomentPost(selectedTextMomentGradient, "text", text);
+    }
+
+    // UPLOAD & CREATE MOMENT HELPERS
+    async function uploadAndCreateMoment(file, type = "photo", caption = "") {
+      showToast("✦ Uploading Moment...", "info");
+      const formData = new FormData();
+      formData.append("file", file, file.name || ("moment_" + Date.now() + (type === "video" ? ".mp4" : ".jpg")));
+      try {
+        const res = await fetch(`${BACKEND_BASE}/upload`, { method: "POST", body: formData });
+        const data = await res.json();
+        if (data.url) {
+          const fullUrl = data.url.startsWith("/") ? BACKEND_BASE + data.url : data.url;
+          await createMomentPost(fullUrl, type, caption);
+          isMomentsAction = false;
+        } else {
+          alert("Failed to upload moment media.");
+        }
+      } catch (err) {
+        console.error("Upload error:", err);
+        alert("Error uploading moment: " + err.message);
+      }
+    }
+
+    async function createMomentPost(mediaUrl, mediaType = "photo", caption = "") {
+      if (!myId) {
+        alert("Please log in first to share moments.");
+        return;
+      }
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/moments/create`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: myId,
+            mediaUrl: mediaUrl,
+            mediaType: mediaType,
+            caption: caption || ""
+          })
+        });
+        if (res.ok) {
+          showToast("✦ Moment published to your 24h Story!", "success");
+          await fetchMomentsFeed();
+        } else {
+          const err = await res.text();
+          alert("Failed to create moment: " + err);
+        }
+      } catch (err) {
+        console.error("Create moment error:", err);
+      }
+    }
+
+    // CAMERA MODAL ACTIONS
+    function openCameraModal(forMoment = false) {
+      isMomentsAction = !!forMoment;
       const m = document.getElementById("camera-modal");
       if (m) m.style.display = "flex";
     }
@@ -7144,14 +8128,28 @@
         const inp = document.getElementById("header-camera-input");
         if (inp) { inp.value = ""; inp.click(); }
       } else if (type === 'live_viewfinder') {
-        openLiveViewfinder(activeChatId || null);
+        openLiveViewfinder(isMomentsAction ? null : (activeChatId || null));
       } else if (type === 'gallery') {
         const inp = document.getElementById("header-gallery-input");
         if (inp) { inp.value = ""; inp.click(); }
       } else if (type === 'text') {
-        promptNewStatusUpdate();
+        openTextMomentModal();
       }
     }
+
+    // Keyboard support for Story Viewer
+    document.addEventListener("keydown", (e) => {
+      const modal = document.getElementById("story-viewer-modal");
+      if (modal && modal.style.display === "flex") {
+        if (e.key === "Escape") {
+          closeStoryViewer();
+        } else if (e.key === "ArrowRight") {
+          nextStoryItem();
+        } else if (e.key === "ArrowLeft") {
+          prevStoryItem();
+        }
+      }
+    });
 
     // LIVE CAMERA VIEWFINDER (In-App Webcam & Video Stream)
     let liveMediaStream = null;
@@ -7240,22 +8238,10 @@
         const file = new File([blob], "camera_snapshot_" + Date.now() + ".jpg", { type: "image/jpeg" });
         closeLiveViewfinder();
 
-        if (viewfinderTargetChatId) {
+        if (viewfinderTargetChatId && !isMomentsAction) {
           await uploadAndSendMediaFile(file, viewfinderTargetChatId);
         } else {
-          const formData = new FormData();
-          formData.append("file", file, file.name);
-          try {
-            const res = await fetch(`${BACKEND_BASE}/upload`, { method: "POST", body: formData });
-            const data = await res.json();
-            if (data.url) {
-              const fullUrl = data.url.startsWith("/") ? BACKEND_BASE + data.url : data.url;
-              addMomentPost(fullUrl, "photo");
-              switchMainTab("updates");
-            }
-          } catch (err) {
-            alert("Upload error: " + err);
-          }
+          await uploadAndCreateMoment(file, "photo");
         }
       }, "image/jpeg", 0.92);
     }
@@ -7264,50 +8250,15 @@
       const file = event.target.files[0];
       if (!file) return;
 
-      if (activeChatId) {
+      if (activeChatId && !isMomentsAction) {
         await uploadAndSendMediaFile(file, activeChatId);
         event.target.value = "";
         return;
       }
 
-      const formData = new FormData();
-      formData.append("file", file, file.name || "moment.jpg");
-
-      try {
-        const res = await fetch(`${BACKEND_BASE}/upload`, { method: "POST", body: formData });
-        const data = await res.json();
-        if (data.url) {
-          const fullUrl = data.url.startsWith("/") ? BACKEND_BASE + data.url : data.url;
-          const isPhoto = !file.type.startsWith("video/");
-          addMomentPost(fullUrl, isPhoto ? "photo" : "video");
-          switchMainTab("updates");
-        }
-      } catch (err) {
-        alert("Upload error: " + err);
-      }
+      const isPhoto = !file.type.startsWith("video/");
+      await uploadAndCreateMoment(file, isPhoto ? "photo" : "video");
       event.target.value = "";
-    }
-
-    function addMomentPost(mediaUrl, type) {
-      const posts = document.getElementById("status-posts");
-      if (!posts) return;
-      const mediaHtml = type === "photo" 
-        ? `<img src="${mediaUrl}" style="width:100%;max-height:280px;object-fit:cover;border-radius:12px;margin-top:10px;cursor:pointer;" onclick="openImageModal(this.src)">`
-        : `<video controls src="${mediaUrl}" style="width:100%;max-height:280px;border-radius:12px;margin-top:10px;"></video>`;
-
-      const card = document.createElement("div");
-      card.style = "background:var(--bg-card);border:1px solid var(--border-starlight);border-radius:14px;padding:14px;margin-bottom:10px;";
-      card.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;">
-          <img src="icon.png?v=celestial" style="width:36px;height:36px;border-radius:50%;border:1px solid var(--virgo-gold);">
-          <div>
-            <div style="font-weight:700;color:var(--virgo-gold-bright);">${myId}</div>
-            <div style="font-size:11px;color:var(--text-muted);">Just now</div>
-          </div>
-        </div>
-        ${mediaHtml}
-      `;
-      posts.prepend(card);
     }
 
     function toggleEmojiDrawer() {
@@ -8859,6 +9810,11 @@
               if (env.payload && env.payload.version) {
                 handleIncomingAppVersion(env.payload.version);
               }
+              return;
+            }
+
+            if (env.type === "moment_new" || env.type === "moment_deleted") {
+              fetchMomentsFeed();
               return;
             }
 
