@@ -33,6 +33,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import android.content.SharedPreferences;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
@@ -138,6 +142,7 @@ public class MainActivity extends BridgeActivity {
         requestAppPermissions();
         startVirgoBackgroundService();
         syncUserIdFromWebView();
+        sendNativePresenceOnline();
         try {
             if (this.bridge != null && this.bridge.getWebView() != null) {
                 this.bridge.getWebView().resumeTimers();
@@ -151,6 +156,7 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
         isAppInForeground = false;
         VirgoForegroundService.isActivityInForeground = false;
+        sendNativePresenceOffline();
         try {
             android.webkit.CookieManager.getInstance().flush();
         } catch (Exception ignored) {}
@@ -165,10 +171,73 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
+        sendNativePresenceOffline();
         try {
             if (this.bridge != null && this.bridge.getWebView() != null) {
                 this.bridge.getWebView().evaluateJavascript("if (window.onVirgoPause) window.onVirgoPause();", null);
             }
+        } catch (Exception ignored) {}
+    }
+
+    private void sendNativePresenceOffline() {
+        try {
+            SharedPreferences prefs = getSharedPreferences("virgo_prefs", Context.MODE_PRIVATE);
+            String activeUserId = prefs.getString("active_user_id", "");
+            if (activeUserId == null || activeUserId.trim().isEmpty()) {
+                return;
+            }
+            final String uid = activeUserId.trim();
+            new Thread(() -> {
+                HttpURLConnection conn = null;
+                try {
+                    URL url = new URL("https://virgo-chat.onrender.com/api/presence/offline?userId=" + URLEncoder.encode(uid, "UTF-8") + "&t=" + System.currentTimeMillis());
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(2500);
+                    conn.setReadTimeout(2500);
+                    conn.setDoOutput(true);
+                    conn.getOutputStream().close();
+                    int code = conn.getResponseCode();
+                    Log.d(TAG, "⚡ Sent native presence offline for " + uid + " -> " + code);
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed sending native presence offline: " + e.getMessage());
+                } finally {
+                    if (conn != null) {
+                        try { conn.disconnect(); } catch (Exception ignored) {}
+                    }
+                }
+            }, "VirgoOfflineNotifier").start();
+        } catch (Exception ignored) {}
+    }
+
+    private void sendNativePresenceOnline() {
+        try {
+            SharedPreferences prefs = getSharedPreferences("virgo_prefs", Context.MODE_PRIVATE);
+            String activeUserId = prefs.getString("active_user_id", "");
+            if (activeUserId == null || activeUserId.trim().isEmpty()) {
+                return;
+            }
+            final String uid = activeUserId.trim();
+            new Thread(() -> {
+                HttpURLConnection conn = null;
+                try {
+                    URL url = new URL("https://virgo-chat.onrender.com/api/presence/online?userId=" + URLEncoder.encode(uid, "UTF-8") + "&t=" + System.currentTimeMillis());
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(2500);
+                    conn.setReadTimeout(2500);
+                    conn.setDoOutput(true);
+                    conn.getOutputStream().close();
+                    int code = conn.getResponseCode();
+                    Log.d(TAG, "⚡ Sent native presence online for " + uid + " -> " + code);
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed sending native presence online: " + e.getMessage());
+                } finally {
+                    if (conn != null) {
+                        try { conn.disconnect(); } catch (Exception ignored) {}
+                    }
+                }
+            }, "VirgoOnlineNotifier").start();
         } catch (Exception ignored) {}
     }
 
@@ -460,6 +529,16 @@ public class MainActivity extends BridgeActivity {
                                     .apply();
                                 Log.d(TAG, "Cleared active_user_id from native preferences");
                             } catch (Exception ignored) {}
+                        }
+
+                        @JavascriptInterface
+                        public void markOffline() {
+                            sendNativePresenceOffline();
+                        }
+
+                        @JavascriptInterface
+                        public void markOnline() {
+                            sendNativePresenceOnline();
                         }
 
                         @JavascriptInterface

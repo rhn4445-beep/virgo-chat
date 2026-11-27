@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.2"
+var serverBuildTime = "v2.11.3"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1886,6 +1886,7 @@ func main() {
 	http.HandleFunc("/api/profile", handleProfile(db, hub))
 	http.HandleFunc("/api/presence", hub.handlePresenceCheck)
 	http.HandleFunc("/api/presence/offline", hub.handlePresenceOffline)
+	http.HandleFunc("/api/presence/online", hub.handlePresenceOnline)
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -2065,23 +2066,42 @@ func (h *Hub) setPeerOfflineExplicit(userID string) {
 
 	h.mutex.Lock()
 	h.lastSeen[norm] = now
+	h.lastSeen[userID] = now
 	h.persistPresenceDB(norm, now, false)
+	h.persistPresenceDB(userID, now, false)
 
-	if set, ok := h.clients[norm]; ok {
-		for c := range set {
-			go func(conn *websocket.Conn) {
-				_ = conn.Close()
-			}(c.Conn)
-		}
-		delete(h.clients, norm)
+	targetPrefix := userID
+	if strings.Contains(userID, "@") {
+		targetPrefix = strings.Split(userID, "@")[0]
 	}
-	if set, ok := h.clients[userID]; ok {
-		for c := range set {
-			go func(conn *websocket.Conn) {
-				_ = conn.Close()
-			}(c.Conn)
+
+	// 1. Close all active websocket connections for this user and any email/prefix aliases
+	matchedClients := h.findClients(userID)
+	for _, c := range matchedClients {
+		go func(conn *websocket.Conn) {
+			_ = conn.Close()
+		}(c.Conn)
+	}
+
+	// 2. Remove all matching keys from clients map
+	var keysToDelete []string
+	for id := range h.clients {
+		normID := normalizeUserID(id)
+		idPrefix := id
+		if strings.Contains(id, "@") {
+			idPrefix = strings.Split(id, "@")[0]
 		}
-		delete(h.clients, userID)
+		if id == userID || id == norm || normID == norm ||
+			(idPrefix != "" && idPrefix == targetPrefix) ||
+			(idPrefix != "" && idPrefix == norm) ||
+			(targetPrefix != "" && targetPrefix == normID) {
+			keysToDelete = append(keysToDelete, id)
+		}
+	}
+	for _, k := range keysToDelete {
+		delete(h.clients, k)
+		h.lastSeen[k] = now
+		h.persistPresenceDB(k, now, false)
 	}
 
 	offlinePayload, _ := json.Marshal(map[string]interface{}{
@@ -2106,7 +2126,7 @@ func (h *Hub) setPeerOfflineExplicit(userID string) {
 	}
 	h.mutex.Unlock()
 
-	log.Printf("⚡ Instant offline broadcast for user: %s at %d", norm, now)
+	log.Printf("⚡ Instant offline broadcast for user: %s (aliases closed: %v) at %d", norm, keysToDelete, now)
 }
 
 func (h *Hub) handlePresenceOffline(w http.ResponseWriter, r *http.Request) {
@@ -2128,6 +2148,58 @@ func (h *Hub) handlePresenceOffline(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.setPeerOfflineExplicit(userId)
+	w.WriteHeader(http.StatusOK)
+}
+
+func (h *Hub) handlePresenceOnline(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	userId := normalizeUserID(r.URL.Query().Get("userId"))
+	if userId == "" {
+		userId = normalizeUserID(r.URL.Query().Get("user"))
+	}
+	if userId == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	norm := normalizeUserID(userId)
+	now := time.Now().UnixMilli()
+
+	h.mutex.Lock()
+	h.lastSeen[norm] = now
+	h.lastSeen[userId] = now
+	h.persistPresenceDB(norm, now, true)
+	h.persistPresenceDB(userId, now, true)
+
+	onlinePayload, _ := json.Marshal(map[string]interface{}{
+		"status":    "online",
+		"last_seen": now,
+	})
+	onlineEnv, _ := json.Marshal(Envelope{
+		ID:        fmt.Sprintf("pres-%d", now),
+		From:      norm,
+		Type:      "presence",
+		Payload:   onlinePayload,
+		Timestamp: now,
+	})
+
+	for _, peers := range h.clients {
+		for peer := range peers {
+			select {
+			case peer.Send <- onlineEnv:
+			default:
+			}
+		}
+	}
+	h.mutex.Unlock()
+
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -2163,6 +2235,9 @@ func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
 				status = "online"
 			}
 			ts := h.lastSeen[norm]
+			if ts == 0 {
+				ts = h.getUserLastSeen(norm)
+			}
 			res[norm] = map[string]interface{}{
 				"status":    status,
 				"last_seen": ts,

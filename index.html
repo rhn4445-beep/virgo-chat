@@ -4325,7 +4325,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.2";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.3";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4378,10 +4378,21 @@
       }
     }
 
+    let isAppInBackground = false;
+
     function notifyUserGoingOffline() {
       if (!myId) return;
+      isAppInBackground = true;
       const now = Date.now();
-      // 1. Send instant offline packet over WebSocket and close socket gracefully
+
+      // 1. Native Android bridge call for instant zero-latency offline registration
+      try {
+        if (window.AndroidNative && typeof window.AndroidNative.markOffline === "function") {
+          window.AndroidNative.markOffline();
+        }
+      } catch(e) {}
+
+      // 2. Send instant offline packet over WebSocket and close socket gracefully
       if (ws && ws.readyState === WebSocket.OPEN) {
         try {
           ws.send(JSON.stringify({
@@ -4396,7 +4407,7 @@
         } catch(e) {}
       }
 
-      // 2. High-speed HTTP Beacon fallback (guaranteed by browser/webview even if suspended)
+      // 3. High-speed HTTP Beacon fallback (guaranteed by browser/webview even if suspended)
       try {
         const beaconUrl = `${BACKEND_BASE}/api/presence/offline?userId=${encodeURIComponent(myId)}&t=${now}`;
         if (navigator.sendBeacon) {
@@ -4410,6 +4421,12 @@
     // Mobile background lifecycle hooks called from Android MainActivity
     window.onVirgoResume = function() {
       console.log("Virgo resumed from background -> reconnecting");
+      isAppInBackground = false;
+      try {
+        if (window.AndroidNative && typeof window.AndroidNative.markOnline === "function") {
+          window.AndroidNative.markOnline();
+        }
+      } catch(e) {}
       if (activeChatId) {
         clearActiveNotifications(activeChatId);
       }
@@ -4851,12 +4868,25 @@
       }
     }
 
-    // Auto-update relative "last seen Xm ago" while viewing an active chat
+    // Auto-update relative "last seen at ..." while viewing an active chat
     setInterval(() => {
       if (activeChatId && getPeerPresence(activeChatId) !== "online") {
         updateActiveChatPresenceUI(activeChatId);
       }
     }, 30000);
+
+    // Periodic real-time presence sync while viewing an active chat
+    setInterval(() => {
+      if (activeChatId && !isAppInBackground && !document.hidden && myId) {
+        fetch(`${BACKEND_BASE}/api/presence?userId=${encodeURIComponent(activeChatId)}`)
+          .then(r => r.json())
+          .then(data => {
+            if (data && data.status) {
+              setPeerPresence(data.userId || activeChatId, data.status, data.last_seen || data.lastSeen);
+            }
+          }).catch(() => {});
+      }
+    }, 5000);
 
     // IN-APP NOTIFICATION BANNER
     let inAppToastTimeout = null;
@@ -4922,7 +4952,7 @@
               ws.send(JSON.stringify({ type: "query_presence", from: myId, to: activeChatId }));
             }
           } catch(e) {}
-        } else if (myId) {
+        } else if (myId && !isAppInBackground && !document.hidden) {
           connectWebSocket();
         }
       }, 12000);
@@ -4934,6 +4964,12 @@
         notifyUserGoingOffline();
       } else if (myId) {
         console.log("Document visible -> reconnecting");
+        isAppInBackground = false;
+        try {
+          if (window.AndroidNative && typeof window.AndroidNative.markOnline === "function") {
+            window.AndroidNative.markOnline();
+          }
+        } catch(e) {}
         connectWebSocket();
         if (activeChatId) {
           fetch(`${BACKEND_BASE}/api/presence?userId=${encodeURIComponent(activeChatId)}`)
@@ -4956,12 +4992,19 @@
     });
 
     window.addEventListener("focus", () => {
+      isAppInBackground = false;
+      try {
+        if (window.AndroidNative && typeof window.AndroidNative.markOnline === "function") {
+          window.AndroidNative.markOnline();
+        }
+      } catch(e) {}
       if (myId && (!ws || ws.readyState !== WebSocket.OPEN)) {
         connectWebSocket();
       }
     });
 
     window.addEventListener("online", () => {
+      isAppInBackground = false;
       if (myId) connectWebSocket();
     });
 
@@ -8883,14 +8926,20 @@
         };
 
         ws.onclose = () => {
-          console.log("WebSocket disconnected, reconnecting in 2s...");
+          console.log("WebSocket disconnected");
           ws = null;
+          if (isAppInBackground || document.hidden) {
+            console.log("App/Tab is in background, staying offline until resumed/visible.");
+            return;
+          }
           setTimeout(connectWebSocket, 2000);
         };
       } catch(err) {
         console.error("connectWebSocket error:", err);
         ws = null;
-        setTimeout(connectWebSocket, 3000);
+        if (!isAppInBackground && !document.hidden) {
+          setTimeout(connectWebSocket, 3000);
+        }
       }
     }
 
