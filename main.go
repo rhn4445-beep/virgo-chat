@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.10.0"
+var serverBuildTime = "v2.11.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -166,6 +166,7 @@ type Hub struct {
 	register    chan *Client
 	unregister  chan *Client
 	pollWaiters map[string]map[chan []byte]bool
+	lastSeen    map[string]int64
 	mutex       sync.Mutex
 	db          *sql.DB
 }
@@ -549,7 +550,7 @@ func sendOTPEmail(toEmail, otp string) error {
 	password := getBrevoKey()
 	sender := getEnv("SMTP_FROM", user)
 
-	addr := fmt.Sprintf("%s:%s", host, port)
+	addr := net.JoinHostPort(host, port)
 	conn, err := net.DialTimeout("tcp", addr, 3*time.Second)
 	if err != nil {
 		log.Printf("⚠️ SMTP dial timeout to %s (Render free blocks outbound port 587): %v", addr, err)
@@ -949,15 +950,114 @@ func handleProfile(db *sql.DB, hub *Hub) http.HandlerFunc {
 }
 
 func newHub(db *sql.DB) *Hub {
-	return &Hub{
+	h := &Hub{
 		clients:     make(map[string]map[*Client]bool),
 		groups:      make(map[string]map[string]bool),
 		broadcast:   make(chan []byte, 1024),
 		register:    make(chan *Client),
 		unregister:  make(chan *Client),
 		pollWaiters: make(map[string]map[chan []byte]bool),
+		lastSeen:    make(map[string]int64),
 		db:          db,
 	}
+	if db != nil {
+		rows, err := db.Query(`SELECT user_id, last_seen FROM user_presence`)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var u string
+				var ts int64
+				if err := rows.Scan(&u, &ts); err == nil && u != "" {
+					h.lastSeen[normalizeUserID(u)] = ts
+				}
+			}
+		}
+		cRows, err := db.Query(`SELECT user_id, last_login FROM user_credentials WHERE last_login > 0`)
+		if err == nil {
+			defer cRows.Close()
+			for cRows.Next() {
+				var u string
+				var ts int64
+				if err := cRows.Scan(&u, &ts); err == nil && u != "" {
+					norm := normalizeUserID(u)
+					if h.lastSeen[norm] == 0 {
+						h.lastSeen[norm] = ts
+					}
+				}
+			}
+		}
+	}
+	return h
+}
+
+func (h *Hub) updateUserPresence(userID string, isOnline bool) int64 {
+	norm := normalizeUserID(userID)
+	if norm == "" {
+		return 0
+	}
+	now := time.Now().UnixMilli()
+	h.mutex.Lock()
+	h.lastSeen[norm] = now
+	h.mutex.Unlock()
+
+	onlineVal := 0
+	if isOnline {
+		onlineVal = 1
+	}
+
+	if h.db != nil {
+		go func() {
+			_, _ = h.db.Exec(`
+				INSERT INTO user_presence (user_id, last_seen, is_online)
+				VALUES (?, ?, ?)
+				ON CONFLICT(user_id) DO UPDATE SET last_seen = excluded.last_seen, is_online = excluded.is_online;
+			`, norm, now, onlineVal)
+		}()
+	}
+	return now
+}
+
+func (h *Hub) touchUserActivity(userID string) {
+	norm := normalizeUserID(userID)
+	if norm == "" {
+		return
+	}
+	now := time.Now().UnixMilli()
+	h.mutex.Lock()
+	h.lastSeen[norm] = now
+	h.mutex.Unlock()
+}
+
+func (h *Hub) getUserLastSeen(userID string) int64 {
+	norm := normalizeUserID(userID)
+	if norm == "" {
+		return 0
+	}
+	h.mutex.Lock()
+	ts := h.lastSeen[norm]
+	h.mutex.Unlock()
+	if ts > 0 {
+		return ts
+	}
+	if h.db != nil {
+		var dbTs int64
+		err := h.db.QueryRow(`SELECT last_seen FROM user_presence WHERE user_id = ?`, norm).Scan(&dbTs)
+		if err == nil && dbTs > 0 {
+			h.mutex.Lock()
+			h.lastSeen[norm] = dbTs
+			h.mutex.Unlock()
+			return dbTs
+		}
+		var loginTs int64
+		err = h.db.QueryRow(`SELECT last_login FROM user_credentials WHERE user_id = ?`, norm).Scan(&loginTs)
+		if err == nil && loginTs > 0 {
+			h.mutex.Lock()
+			h.lastSeen[norm] = loginTs
+			h.mutex.Unlock()
+			return loginTs
+		}
+	}
+	return 0
 }
 
 func (h *Hub) run() {
@@ -977,33 +1077,45 @@ func (h *Hub) run() {
 			}
 			h.clients[client.ID][client] = true
 
+			now := h.updateUserPresence(client.ID, true)
+			onlinePayload, _ := json.Marshal(map[string]interface{}{
+				"status":    "online",
+				"last_seen": now,
+			})
 			onlineEnv, _ := json.Marshal(Envelope{
-				ID:        fmt.Sprintf("pres-%d", time.Now().UnixMilli()),
+				ID:        fmt.Sprintf("pres-%d", now),
 				From:      client.ID,
 				Type:      "presence",
-				Payload:   json.RawMessage(`{"status":"online"}`),
-				Timestamp: time.Now().UnixMilli(),
+				Payload:   onlinePayload,
+				Timestamp: now,
 			})
 
 			for id, set := range h.clients {
-				if id != client.ID {
+				if id != client.ID && len(set) > 0 {
+					peerLastSeen := h.getUserLastSeen(id)
+					if peerLastSeen == 0 {
+						peerLastSeen = now
+					}
+					peerPayload, _ := json.Marshal(map[string]interface{}{
+						"status":    "online",
+						"last_seen": peerLastSeen,
+					})
+					peerOnlineEnv, _ := json.Marshal(Envelope{
+						ID:        fmt.Sprintf("pres-init-%d", now),
+						From:      id,
+						To:        client.ID,
+						Type:      "presence",
+						Payload:   peerPayload,
+						Timestamp: now,
+					})
+					select {
+					case client.Send <- peerOnlineEnv:
+					default:
+					}
+
 					for peer := range set {
 						select {
 						case peer.Send <- onlineEnv:
-						default:
-						}
-
-						// Immediately notify newly connected client that this peer is online!
-						peerOnlineEnv, _ := json.Marshal(Envelope{
-							ID:        fmt.Sprintf("pres-init-%d", time.Now().UnixMilli()),
-							From:      id,
-							To:        client.ID,
-							Type:      "presence",
-							Payload:   json.RawMessage(`{"status":"online"}`),
-							Timestamp: time.Now().UnixMilli(),
-						})
-						select {
-						case client.Send <- peerOnlineEnv:
 						default:
 						}
 					}
@@ -1020,12 +1132,17 @@ func (h *Hub) run() {
 				delete(set, client)
 				if len(set) == 0 {
 					delete(h.clients, client.ID)
+					now := h.updateUserPresence(client.ID, false)
+					offlinePayload, _ := json.Marshal(map[string]interface{}{
+						"status":    "offline",
+						"last_seen": now,
+					})
 					offlineEnv, _ := json.Marshal(Envelope{
-						ID:        fmt.Sprintf("pres-%d", time.Now().UnixMilli()),
+						ID:        fmt.Sprintf("pres-%d", now),
 						From:      client.ID,
 						Type:      "presence",
-						Payload:   json.RawMessage(`{"status":"offline"}`),
-						Timestamp: time.Now().UnixMilli(),
+						Payload:   offlinePayload,
+						Timestamp: now,
 					})
 
 					for _, peers := range h.clients {
@@ -1365,6 +1482,8 @@ func (c *Client) readPump(hub *Hub) {
 		target := normalizeUserID(env.To)
 		env.To = target
 
+		hub.touchUserActivity(c.ID)
+
 		if env.Type == "heartbeat" || env.Type == "ping" {
 			pongEnv, _ := json.Marshal(Envelope{
 				ID:        env.ID,
@@ -1391,21 +1510,31 @@ func (c *Client) readPump(hub *Hub) {
 		}
 
 		if env.Type == "query_presence" {
+			targetUser := normalizeUserID(env.To)
 			hub.mutex.Lock()
-			isOnline := hub.findClient(env.To) != nil
+			isOnline := hub.findClient(targetUser) != nil
 			hub.mutex.Unlock()
 
 			status := "offline"
 			if isOnline {
 				status = "online"
 			}
+			lastSeen := hub.getUserLastSeen(targetUser)
+			if isOnline && lastSeen == 0 {
+				lastSeen = time.Now().UnixMilli()
+			}
+
+			respPayload, _ := json.Marshal(map[string]interface{}{
+				"status":    status,
+				"last_seen": lastSeen,
+			})
 
 			respEnv, _ := json.Marshal(Envelope{
 				ID:        fmt.Sprintf("pres-resp-%d", time.Now().UnixMilli()),
 				From:      env.To,
 				To:        c.ID,
 				Type:      "presence",
-				Payload:   json.RawMessage(fmt.Sprintf(`{"status":"%s"}`, status)),
+				Payload:   respPayload,
 				Timestamp: time.Now().UnixMilli(),
 			})
 			select {
@@ -1540,6 +1669,11 @@ func initDatabase() (*sql.DB, error) {
 		attempts INTEGER DEFAULT 0,
 		expires_at INTEGER NOT NULL,
 		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS user_presence (
+		user_id TEXT PRIMARY KEY,
+		last_seen INTEGER NOT NULL,
+		is_online INTEGER DEFAULT 0
 	);`
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
@@ -1725,6 +1859,7 @@ func main() {
 	http.HandleFunc("/auth/google", handleGoogleAuth(db))
 	http.HandleFunc("/upload", handleUpload)
 	http.HandleFunc("/api/profile", handleProfile(db, hub))
+	http.HandleFunc("/api/presence", hub.handlePresenceCheck)
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -1893,4 +2028,83 @@ func main() {
 	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}
+}
+
+func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	usersParam := r.URL.Query().Get("users")
+	userParam := r.URL.Query().Get("userId")
+	if userParam == "" {
+		userParam = r.URL.Query().Get("user")
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+
+	if usersParam != "" {
+		userList := strings.Split(usersParam, ",")
+		res := make(map[string]map[string]interface{})
+		h.mutex.Lock()
+		for _, u := range userList {
+			norm := normalizeUserID(u)
+			if norm == "" {
+				continue
+			}
+			isOnline := h.findClient(norm) != nil
+			status := "offline"
+			if isOnline {
+				status = "online"
+			}
+			ts := h.lastSeen[norm]
+			res[norm] = map[string]interface{}{
+				"status":    status,
+				"last_seen": ts,
+			}
+		}
+		h.mutex.Unlock()
+
+		// Fill in DB values for any with ts == 0
+		for norm, val := range res {
+			if val["last_seen"].(int64) == 0 {
+				val["last_seen"] = h.getUserLastSeen(norm)
+			}
+		}
+
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"users": res,
+		})
+		return
+	}
+
+	if userParam == "" {
+		http.Error(w, `{"error":"missing userId or users param"}`, http.StatusBadRequest)
+		return
+	}
+
+	norm := normalizeUserID(userParam)
+	h.mutex.Lock()
+	isOnline := h.findClient(norm) != nil
+	ts := h.lastSeen[norm]
+	h.mutex.Unlock()
+
+	if ts == 0 {
+		ts = h.getUserLastSeen(norm)
+	}
+
+	status := "offline"
+	if isOnline {
+		status = "online"
+	}
+
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"userId":    norm,
+		"status":    status,
+		"last_seen": ts,
+	})
 }

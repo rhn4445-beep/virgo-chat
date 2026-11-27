@@ -559,8 +559,18 @@
     }
     .header-user-meta { display: flex; flex-direction: column; min-width: 0; }
     #header-user-name { font-size: 16px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .header-status-line { display: flex; align-items: center; gap: 6px; }
-    #header-user-status { font-size: 11.5px; color: var(--text-muted); text-transform: capitalize; display: inline-flex; align-items: center; }
+    .header-status-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    #header-user-status {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-transform: none;
+      display: inline-flex;
+      align-items: center;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     #header-user-status.online { color: var(--color-online); font-weight: 500; }
     #header-user-status.online::before {
       content: "";
@@ -571,15 +581,17 @@
       border-radius: 50%;
       margin-right: 5px;
       box-shadow: 0 0 6px var(--color-online);
+      flex-shrink: 0;
     }
     #header-user-status:not(.online)::before {
       content: "";
       display: inline-block;
       width: 6px;
       height: 6px;
-      background: rgba(255, 255, 255, 0.35);
+      background: rgba(245, 197, 66, 0.45);
       border-radius: 50%;
       margin-right: 5px;
+      flex-shrink: 0;
     }
     .header-e2e-pill {
       font-size: 10px;
@@ -4313,7 +4325,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.10.0";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.0";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4683,27 +4695,81 @@
       return np1 !== "" && np1 === np2;
     }
 
-    // PEER PRESENCE MANAGER
-    function setPeerPresence(peerId, status) {
+    // PEER PRESENCE & LAST SEEN MANAGER
+    let userLastSeenCache = {};
+
+    function formatLastSeen(timestamp) {
+      if (!timestamp || isNaN(timestamp) || Number(timestamp) <= 0) {
+        return "offline";
+      }
+      const now = Date.now();
+      const ts = Number(timestamp);
+      const diffSec = Math.floor((now - ts) / 1000);
+      if (diffSec < 0) return "online";
+      if (diffSec < 45) return "last seen just now";
+      if (diffSec < 3600) {
+        const mins = Math.max(1, Math.floor(diffSec / 60));
+        return `last seen ${mins}m ago`;
+      }
+
+      const d = new Date(ts);
+      const nowDate = new Date();
+      const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+
+      const isToday = d.toDateString() === nowDate.toDateString();
+      const yesterday = new Date(nowDate);
+      yesterday.setDate(nowDate.getDate() - 1);
+      const isYesterday = d.toDateString() === yesterday.toDateString();
+
+      if (isToday) {
+        return `last seen today at ${timeStr}`;
+      } else if (isYesterday) {
+        return `last seen yesterday at ${timeStr}`;
+      } else {
+        const sameYear = d.getFullYear() === nowDate.getFullYear();
+        const datePart = d.toLocaleDateString([], sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+        return `last seen ${datePart} at ${timeStr}`;
+      }
+    }
+
+    function getPeerLastSeen(peerId) {
+      if (!peerId) return 0;
+      const raw = String(peerId).toLowerCase().trim();
+      const norm = normalizeUserId(raw);
+      if (userLastSeenCache[raw]) return userLastSeenCache[raw];
+      if (norm && userLastSeenCache[norm]) return userLastSeenCache[norm];
+      try {
+        const stored = localStorage.getItem("virgo_last_seen_" + (norm || raw));
+        if (stored) {
+          const val = parseInt(stored, 10);
+          if (!isNaN(val) && val > 0) {
+            userLastSeenCache[raw] = val;
+            if (norm) userLastSeenCache[norm] = val;
+            return val;
+          }
+        }
+      } catch(e) {}
+      return 0;
+    }
+
+    function setPeerPresence(peerId, status, lastSeen) {
       if (!peerId) return;
       const raw = String(peerId).toLowerCase().trim();
       const norm = normalizeUserId(raw);
       userPresenceCache[raw] = status;
       if (norm) userPresenceCache[norm] = status;
 
-      refreshSidebarContacts();
-
-      if (isSameUser(raw, activeChatId)) {
-        const statusEl = document.getElementById("header-user-status");
-        if (statusEl) {
-          statusEl.innerText = status;
-          if (status === "online") {
-            statusEl.classList.add("online");
-          } else {
-            statusEl.classList.remove("online");
-          }
-        }
+      if (lastSeen && Number(lastSeen) > 0) {
+        const ts = Number(lastSeen);
+        userLastSeenCache[raw] = ts;
+        if (norm) userLastSeenCache[norm] = ts;
+        try {
+          localStorage.setItem("virgo_last_seen_" + (norm || raw), String(ts));
+        } catch(e) {}
       }
+
+      refreshSidebarContacts();
+      updateActiveChatPresenceUI(raw);
     }
 
     function getPeerPresence(peerId) {
@@ -4715,6 +4781,45 @@
       }
       return userPresenceCache[raw] || (norm ? userPresenceCache[norm] : null) || "offline";
     }
+
+    function updateActiveChatPresenceUI(targetId) {
+      if (!activeChatId) return;
+      if (targetId && !isSameUser(targetId, activeChatId)) return;
+
+      const statusEl = document.getElementById("header-user-status");
+      if (!statusEl) return;
+
+      const isSelf = isSameUser(activeChatId, myId);
+      const isGroup = activeChatId.startsWith("group-");
+
+      if (isSelf) {
+        statusEl.innerText = "Cloud Notes & Media Vault";
+        statusEl.classList.remove("online");
+        return;
+      }
+      if (isGroup) {
+        statusEl.innerText = "Group";
+        statusEl.classList.remove("online");
+        return;
+      }
+
+      const status = getPeerPresence(activeChatId);
+      if (status === "online") {
+        statusEl.innerText = "online";
+        statusEl.classList.add("online");
+      } else {
+        statusEl.classList.remove("online");
+        const lastSeenTs = getPeerLastSeen(activeChatId);
+        statusEl.innerText = formatLastSeen(lastSeenTs);
+      }
+    }
+
+    // Auto-update relative "last seen Xm ago" while viewing an active chat
+    setInterval(() => {
+      if (activeChatId && getPeerPresence(activeChatId) !== "online") {
+        updateActiveChatPresenceUI(activeChatId);
+      }
+    }, 30000);
 
     // IN-APP NOTIFICATION BANNER
     let inAppToastTimeout = null;
@@ -6687,6 +6792,23 @@
         `;
         container.appendChild(item);
       }
+
+      // Batch query presence & last seen for all contacts in list
+      try {
+        const peerIdsToQuery = contactIds.filter(id => !id.startsWith("group-") && !isSameUser(id, myId));
+        if (peerIdsToQuery.length > 0) {
+          fetch(`${BACKEND_BASE}/api/presence?users=${encodeURIComponent(peerIdsToQuery.join(','))}`)
+            .then(r => r.json())
+            .then(data => {
+              if (data && data.users) {
+                for (const [uid, info] of Object.entries(data.users)) {
+                  setPeerPresence(uid, info.status, info.last_seen || info.lastSeen);
+                }
+              }
+            })
+            .catch(() => {});
+        }
+      } catch(e) {}
     }
 
     let currentFriendTab = 'search';
@@ -7132,11 +7254,7 @@
         document.getElementById("header-contact-avatar").src = avatarUrl;
         document.getElementById("header-user-name").innerText = displayName;
         
-        const isOnline = isSelf ? false : (getPeerPresence(activeChatId) === "online");
-        const statusEl = document.getElementById("header-user-status");
-        statusEl.innerText = isSelf ? "Cloud Notes & Media Vault" : (isOnline ? "online" : "offline");
-        if (isOnline) statusEl.classList.add("online");
-        else statusEl.classList.remove("online");
+        updateActiveChatPresenceUI(activeChatId);
 
         if (ws && ws.readyState === WebSocket.OPEN) {
           try {
@@ -7147,6 +7265,18 @@
               timestamp: Date.now()
             }));
           } catch(e) {}
+        }
+
+        // Fast HTTP fallback for instant presence & last seen fetch
+        if (!isSelf && !isGroup) {
+          fetch(`${BACKEND_BASE}/api/presence?userId=${encodeURIComponent(activeChatId)}`)
+            .then(r => r.json())
+            .then(data => {
+              if (data && data.status) {
+                setPeerPresence(data.userId || activeChatId, data.status, data.last_seen || data.lastSeen);
+              }
+            })
+            .catch(() => {});
         }
 
         const cachedPeerKey = await getPeerPublicKey(activeChatId);
@@ -7547,7 +7677,12 @@
       }
 
       const isPeerOffline = getPeerPresence(targetPeerId) === "offline";
-      const initialStatusLabel = isPeerOffline ? "Contact appears offline • Waking device..." : "Calling...";
+      let offlineLabel = "Contact appears offline • Waking device...";
+      const peerLastSeen = getPeerLastSeen(targetPeerId);
+      if (peerLastSeen > 0) {
+        offlineLabel = `${formatLastSeen(peerLastSeen)} • Waking device...`;
+      }
+      const initialStatusLabel = isPeerOffline ? offlineLabel : "Calling...";
       const initialTimerLabel = isPeerOffline ? "Calling (Offline)..." : "Calling...";
 
       const callId = "call-" + Date.now() + "-" + Math.random().toString(36).substr(2, 6);
@@ -8653,7 +8788,7 @@
             if (env.type === "presence") {
               let payload = typeof env.payload === "string" ? JSON.parse(env.payload) : env.payload;
               if (payload && payload.status) {
-                setPeerPresence(env.from, payload.status);
+                setPeerPresence(env.from, payload.status, payload.last_seen || payload.lastSeen || env.timestamp);
               }
               return;
             }
