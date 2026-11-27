@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.9.7"
+var serverBuildTime = "v2.9.8"
 
 func normalizeUserID(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
@@ -1141,24 +1141,6 @@ func (h *Hub) run() {
 					}
 				} else {
 					log.Printf("⚠️ Recipient '%s' offline on WS. Message stored in pending_messages from %s (type=%s)", target, sender, env.Type)
-					if env.Type == "call_request" && !hasAnyWaiters {
-						// Target is not on active WS and has no active background pollers: immediately notify caller
-						if senderClient := h.findClient(sender); senderClient != nil {
-							rejEnv, _ := json.Marshal(Envelope{
-								ID:        "rej-" + env.ID,
-								From:      target,
-								To:        sender,
-								Type:      "call_rejected",
-								Payload:   json.RawMessage(`{"reason":"offline","callId":"` + env.ID + `"}`),
-								Timestamp: time.Now().UnixMilli(),
-							})
-							select {
-							case senderClient.Send <- rejEnv:
-								log.Printf("📞 Sent instant offline call_rejected to caller %s", sender)
-							default:
-							}
-						}
-					}
 				}
 			}
 			h.mutex.Unlock()

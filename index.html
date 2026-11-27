@@ -2666,6 +2666,362 @@
       0% { transform: scale(0.95); opacity: 0.85; }
       100% { transform: scale(1.65); opacity: 0; }
     }
+
+    /* ULTRA-LUXURY CELESTIAL FULLSCREEN CALL SUITE */
+    .celestial-call-modal {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      background: radial-gradient(ellipse at 50% 25%, #152035 0%, #080d19 55%, #03060c 100%);
+      z-index: 99998;
+      overflow: hidden;
+      display: none;
+    }
+
+    .call-full-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+      background: #000;
+      transition: opacity 0.4s ease;
+    }
+
+    .call-vignette {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(3,6,12,0.7) 0%, transparent 22%, transparent 74%, rgba(3,6,12,0.88) 100%);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .call-hero-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 6;
+      padding: 24px;
+      text-align: center;
+      background: radial-gradient(circle at 50% 40%, rgba(26, 38, 64, 0.45) 0%, transparent 70%);
+    }
+
+    .call-avatar-halo-wrap {
+      position: relative;
+      width: 140px;
+      height: 140px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .call-hero-avatar-img {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 3px solid var(--virgo-gold);
+      box-shadow: 0 0 36px rgba(245, 197, 66, 0.4), 0 10px 32px rgba(0,0,0,0.7);
+      position: relative;
+      z-index: 3;
+    }
+
+    .calling-orbit-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid var(--virgo-gold);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .calling-orbit-ring.ring-1 {
+      inset: -14px;
+      animation: celestialOrbitPulse 2.8s infinite ease-out;
+    }
+    .calling-orbit-ring.ring-2 {
+      inset: -28px;
+      animation: celestialOrbitPulse 2.8s infinite ease-out 0.9s;
+    }
+    .calling-orbit-ring.ring-3 {
+      inset: -44px;
+      animation: celestialOrbitPulse 2.8s infinite ease-out 1.8s;
+    }
+
+    @keyframes celestialOrbitPulse {
+      0% { transform: scale(0.88); opacity: 0.9; border-color: rgba(245, 197, 66, 0.9); }
+      50% { opacity: 0.4; }
+      100% { transform: scale(1.4); opacity: 0; border-color: rgba(245, 197, 66, 0); }
+    }
+
+    .call-hero-name {
+      font-size: 24px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.3px;
+      margin-bottom: 6px;
+      text-shadow: 0 2px 14px rgba(0,0,0,0.6);
+    }
+
+    .call-hero-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .call-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(245, 197, 66, 0.12);
+      border: 1px solid rgba(245, 197, 66, 0.35);
+      border-radius: 20px;
+      padding: 6px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--virgo-gold-bright);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+
+    .status-pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+      animation: statusDotPulse 1.5s infinite;
+    }
+    @keyframes statusDotPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.45; }
+    }
+
+    /* AUDIO WAVEFORM BARS */
+    .call-waveform-bars {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      margin-top: 18px;
+      height: 24px;
+    }
+    .wave-bar {
+      width: 4px;
+      background: linear-gradient(180deg, var(--virgo-gold-bright), #b8860b);
+      border-radius: 4px;
+      animation: waveBarBounce 1.2s infinite ease-in-out alternate;
+    }
+    .wave-bar.wb-1 { height: 10px; animation-delay: 0.1s; }
+    .wave-bar.wb-2 { height: 22px; animation-delay: 0.3s; }
+    .wave-bar.wb-3 { height: 14px; animation-delay: 0.5s; }
+    .wave-bar.wb-4 { height: 26px; animation-delay: 0.2s; }
+    .wave-bar.wb-5 { height: 12px; animation-delay: 0.4s; }
+    @keyframes waveBarBounce {
+      0% { transform: scaleY(0.4); opacity: 0.5; }
+      100% { transform: scaleY(1.3); opacity: 1; }
+    }
+
+    /* FLOATING PICTURE-IN-PICTURE (PIP) */
+    .call-pip-card {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 76px);
+      right: 16px;
+      width: 110px;
+      height: 156px;
+      border-radius: 18px;
+      overflow: hidden;
+      z-index: 20;
+      border: 2px solid rgba(245, 197, 66, 0.6);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.7), 0 0 18px rgba(245, 197, 66, 0.25);
+      background: #090e18;
+      cursor: pointer;
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+      user-select: none;
+    }
+    .call-pip-card:hover {
+      transform: scale(1.04);
+      box-shadow: 0 16px 36px rgba(0,0,0,0.8), 0 0 24px rgba(245, 197, 66, 0.4);
+    }
+    .call-pip-card:active {
+      transform: scale(0.97);
+    }
+    .call-pip-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+      display: block;
+    }
+    .pip-swap-pill {
+      position: absolute;
+      bottom: 6px;
+      right: 6px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.65);
+      border: 1px solid rgba(255,255,255,0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+    }
+    .pip-swap-pill svg {
+      width: 14px;
+      height: 14px;
+      fill: var(--virgo-gold-bright);
+    }
+
+    /* MIRROR SELFIE MODE */
+    .mirror-selfie {
+      transform: scaleX(-1) !important;
+      -webkit-transform: scaleX(-1) !important;
+    }
+
+    /* FLOATING TOP HUD */
+    .call-top-hud {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 16px);
+      left: 16px;
+      right: 16px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .call-top-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px 6px 6px;
+      background: rgba(10, 15, 26, 0.72);
+      border: 1px solid rgba(245, 197, 66, 0.3);
+      border-radius: 28px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      pointer-events: auto;
+    }
+    .call-top-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid var(--virgo-gold);
+      object-fit: cover;
+    }
+    .call-top-info {
+      display: flex;
+      flex-direction: column;
+    }
+    .call-top-name {
+      font-weight: 700;
+      color: #fff;
+      font-size: 14px;
+      line-height: 1.2;
+    }
+    .call-top-timer {
+      font-size: 11.5px;
+      color: var(--virgo-gold-bright);
+      font-weight: 600;
+      font-family: inherit;
+    }
+    .call-e2ee-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      color: #34d399;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 11.5px;
+      font-weight: 600;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      pointer-events: auto;
+    }
+    .call-e2ee-badge svg {
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
+    }
+
+    /* FLOATING BOTTOM CONTROL DOCK */
+    .call-bottom-dock {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 22px;
+      background: rgba(10, 15, 26, 0.82);
+      border: 1px solid rgba(245, 197, 66, 0.28);
+      border-radius: 44px;
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow: 0 16px 40px rgba(0,0,0,0.7), 0 0 20px rgba(245,197,66,0.12), inset 0 1px 0 rgba(255,255,255,0.1);
+    }
+    .call-dock-btn {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      outline: none;
+    }
+    .call-dock-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(245, 197, 66, 0.5);
+      transform: scale(1.08);
+    }
+    .call-dock-btn:active {
+      transform: scale(0.95);
+    }
+    .call-dock-btn.active-off {
+      background: rgba(239, 68, 68, 0.26);
+      border-color: rgba(239, 68, 68, 0.6);
+      color: #fca5a5;
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.35);
+    }
+    .call-dock-btn svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+    .call-hangup-btn {
+      width: 56px;
+      height: 56px;
+      background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+      border: 2px solid rgba(255, 255, 255, 0.3) !important;
+      color: #fff !important;
+      box-shadow: 0 0 24px rgba(239, 68, 68, 0.65), 0 6px 16px rgba(0,0,0,0.4) !important;
+    }
+    .call-hangup-btn:hover {
+      transform: scale(1.1) !important;
+      box-shadow: 0 0 32px rgba(239, 68, 68, 0.85) !important;
+    }
+    .call-hangup-btn svg {
+      width: 26px;
+      height: 26px;
+    }
     .call-log-card {
       background: var(--bg-card);
       border: 1px solid var(--border-starlight);
@@ -3765,9 +4121,11 @@
   <!-- INCOMING CALL MODAL -->
   <div class="virgo-modal" id="incoming-call-modal" style="display:none;align-items:center;justify-content:center;z-index:99999;">
     <div class="virgo-dialog" style="max-width:340px;width:90%;text-align:center;padding:28px 24px;">
-      <div style="position:relative;width:96px;height:96px;margin:0 auto 16px;">
-        <div class="calling-pulse-ring"></div>
-        <img id="incoming-caller-avatar" src="icon.png?v=celestial" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--virgo-gold);position:relative;z-index:2;">
+      <div style="position:relative;width:104px;height:104px;margin:0 auto 18px;display:flex;align-items:center;justify-content:center;">
+        <div class="calling-orbit-ring ring-1"></div>
+        <div class="calling-orbit-ring ring-2"></div>
+        <div class="calling-orbit-ring ring-3"></div>
+        <img id="incoming-caller-avatar" src="icon.png?v=celestial" style="width:96px;height:96px;border-radius:50%;object-fit:cover;border:2.5px solid var(--virgo-gold);box-shadow:0 0 28px rgba(245,197,66,0.4);position:relative;z-index:2;">
       </div>
       <div id="incoming-caller-name" style="font-size:19px;font-weight:700;color:#fff;margin-bottom:4px;">Incoming Caller</div>
       <div id="incoming-caller-sub" style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">user@example.com</div>
@@ -3785,60 +4143,78 @@
     </div>
   </div>
 
-  <!-- ACTIVE CALL MODAL (FULLSCREEN / OVERLAY) -->
-  <div id="active-call-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(6,9,14,0.96);backdrop-filter:blur(24px);z-index:99998;flex-direction:column;align-items:center;justify-content:space-between;padding:24px 16px;">
-    <!-- CALL HEADER -->
-    <div style="width:100%;max-width:560px;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(255,255,255,0.04);border:1px solid var(--border-starlight);border-radius:18px;">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <img id="active-call-peer-avatar" src="icon.png?v=celestial" style="width:38px;height:38px;border-radius:50%;border:1px solid var(--virgo-gold);object-fit:cover;">
-        <div>
-          <div id="active-call-peer-name" style="font-weight:700;color:#fff;font-size:14.5px;">Peer Name</div>
-          <div id="active-call-timer" style="font-size:11.5px;color:var(--virgo-gold-bright);font-weight:600;">Connecting...</div>
-        </div>
+  <!-- ACTIVE CALL MODAL (FULLSCREEN / CELESTIAL SUITE) -->
+  <div id="active-call-modal" class="celestial-call-modal">
+    <!-- FULL-SCREEN REMOTE VIDEO CANVAS -->
+    <video id="webrtc-remote-video" autoplay playsinline class="call-full-video" style="display:none;"></video>
+    
+    <!-- SUBTLE VIGNETTE GRADIENT FOR READABILITY -->
+    <div id="call-vignette-overlay" class="call-vignette"></div>
+
+    <!-- CELESTIAL CALLING & VOICE HERO LAYER -->
+    <div id="call-calling-hero" class="call-hero-layer">
+      <div class="call-avatar-halo-wrap">
+        <div class="calling-orbit-ring ring-1"></div>
+        <div class="calling-orbit-ring ring-2"></div>
+        <div class="calling-orbit-ring ring-3"></div>
+        <img id="voice-call-avatar" src="icon.png?v=celestial" class="call-hero-avatar-img">
       </div>
-      <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);background:rgba(0,0,0,0.3);padding:4px 10px;border-radius:12px;border:1px solid rgba(255,255,255,0.06);">
-        <span>🔒</span> E2EE WebRTC
+      <div id="call-hero-name" class="call-hero-name">Peer Name</div>
+      <div id="call-hero-sub" class="call-hero-sub">user@example.com</div>
+      <div id="call-hero-status-pill" class="call-status-pill">
+        <span class="status-pulse-dot"></span>
+        <span id="voice-call-status-label">Calling...</span>
+      </div>
+      <!-- CELESTIAL AUDIO WAVEFORM BARS -->
+      <div id="call-voice-waveforms" class="call-waveform-bars" style="display:none;">
+        <span class="wave-bar wb-1"></span>
+        <span class="wave-bar wb-2"></span>
+        <span class="wave-bar wb-3"></span>
+        <span class="wave-bar wb-4"></span>
+        <span class="wave-bar wb-5"></span>
       </div>
     </div>
 
-    <!-- CALL BODY: VOICE WAVEFORM OR VIDEO VIEWS -->
-    <div id="call-body-container" style="flex:1;width:100%;max-width:560px;display:flex;align-items:center;justify-content:center;position:relative;margin:16px 0;">
-      <!-- Voice Call Center Avatar & Ripple -->
-      <div id="voice-call-avatar-wrap" style="text-align:center;">
-        <div style="position:relative;width:130px;height:130px;margin:0 auto 20px;">
-          <div class="voice-wave-ring ring-1"></div>
-          <div class="voice-wave-ring ring-2"></div>
-          <img id="voice-call-avatar" src="icon.png?v=celestial" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid var(--virgo-gold);position:relative;z-index:2;box-shadow:0 0 32px rgba(245,197,66,0.35);">
-        </div>
-        <div id="voice-call-status-label" style="color:var(--text-muted);font-size:13px;letter-spacing:0.5px;">Encrypted Voice Link Active</div>
+    <!-- FLOATING PICTURE-IN-PICTURE (PIP) CONTAINER -->
+    <div id="video-pip-container" class="call-pip-card" onclick="swapPiPView()" title="Tap to switch view" style="display:none;">
+      <video id="webrtc-local-video" autoplay playsinline muted class="call-pip-video mirror-selfie"></video>
+      <div class="pip-swap-pill">
+        <svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
       </div>
+    </div>
 
-      <!-- Video Call Container (Remote Video + Floating PiP Local Video) -->
-      <div id="video-call-container" style="display:none;width:100%;height:100%;position:relative;border-radius:20px;overflow:hidden;background:#000;border:1px solid var(--border-starlight);">
-        <video id="webrtc-remote-video" autoplay playsinline style="width:100%;height:100%;object-fit:cover;"></video>
-        <div style="position:absolute;bottom:16px;right:16px;width:110px;height:150px;border-radius:14px;overflow:hidden;border:2px solid var(--virgo-gold);box-shadow:0 8px 24px rgba(0,0,0,0.6);background:#121824;">
-          <video id="webrtc-local-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;"></video>
+    <!-- FLOATING TOP HUD -->
+    <div class="call-top-hud">
+      <div class="call-top-pill">
+        <img id="active-call-peer-avatar" src="icon.png?v=celestial" class="call-top-avatar">
+        <div class="call-top-info">
+          <div id="active-call-peer-name" class="call-top-name">Peer Name</div>
+          <div id="active-call-timer" class="call-top-timer">Calling...</div>
         </div>
+      </div>
+      <div class="call-e2ee-badge">
+        <svg viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+        <span>E2EE HD</span>
       </div>
     </div>
 
     <!-- AUDIO ELEMENT FOR REMOTE AUDIO (off-screen, never display:none so audio pipeline stays active) -->
     <audio id="webrtc-remote-audio" autoplay playsinline style="position:fixed;top:-1000px;left:-1000px;width:1px;height:1px;opacity:0.01;pointer-events:none;"></audio>
 
-    <!-- CALL CONTROL TOOLBAR -->
-    <div style="display:flex;align-items:center;justify-content:center;gap:18px;padding:12px 24px;background:rgba(255,255,255,0.05);border:1px solid var(--border-starlight);border-radius:32px;backdrop-filter:blur(16px);">
-      <button id="call-btn-mute-mic" onclick="toggleCallMuteAudio()" class="call-ctrl-btn" title="Mute Microphone">
+    <!-- FLOATING BOTTOM CONTROL DOCK -->
+    <div class="call-bottom-dock">
+      <button id="call-btn-mute-mic" onclick="toggleCallMuteAudio()" class="call-dock-btn" title="Mute Microphone">
         <svg id="icon-mic-on" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
         <svg id="icon-mic-off" style="display:none;" viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg>
       </button>
-      <button id="call-btn-toggle-video" onclick="toggleCallVideo()" class="call-ctrl-btn" title="Toggle Camera">
+      <button id="call-btn-toggle-video" onclick="toggleCallVideo()" class="call-dock-btn" title="Toggle Camera">
         <svg id="icon-video-on" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
         <svg id="icon-video-off" style="display:none;" viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.55-.18L19.73 21 21 19.73 3.27 2z"/></svg>
       </button>
-      <button id="call-btn-flip-cam" onclick="flipCallCamera()" class="call-ctrl-btn" title="Flip Camera" style="display:none;">
-        <svg viewBox="0 0 24 24"><path d="M20 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4M4 8V4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><circle cx="12" cy="12" r="3"/><path d="M8 12h.01"/><path d="M16 12h.01"/></svg>
+      <button id="call-btn-flip-cam" onclick="flipCallCamera()" class="call-dock-btn" title="Flip Camera" style="display:none;">
+        <svg viewBox="0 0 24 24"><path d="M20 4h-3.17L15 2H9L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 3c2.76 0 5 2.24 5 5s-2.24 5-5 5-5-2.24-5-5 2.24-5 5-5zm0 2c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
       </button>
-      <button onclick="endActiveCall('user_hung_up')" class="call-btn-circle call-btn-hangup" title="End Call">
+      <button onclick="endActiveCall('user_hung_up')" class="call-dock-btn call-hangup-btn" title="End Call">
         <svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
       </button>
     </div>
@@ -3851,7 +4227,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.9.7";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.9.8";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -7177,9 +7553,18 @@
             }
           }
           if (remoteVideo && currentCall && currentCall.type === "video") {
-            remoteVideo.srcObject = stream;
-            remoteVideo.muted = false;
-            remoteVideo.play().catch(e => console.log("Remote video play error:", e));
+            const targetEl = pipSwapped ? document.getElementById("webrtc-local-video") : remoteVideo;
+            if (targetEl) {
+              targetEl.srcObject = stream;
+              targetEl.muted = false;
+              targetEl.play().catch(e => console.log("Remote video play error:", e));
+            }
+            if (remoteVideo) {
+              remoteVideo.style.display = "block";
+              remoteVideo.style.opacity = "1";
+            }
+            const heroLayer = document.getElementById("call-calling-hero");
+            if (heroLayer) heroLayer.style.display = "none";
           }
         }
       };
@@ -7214,6 +7599,10 @@
             startCallTimer();
             const statusLabel = document.getElementById("voice-call-status-label");
             if (statusLabel) statusLabel.innerText = "Encrypted Connection Established";
+            if (currentCall.type === "audio") {
+              const waves = document.getElementById("call-voice-waveforms");
+              if (waves) waves.style.display = "flex";
+            }
           }
         } else if (pc.connectionState === "failed") {
           if (!failTimer) {
@@ -7237,6 +7626,10 @@
             startCallTimer();
             const statusLabel = document.getElementById("voice-call-status-label");
             if (statusLabel) statusLabel.innerText = "Encrypted Connection Established";
+            if (currentCall.type === "audio") {
+              const waves = document.getElementById("call-voice-waveforms");
+              if (waves) waves.style.display = "flex";
+            }
           }
         }
       };
@@ -7244,38 +7637,83 @@
       return pc;
     }
 
+    function startCallTimer() {
+      if (!currentCall) return;
+      if (currentCall.timerInterval) clearInterval(currentCall.timerInterval);
+      currentCall.startTime = Date.now();
+      const timerEl = document.getElementById("active-call-timer");
+      const update = () => {
+        if (!currentCall || !currentCall.startTime) return;
+        const totalSec = Math.floor((Date.now() - currentCall.startTime) / 1000);
+        const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+        const secs = String(totalSec % 60).padStart(2, '0');
+        if (timerEl) timerEl.innerText = `${mins}:${secs}`;
+      };
+      update();
+      currentCall.timerInterval = setInterval(update, 1000);
+    }
+
     function setupActiveCallUI(call) {
+      pipSwapped = false;
+      callFacingMode = 'user';
+
       const modal = document.getElementById("active-call-modal");
       if (!modal) return;
-      modal.style.display = "flex";
+      modal.style.display = "block";
 
-      document.getElementById("active-call-peer-avatar").src = call.peerAvatar;
-      document.getElementById("active-call-peer-name").innerText = call.peerName;
-      document.getElementById("active-call-timer").innerText = (call.status === "calling") ? "Calling..." : "Ringing...";
-
+      const peerAvatar = call.peerAvatar || "icon.png?v=celestial";
+      const peerName = call.peerName || call.peerId;
       const isVideo = call.type === "video";
-      const voiceWrap = document.getElementById("voice-call-avatar-wrap");
-      const videoWrap = document.getElementById("video-call-container");
+
+      // Top HUD
+      const topAvatar = document.getElementById("active-call-peer-avatar");
+      if (topAvatar) topAvatar.src = peerAvatar;
+      const topName = document.getElementById("active-call-peer-name");
+      if (topName) topName.innerText = peerName;
+      const topTimer = document.getElementById("active-call-timer");
+      if (topTimer) topTimer.innerText = (call.status === "calling") ? "Calling..." : "Ringing...";
+
+      // Hero Layer
+      const heroAvatar = document.getElementById("voice-call-avatar");
+      if (heroAvatar) heroAvatar.src = peerAvatar;
+      const heroName = document.getElementById("call-hero-name");
+      if (heroName) heroName.innerText = peerName;
+      const heroSub = document.getElementById("call-hero-sub");
+      if (heroSub) heroSub.innerText = call.peerId;
+      const heroStatus = document.getElementById("voice-call-status-label");
+      if (heroStatus) {
+        heroStatus.innerText = (call.status === "calling") ? "Calling..." : (call.status === "ringing" ? "Ringing..." : "Encrypted Link Active");
+      }
+      const heroLayer = document.getElementById("call-calling-hero");
+      if (heroLayer) heroLayer.style.display = "flex";
+
+      const voiceWaves = document.getElementById("call-voice-waveforms");
+      if (voiceWaves) voiceWaves.style.display = "none";
+
+      const remoteVideo = document.getElementById("webrtc-remote-video");
+      if (remoteVideo) {
+        remoteVideo.style.display = "none";
+        remoteVideo.srcObject = null;
+        remoteVideo.classList.remove("mirror-selfie");
+      }
+
+      const pipContainer = document.getElementById("video-pip-container");
       const flipBtn = document.getElementById("call-btn-flip-cam");
 
-      if (voiceWrap) voiceWrap.style.display = isVideo ? "none" : "block";
-      if (videoWrap) videoWrap.style.display = isVideo ? "block" : "none";
-      if (flipBtn) flipBtn.style.display = isVideo ? "flex" : "none";
-
-      if (document.getElementById("voice-call-avatar")) {
-        document.getElementById("voice-call-avatar").src = call.peerAvatar;
-      }
-      if (document.getElementById("voice-call-status-label")) {
-        document.getElementById("voice-call-status-label").innerText = isVideo ? "HD Video Link Connecting..." : "Encrypted Voice Link Connecting...";
-      }
-
-      // If video, attach local preview immediately
-      if (isVideo && call.localStream) {
-        const localVideo = document.getElementById("webrtc-local-video");
-        if (localVideo) {
-          localVideo.srcObject = call.localStream;
-          localVideo.play().catch(e => console.log("Local video play error:", e));
+      if (isVideo) {
+        if (pipContainer) pipContainer.style.display = "block";
+        if (flipBtn) flipBtn.style.display = "flex";
+        if (call.localStream) {
+          const localVideo = document.getElementById("webrtc-local-video");
+          if (localVideo) {
+            localVideo.srcObject = call.localStream;
+            localVideo.classList.add("mirror-selfie");
+            localVideo.play().catch(e => console.log("Local video play error:", e));
+          }
         }
+      } else {
+        if (pipContainer) pipContainer.style.display = "none";
+        if (flipBtn) flipBtn.style.display = "none";
       }
 
       // Reset button toggle states
@@ -7543,8 +7981,21 @@
       const remoteVideo = document.getElementById("webrtc-remote-video");
       const localVideo = document.getElementById("webrtc-local-video");
       if (remoteAudio) remoteAudio.srcObject = null;
-      if (remoteVideo) remoteVideo.srcObject = null;
-      if (localVideo) localVideo.srcObject = null;
+      if (remoteVideo) {
+        remoteVideo.srcObject = null;
+        remoteVideo.style.display = "none";
+        remoteVideo.classList.remove("mirror-selfie");
+      }
+      if (localVideo) {
+        localVideo.srcObject = null;
+        localVideo.classList.remove("mirror-selfie");
+      }
+      const pipContainer = document.getElementById("video-pip-container");
+      if (pipContainer) pipContainer.style.display = "none";
+      const heroLayer = document.getElementById("call-calling-hero");
+      if (heroLayer) heroLayer.style.display = "flex";
+      const voiceWaves = document.getElementById("call-voice-waveforms");
+      if (voiceWaves) voiceWaves.style.display = "none";
 
       // Notify peer if requested
       if (notifyPeer) {
@@ -7615,7 +8066,48 @@
       }
     }
 
-    let callFacingMode = 'user';
+    function swapPiPView() {
+      if (!currentCall || currentCall.type !== "video") return;
+      pipSwapped = !pipSwapped;
+      const remoteVideo = document.getElementById("webrtc-remote-video");
+      const localVideo = document.getElementById("webrtc-local-video");
+      if (!remoteVideo || !localVideo) return;
+
+      if (pipSwapped) {
+        // Full screen = localStream, PiP = remoteStream
+        if (currentCall.localStream) {
+          remoteVideo.srcObject = currentCall.localStream;
+          if (callFacingMode === 'user') {
+            remoteVideo.classList.add("mirror-selfie");
+          } else {
+            remoteVideo.classList.remove("mirror-selfie");
+          }
+          remoteVideo.play().catch(() => {});
+        }
+        if (currentCall.remoteStream) {
+          localVideo.srcObject = currentCall.remoteStream;
+          localVideo.classList.remove("mirror-selfie");
+          localVideo.play().catch(() => {});
+        }
+      } else {
+        // Full screen = remoteStream, PiP = localStream
+        if (currentCall.remoteStream) {
+          remoteVideo.srcObject = currentCall.remoteStream;
+          remoteVideo.classList.remove("mirror-selfie");
+          remoteVideo.play().catch(() => {});
+        }
+        if (currentCall.localStream) {
+          localVideo.srcObject = currentCall.localStream;
+          if (callFacingMode === 'user') {
+            localVideo.classList.add("mirror-selfie");
+          } else {
+            localVideo.classList.remove("mirror-selfie");
+          }
+          localVideo.play().catch(() => {});
+        }
+      }
+    }
+
     async function flipCallCamera() {
       if (!currentCall || !currentCall.localStream || currentCall.type !== "video") return;
       callFacingMode = (callFacingMode === 'user') ? 'environment' : 'user';
@@ -7634,8 +8126,15 @@
           currentCall.localStream.getVideoTracks().forEach(t => t.stop());
           currentCall.localStream.removeTrack(currentCall.localStream.getVideoTracks()[0]);
           currentCall.localStream.addTrack(newVideoTrack);
-          const localVideo = document.getElementById("webrtc-local-video");
-          if (localVideo) localVideo.srcObject = currentCall.localStream;
+          const activeLocalEl = pipSwapped ? document.getElementById("webrtc-remote-video") : document.getElementById("webrtc-local-video");
+          if (activeLocalEl) {
+            activeLocalEl.srcObject = currentCall.localStream;
+            if (callFacingMode === 'user') {
+              activeLocalEl.classList.add("mirror-selfie");
+            } else {
+              activeLocalEl.classList.remove("mirror-selfie");
+            }
+          }
         }
       } catch(e) {
         console.warn("Failed flipping camera:", e);
