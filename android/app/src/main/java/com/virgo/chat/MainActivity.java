@@ -163,6 +163,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onStop() {
+        super.onStop();
+        try {
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().evaluateJavascript("if (window.onVirgoPause) window.onVirgoPause();", null);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
     public void onDestroy() {
         super.onDestroy();
         try {

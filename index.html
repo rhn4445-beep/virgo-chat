@@ -4325,7 +4325,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.1";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.2";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4378,28 +4378,58 @@
       }
     }
 
+    function notifyUserGoingOffline() {
+      if (!myId) return;
+      const now = Date.now();
+      // 1. Send instant offline packet over WebSocket and close socket gracefully
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({
+            type: "presence_status",
+            status: "offline",
+            from: myId,
+            timestamp: now
+          }));
+        } catch(e) {}
+        try {
+          ws.close(1000, "Backgrounded");
+        } catch(e) {}
+      }
+
+      // 2. High-speed HTTP Beacon fallback (guaranteed by browser/webview even if suspended)
+      try {
+        const beaconUrl = `${BACKEND_BASE}/api/presence/offline?userId=${encodeURIComponent(myId)}&t=${now}`;
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(beaconUrl);
+        } else {
+          fetch(beaconUrl, { method: "POST", keepalive: true }).catch(() => {});
+        }
+      } catch(e) {}
+    }
+
     // Mobile background lifecycle hooks called from Android MainActivity
     window.onVirgoResume = function() {
-      console.log("Virgo resumed from background");
+      console.log("Virgo resumed from background -> reconnecting");
       if (activeChatId) {
         clearActiveNotifications(activeChatId);
       }
       if (myId) {
-        if (!ws || ws.readyState !== WebSocket.OPEN) {
-          connectWebSocket();
-        } else {
-          try {
-            ws.send(JSON.stringify({ type: "fetch_offline", from: myId }));
-            if (activeChatId) {
-              ws.send(JSON.stringify({ type: "query_presence", from: myId, to: activeChatId }));
-            }
-          } catch(e) {}
+        connectWebSocket();
+        if (activeChatId) {
+          fetch(`${BACKEND_BASE}/api/presence?userId=${encodeURIComponent(activeChatId)}`)
+            .then(r => r.json())
+            .then(data => {
+              if (data && data.status) {
+                setPeerPresence(data.userId || activeChatId, data.status, data.last_seen || data.lastSeen);
+              }
+            }).catch(() => {});
         }
       }
     };
 
     window.onVirgoPause = function() {
-      console.log("Virgo paused in background");
+      console.log("Virgo paused in background -> notifying instant offline");
+      notifyUserGoingOffline();
     };
 
     function handleIncomingAppVersion(newVersion) {
@@ -4899,15 +4929,30 @@
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && myId) {
-        if (!ws || ws.readyState !== WebSocket.OPEN) {
-          connectWebSocket();
-        } else {
-          try {
-            ws.send(JSON.stringify({ type: "fetch_offline", from: myId }));
-          } catch(e) {}
+      if (document.hidden) {
+        console.log("Document hidden -> notifying instant offline");
+        notifyUserGoingOffline();
+      } else if (myId) {
+        console.log("Document visible -> reconnecting");
+        connectWebSocket();
+        if (activeChatId) {
+          fetch(`${BACKEND_BASE}/api/presence?userId=${encodeURIComponent(activeChatId)}`)
+            .then(r => r.json())
+            .then(data => {
+              if (data && data.status) {
+                setPeerPresence(data.userId || activeChatId, data.status, data.last_seen || data.lastSeen);
+              }
+            }).catch(() => {});
         }
       }
+    });
+
+    window.addEventListener("pagehide", () => {
+      notifyUserGoingOffline();
+    });
+
+    window.addEventListener("beforeunload", () => {
+      notifyUserGoingOffline();
     });
 
     window.addEventListener("focus", () => {

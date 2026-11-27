@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.1"
+var serverBuildTime = "v2.11.2"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1479,9 +1479,9 @@ func (c *Client) readPump(hub *Hub) {
 		c.Conn.Close()
 	}()
 
-	c.Conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	c.Conn.SetReadDeadline(time.Now().Add(45 * time.Second))
 	c.Conn.SetPongHandler(func(string) error {
-		c.Conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+		c.Conn.SetReadDeadline(time.Now().Add(45 * time.Second))
 		return nil
 	})
 
@@ -1496,13 +1496,18 @@ func (c *Client) readPump(hub *Hub) {
 			continue
 		}
 
-		c.Conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+		c.Conn.SetReadDeadline(time.Now().Add(45 * time.Second))
 
 		env.From = c.ID
 		target := normalizeUserID(env.To)
 		env.To = target
 
 		hub.touchUserActivity(c.ID)
+
+		if env.Type == "presence_status" {
+			hub.setPeerOfflineExplicit(c.ID)
+			continue
+		}
 
 		if env.Type == "heartbeat" || env.Type == "ping" {
 			pongEnv, _ := json.Marshal(Envelope{
@@ -1880,6 +1885,7 @@ func main() {
 	http.HandleFunc("/upload", handleUpload)
 	http.HandleFunc("/api/profile", handleProfile(db, hub))
 	http.HandleFunc("/api/presence", hub.handlePresenceCheck)
+	http.HandleFunc("/api/presence/offline", hub.handlePresenceOffline)
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -2048,6 +2054,81 @@ func main() {
 	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}
+}
+
+func (h *Hub) setPeerOfflineExplicit(userID string) {
+	norm := normalizeUserID(userID)
+	if norm == "" {
+		return
+	}
+	now := time.Now().UnixMilli()
+
+	h.mutex.Lock()
+	h.lastSeen[norm] = now
+	h.persistPresenceDB(norm, now, false)
+
+	if set, ok := h.clients[norm]; ok {
+		for c := range set {
+			go func(conn *websocket.Conn) {
+				_ = conn.Close()
+			}(c.Conn)
+		}
+		delete(h.clients, norm)
+	}
+	if set, ok := h.clients[userID]; ok {
+		for c := range set {
+			go func(conn *websocket.Conn) {
+				_ = conn.Close()
+			}(c.Conn)
+		}
+		delete(h.clients, userID)
+	}
+
+	offlinePayload, _ := json.Marshal(map[string]interface{}{
+		"status":    "offline",
+		"last_seen": now,
+	})
+	offlineEnv, _ := json.Marshal(Envelope{
+		ID:        fmt.Sprintf("pres-%d", now),
+		From:      norm,
+		Type:      "presence",
+		Payload:   offlinePayload,
+		Timestamp: now,
+	})
+
+	for _, peers := range h.clients {
+		for peer := range peers {
+			select {
+			case peer.Send <- offlineEnv:
+			default:
+			}
+		}
+	}
+	h.mutex.Unlock()
+
+	log.Printf("⚡ Instant offline broadcast for user: %s at %d", norm, now)
+}
+
+func (h *Hub) handlePresenceOffline(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	userId := normalizeUserID(r.URL.Query().Get("userId"))
+	if userId == "" {
+		userId = normalizeUserID(r.URL.Query().Get("user"))
+	}
+	if userId == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	h.setPeerOfflineExplicit(userId)
+	w.WriteHeader(http.StatusOK)
 }
 
 func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
