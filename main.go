@@ -48,7 +48,29 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.9.8"
+var serverBuildTime = "v2.9.9"
+
+func sanitizeEmail(raw string) string {
+	e := strings.ToLower(strings.TrimSpace(raw))
+	typos := map[string]string{
+		"@gmial.com":    "@gmail.com",
+		"@gamil.com":    "@gmail.com",
+		"@gmal.com":     "@gmail.com",
+		"@gmai.com":     "@gmail.com",
+		"@gmaill.com":   "@gmail.com",
+		"@yaho.com":     "@yahoo.com",
+		"@yahooo.com":   "@yahoo.com",
+		"@hotmial.com":  "@hotmail.com",
+		"@hotmaill.com": "@hotmail.com",
+		"@outlok.com":   "@outlook.com",
+	}
+	for typo, correct := range typos {
+		if strings.HasSuffix(e, typo) {
+			return strings.TrimSuffix(e, typo) + correct
+		}
+	}
+	return e
+}
 
 func normalizeUserID(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
@@ -56,7 +78,7 @@ func normalizeUserID(raw string) string {
 		return ""
 	}
 	if strings.Contains(s, "@") {
-		return s
+		return sanitizeEmail(s)
 	}
 	var digits strings.Builder
 	hasLetter := false
@@ -594,7 +616,7 @@ func handleAuthSendOTP(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		email := strings.ToLower(strings.TrimSpace(req.Email))
+		email := sanitizeEmail(req.Email)
 		if email == "" || !strings.Contains(email, "@") || !strings.Contains(email, ".") {
 			http.Error(w, "Valid email address is required", http.StatusBadRequest)
 			return
@@ -689,7 +711,7 @@ func handleAuthVerifyOTP(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		email := strings.ToLower(strings.TrimSpace(req.Email))
+		email := sanitizeEmail(req.Email)
 		otp := strings.TrimSpace(req.Otp)
 
 		if email == "" || len(otp) != 6 {

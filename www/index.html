@@ -4227,7 +4227,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.9.8";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.9.9";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4868,8 +4868,19 @@
       let email = emailInp.value.trim().toLowerCase();
       if (!email.includes("@")) {
         email += "@gmail.com";
-        emailInp.value = email;
+      } else {
+        // Auto-correct common domain typos (e.g. gmial -> gmail)
+        email = email.replace(/@gmial\.com$/i, "@gmail.com")
+                     .replace(/@gamil\.com$/i, "@gmail.com")
+                     .replace(/@gmal\.com$/i, "@gmail.com")
+                     .replace(/@gmai\.com$/i, "@gmail.com")
+                     .replace(/@gmaill\.com$/i, "@gmail.com")
+                     .replace(/@yaho\.com$/i, "@yahoo.com")
+                     .replace(/@yahooo\.com$/i, "@yahoo.com")
+                     .replace(/@hotmial\.com$/i, "@hotmail.com")
+                     .replace(/@outlok\.com$/i, "@outlook.com");
       }
+      emailInp.value = email;
       
       currentOtpEmail = email;
       
