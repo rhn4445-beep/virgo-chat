@@ -3851,7 +3851,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.9.6";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.9.7";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -6763,6 +6763,24 @@
     let ringInterval = null;
     let callTimeoutTimer = null;
 
+    const pendingSignalingQueue = [];
+    function sendSignaling(envelope) {
+      if (!envelope) return;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify(envelope));
+          return;
+        } catch (e) {
+          console.warn("Failed sending signaling message, queueing:", e);
+        }
+      }
+      console.log("WebSocket not ready for signaling (state=" + (ws ? ws.readyState : "null") + "), enqueuing:", envelope.type);
+      pendingSignalingQueue.push(envelope);
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        connectWebSocket();
+      }
+    }
+
     const RTC_CONFIG = {
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
@@ -7037,8 +7055,19 @@
             video: callType === "video"
           });
         } catch (err2) {
-          console.error("Failed getting local media stream:", err2);
-          return alert("Microphone / Camera access is required to place a call: " + (err2.message || err2));
+          if (callType === "video") {
+            try {
+              console.warn("Video failed, trying audio-only fallback...");
+              stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+              callType = "audio";
+            } catch (err3) {
+              console.error("Failed getting local media stream:", err3);
+              return alert("Microphone / Camera access is required to place a call: " + (err3.message || err3));
+            }
+          } else {
+            console.error("Failed getting local media stream:", err2);
+            return alert("Microphone access is required to place a call: " + (err2.message || err2));
+          }
         }
       }
 
@@ -7076,24 +7105,19 @@
       const callerDisplayName = myProf.displayName || (myId ? myId.split("@")[0] : "Virgo User");
       const callerAvatarUrl = myProf.avatarUrl || "icon.png?v=celestial";
 
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          id: "req-" + Date.now(),
-          from: myId,
-          to: targetPeerId,
-          type: "call_request",
-          payload: {
-            callId,
-            callType,
-            callerName: callerDisplayName,
-            callerAvatar: callerAvatarUrl
-          },
-          timestamp: Date.now()
-        }));
-      } else {
-        endActiveCall("offline", false);
-        return alert("WebSocket is not connected. Please check your connection.");
-      }
+      sendSignaling({
+        id: "req-" + Date.now(),
+        from: myId,
+        to: targetPeerId,
+        type: "call_request",
+        payload: {
+          callId,
+          callType,
+          callerName: callerDisplayName,
+          callerAvatar: callerAvatarUrl
+        },
+        timestamp: Date.now()
+      });
 
       // 5. Outgoing ringing timeout (35 seconds)
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
@@ -7111,7 +7135,11 @@
       // Add local tracks to peer connection
       if (currentCall && currentCall.localStream) {
         currentCall.localStream.getTracks().forEach(track => {
-          pc.addTrack(track, currentCall.localStream);
+          try {
+            pc.addTrack(track, currentCall.localStream);
+          } catch(e) {
+            console.warn("Error adding local track to pc:", e);
+          }
         });
       }
 
@@ -7134,9 +7162,21 @@
             remoteAudio.srcObject = stream;
             remoteAudio.muted = false;
             remoteAudio.volume = 1.0;
-            remoteAudio.play().catch(e => console.log("Remote audio play error:", e));
+            const playProm = remoteAudio.play();
+            if (playProm !== undefined) {
+              playProm.catch(e => {
+                console.log("Remote audio autoplay blocked, unlocking on gesture:", e);
+                const unlockAudio = () => {
+                  remoteAudio.play().catch(() => {});
+                  document.removeEventListener('click', unlockAudio);
+                  document.removeEventListener('touchstart', unlockAudio);
+                };
+                document.addEventListener('click', unlockAudio, { once: true });
+                document.addEventListener('touchstart', unlockAudio, { once: true });
+              });
+            }
           }
-          if (remoteVideo && currentCall.type === "video") {
+          if (remoteVideo && currentCall && currentCall.type === "video") {
             remoteVideo.srcObject = stream;
             remoteVideo.muted = false;
             remoteVideo.play().catch(e => console.log("Remote video play error:", e));
@@ -7146,25 +7186,27 @@
 
       // Handle ICE candidates
       pc.onicecandidate = (event) => {
-        if (event.candidate && ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({
+        if (event.candidate && event.candidate.candidate && event.candidate.candidate.trim() !== "") {
+          sendSignaling({
             id: "ice-" + Date.now(),
             from: myId,
             to: peerId,
             type: "webrtc_candidate",
             payload: {
-              candidate: event.candidate,
+              candidate: event.candidate.toJSON ? event.candidate.toJSON() : event.candidate,
               callId: currentCall ? currentCall.callId : ""
             },
             timestamp: Date.now()
-          }));
+          });
         }
       };
 
       // Monitor connection state
+      let failTimer = null;
       pc.onconnectionstatechange = () => {
         console.log("WebRTC connection state:", pc.connectionState);
         if (pc.connectionState === "connected") {
+          if (failTimer) { clearTimeout(failTimer); failTimer = null; }
           stopCallTones();
           if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
           if (currentCall && currentCall.status !== "connected") {
@@ -7173,14 +7215,21 @@
             const statusLabel = document.getElementById("voice-call-status-label");
             if (statusLabel) statusLabel.innerText = "Encrypted Connection Established";
           }
-        } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
-          endActiveCall("connection_lost");
+        } else if (pc.connectionState === "failed") {
+          if (!failTimer) {
+            failTimer = setTimeout(() => {
+              if (currentCall && currentCall.pc && currentCall.pc.connectionState === "failed") {
+                endActiveCall("connection_lost");
+              }
+            }, 6000);
+          }
         }
       };
 
       pc.oniceconnectionstatechange = () => {
         console.log("WebRTC ICE state:", pc.iceConnectionState);
         if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+          if (failTimer) { clearTimeout(failTimer); failTimer = null; }
           stopCallTones();
           if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
           if (currentCall && currentCall.status !== "connected") {
@@ -7280,25 +7329,16 @@
       const callId = payload.callId;
       const callType = payload.callType || "audio";
 
-      // Ignore stale call requests that arrived after timeout (>45s)
-      const callAge = Date.now() - (env.timestamp || Date.now());
-      if (callAge > 45000) {
-        console.log("Ignoring stale incoming call request, age:", callAge, "ms");
-        return;
-      }
-
       // If already on a call, reject automatically as busy
       if (currentCall) {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({
-            id: "rej-" + Date.now(),
-            from: myId,
-            to: callerId,
-            type: "call_rejected",
-            payload: { callId, reason: "busy" },
-            timestamp: Date.now()
-          }));
-        }
+        sendSignaling({
+          id: "rej-" + Date.now(),
+          from: myId,
+          to: callerId,
+          type: "call_rejected",
+          payload: { callId, reason: "busy" },
+          timestamp: Date.now()
+        });
         return;
       }
 
@@ -7317,16 +7357,14 @@
       };
 
       // Send ringing acknowledgement back to caller
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          id: "ring-" + Date.now(),
-          from: myId,
-          to: callerId,
-          type: "call_ringing",
-          payload: { callId },
-          timestamp: Date.now()
-        }));
-      }
+      sendSignaling({
+        id: "ring-" + Date.now(),
+        from: myId,
+        to: callerId,
+        type: "call_ringing",
+        payload: { callId },
+        timestamp: Date.now()
+      });
 
       // Show Incoming Call Modal
       const modal = document.getElementById("incoming-call-modal");
@@ -7389,9 +7427,20 @@
             video: callType === "video"
           });
         } catch (err2) {
-          console.error("Failed acquiring media for incoming call:", err2);
-          declineIncomingCall("media_error");
-          return alert("Failed to access camera/microphone: " + (err2.message || err2));
+          if (callType === "video") {
+            try {
+              console.warn("Video capture failed for incoming call, falling back to audio only...");
+              stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            } catch (err3) {
+              console.error("Failed acquiring media for incoming call:", err3);
+              declineIncomingCall("media_error");
+              return alert("Failed to access camera/microphone: " + (err3.message || err3));
+            }
+          } else {
+            console.error("Failed acquiring media for incoming call:", err2);
+            declineIncomingCall("media_error");
+            return alert("Failed to access microphone: " + (err2.message || err2));
+          }
         }
       }
 
@@ -7419,16 +7468,14 @@
       document.getElementById("active-call-timer").innerText = "Connecting...";
 
       // 4. Send call accepted to caller
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          id: "acc-" + Date.now(),
-          from: myId,
-          to: callerId,
-          type: "call_accepted",
-          payload: { callId, callType },
-          timestamp: Date.now()
-        }));
-      }
+      sendSignaling({
+        id: "acc-" + Date.now(),
+        from: myId,
+        to: callerId,
+        type: "call_accepted",
+        payload: { callId, callType },
+        timestamp: Date.now()
+      });
 
       incomingCallData = null;
     }
@@ -7444,16 +7491,14 @@
       if (modal) modal.style.display = "none";
 
       if (incomingCallData) {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({
-            id: "rej-" + Date.now(),
-            from: myId,
-            to: incomingCallData.callerId,
-            type: "call_rejected",
-            payload: { callId: incomingCallData.callId, reason },
-            timestamp: Date.now()
-          }));
-        }
+        sendSignaling({
+          id: "rej-" + Date.now(),
+          from: myId,
+          to: incomingCallData.callerId,
+          type: "call_rejected",
+          payload: { callId: incomingCallData.callId, reason },
+          timestamp: Date.now()
+        });
         logCallRecord(incomingCallData.callerId, incomingCallData.callType, "missed", 0);
         incomingCallData = null;
       }
@@ -7502,15 +7547,15 @@
       if (localVideo) localVideo.srcObject = null;
 
       // Notify peer if requested
-      if (notifyPeer && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
+      if (notifyPeer) {
+        sendSignaling({
           id: "end-" + Date.now(),
           from: myId,
           to: peerId,
           type: "call_ended",
           payload: { callId, reason },
           timestamp: Date.now()
-        }));
+        });
       }
 
       playCallEndTone();
@@ -7627,10 +7672,15 @@
         if (timerEl) timerEl.innerText = "Connecting...";
 
         try {
-          currentCall.pc = createPeerConnection(currentCall.peerId, currentCall.type);
-          const offer = await currentCall.pc.createOffer();
+          if (!currentCall.pc) {
+            currentCall.pc = createPeerConnection(currentCall.peerId, currentCall.type);
+          }
+          const offer = await currentCall.pc.createOffer({
+            offerToReceiveAudio: true,
+            offerToReceiveVideo: (currentCall.type === "video")
+          });
           await currentCall.pc.setLocalDescription(offer);
-          ws.send(JSON.stringify({
+          sendSignaling({
             id: "offer-" + Date.now(),
             from: myId,
             to: currentCall.peerId,
@@ -7641,7 +7691,7 @@
               callType: currentCall.type
             },
             timestamp: Date.now()
-          }));
+          });
         } catch (e) {
           console.error("Error creating WebRTC offer:", e);
           endActiveCall("offer_error");
@@ -7668,7 +7718,10 @@
       }
 
       if (type === "webrtc_offer") {
-        if (!currentCall) return;
+        if (!currentCall) {
+          console.warn("Received webrtc_offer without currentCall");
+          return;
+        }
         if (!currentCall.pc) {
           currentCall.pc = createPeerConnection(currentCall.peerId, currentCall.type);
         }
@@ -7678,15 +7731,16 @@
           if (currentCall.pendingCandidates && currentCall.pendingCandidates.length > 0) {
             for (const c of currentCall.pendingCandidates) {
               try {
-                const candObj = (typeof c === 'string') ? { candidate: c } : c;
-                await currentCall.pc.addIceCandidate(new RTCIceCandidate(candObj));
+                if (c && c.candidate && c.candidate.trim() !== '') {
+                  await currentCall.pc.addIceCandidate(new RTCIceCandidate(c));
+                }
               } catch (err) {}
             }
             currentCall.pendingCandidates = [];
           }
           const answer = await currentCall.pc.createAnswer();
           await currentCall.pc.setLocalDescription(answer);
-          ws.send(JSON.stringify({
+          sendSignaling({
             id: "ans-" + Date.now(),
             from: myId,
             to: currentCall.peerId,
@@ -7696,7 +7750,7 @@
               callId: currentCall.callId
             },
             timestamp: Date.now()
-          }));
+          });
         } catch (e) {
           console.error("Error handling WebRTC offer:", e);
           endActiveCall("offer_error");
@@ -7712,8 +7766,9 @@
           if (currentCall.pendingCandidates && currentCall.pendingCandidates.length > 0) {
             for (const c of currentCall.pendingCandidates) {
               try {
-                const candObj = (typeof c === 'string') ? { candidate: c } : c;
-                await currentCall.pc.addIceCandidate(new RTCIceCandidate(candObj));
+                if (c && c.candidate && c.candidate.trim() !== '') {
+                  await currentCall.pc.addIceCandidate(new RTCIceCandidate(c));
+                }
               } catch (err) {}
             }
             currentCall.pendingCandidates = [];
@@ -7727,6 +7782,7 @@
       if (type === "webrtc_candidate") {
         if (!currentCall || !payload.candidate) return;
         const candObj = (typeof payload.candidate === 'string') ? { candidate: payload.candidate } : payload.candidate;
+        if (!candObj || !candObj.candidate || !candObj.candidate.trim()) return;
         if (currentCall.pc && currentCall.pc.remoteDescription) {
           try {
             await currentCall.pc.addIceCandidate(new RTCIceCandidate(candObj));
@@ -7734,6 +7790,7 @@
             console.warn("Error adding ICE candidate:", e);
           }
         } else if (currentCall) {
+          if (!currentCall.pendingCandidates) currentCall.pendingCandidates = [];
           currentCall.pendingCandidates.push(candObj);
         }
         return;
@@ -7791,6 +7848,15 @@
         ws.onopen = () => {
           console.log("WebSocket connected as", myId);
           startWebSocketHeartbeat();
+          while (pendingSignalingQueue.length > 0) {
+            const msg = pendingSignalingQueue.shift();
+            try {
+              ws.send(JSON.stringify(msg));
+              console.log("Flushed queued signaling message:", msg.type);
+            } catch(e) {
+              console.warn("Error flushing signaling message:", e);
+            }
+          }
           flushPendingOutbox();
           // Explicitly pull any pending messages sent while app was closed
           try {

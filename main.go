@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.9.6"
+var serverBuildTime = "v2.9.7"
 
 func normalizeUserID(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
@@ -83,39 +83,62 @@ func normalizeUserID(raw string) string {
 	return s
 }
 
-func (h *Hub) findClient(target string) *Client {
+func (h *Hub) findClients(target string) []*Client {
 	if target == "" {
 		return nil
 	}
 	norm := normalizeUserID(target)
-	if client, ok := h.clients[norm]; ok {
-		return client
-	}
-	if client, ok := h.clients[target]; ok {
-		return client
-	}
 	targetPrefix := target
 	if strings.Contains(target, "@") {
 		targetPrefix = strings.Split(target, "@")[0]
 	}
-	for id, client := range h.clients {
+
+	seen := make(map[*Client]bool)
+	var list []*Client
+
+	addSet := func(set map[*Client]bool) {
+		for c := range set {
+			if !seen[c] {
+				seen[c] = true
+				list = append(list, c)
+			}
+		}
+	}
+
+	if set, ok := h.clients[norm]; ok {
+		addSet(set)
+	}
+	if set, ok := h.clients[target]; ok {
+		addSet(set)
+	}
+
+	for id, set := range h.clients {
 		normID := normalizeUserID(id)
 		if normID == norm {
-			return client
+			addSet(set)
+			continue
 		}
 		idPrefix := id
 		if strings.Contains(id, "@") {
 			idPrefix = strings.Split(id, "@")[0]
 		}
 		if (idPrefix != "" && idPrefix == targetPrefix) || (idPrefix != "" && idPrefix == norm) || (targetPrefix != "" && targetPrefix == normID) {
-			return client
+			addSet(set)
 		}
+	}
+	return list
+}
+
+func (h *Hub) findClient(target string) *Client {
+	clients := h.findClients(target)
+	if len(clients) > 0 {
+		return clients[len(clients)-1]
 	}
 	return nil
 }
 
 type Hub struct {
-	clients     map[string]*Client
+	clients     map[string]map[*Client]bool
 	groups      map[string]map[string]bool
 	broadcast   chan []byte
 	register    chan *Client
@@ -905,7 +928,7 @@ func handleProfile(db *sql.DB, hub *Hub) http.HandlerFunc {
 
 func newHub(db *sql.DB) *Hub {
 	return &Hub{
-		clients:     make(map[string]*Client),
+		clients:     make(map[string]map[*Client]bool),
 		groups:      make(map[string]map[string]bool),
 		broadcast:   make(chan []byte, 1024),
 		register:    make(chan *Client),
@@ -927,10 +950,10 @@ func (h *Hub) run() {
 		select {
 		case client := <-h.register:
 			h.mutex.Lock()
-			if oldClient, exists := h.clients[client.ID]; exists && oldClient != client {
-				oldClient.Conn.Close()
+			if h.clients[client.ID] == nil {
+				h.clients[client.ID] = make(map[*Client]bool)
 			}
-			h.clients[client.ID] = client
+			h.clients[client.ID][client] = true
 
 			onlineEnv, _ := json.Marshal(Envelope{
 				ID:        fmt.Sprintf("pres-%d", time.Now().UnixMilli()),
@@ -940,55 +963,61 @@ func (h *Hub) run() {
 				Timestamp: time.Now().UnixMilli(),
 			})
 
-			for id, peer := range h.clients {
+			for id, set := range h.clients {
 				if id != client.ID {
-					select {
-					case peer.Send <- onlineEnv:
-					default:
-					}
+					for peer := range set {
+						select {
+						case peer.Send <- onlineEnv:
+						default:
+						}
 
-					// Immediately notify newly connected client that this peer is online!
-					peerOnlineEnv, _ := json.Marshal(Envelope{
-						ID:        fmt.Sprintf("pres-init-%d", time.Now().UnixMilli()),
-						From:      id,
-						To:        client.ID,
-						Type:      "presence",
-						Payload:   json.RawMessage(`{"status":"online"}`),
-						Timestamp: time.Now().UnixMilli(),
-					})
-					select {
-					case client.Send <- peerOnlineEnv:
-					default:
+						// Immediately notify newly connected client that this peer is online!
+						peerOnlineEnv, _ := json.Marshal(Envelope{
+							ID:        fmt.Sprintf("pres-init-%d", time.Now().UnixMilli()),
+							From:      id,
+							To:        client.ID,
+							Type:      "presence",
+							Payload:   json.RawMessage(`{"status":"online"}`),
+							Timestamp: time.Now().UnixMilli(),
+						})
+						select {
+						case client.Send <- peerOnlineEnv:
+						default:
+						}
 					}
 				}
 			}
 			h.mutex.Unlock()
 
-			log.Printf("🔌 Client registered: %s", client.ID)
+			log.Printf("🔌 Client registered: %s (active connections for user: %d)", client.ID, len(h.clients[client.ID]))
 			go h.deliverPendingMessages(client)
 
 		case client := <-h.unregister:
 			h.mutex.Lock()
-			if existing, ok := h.clients[client.ID]; ok && existing == client {
-				delete(h.clients, client.ID)
+			if set, ok := h.clients[client.ID]; ok {
+				delete(set, client)
+				if len(set) == 0 {
+					delete(h.clients, client.ID)
+					offlineEnv, _ := json.Marshal(Envelope{
+						ID:        fmt.Sprintf("pres-%d", time.Now().UnixMilli()),
+						From:      client.ID,
+						Type:      "presence",
+						Payload:   json.RawMessage(`{"status":"offline"}`),
+						Timestamp: time.Now().UnixMilli(),
+					})
+
+					for _, peers := range h.clients {
+						for peer := range peers {
+							select {
+							case peer.Send <- offlineEnv:
+							default:
+							}
+						}
+					}
+				}
 			}
 			for _, members := range h.groups {
 				delete(members, client.ID)
-			}
-
-			offlineEnv, _ := json.Marshal(Envelope{
-				ID:        fmt.Sprintf("pres-%d", time.Now().UnixMilli()),
-				From:      client.ID,
-				Type:      "presence",
-				Payload:   json.RawMessage(`{"status":"offline"}`),
-				Timestamp: time.Now().UnixMilli(),
-			})
-
-			for _, peer := range h.clients {
-				select {
-				case peer.Send <- offlineEnv:
-				default:
-				}
 			}
 			h.mutex.Unlock()
 
@@ -1005,21 +1034,26 @@ func (h *Hub) run() {
 
 			h.mutex.Lock()
 			if target == "all" {
-				for memberID, peer := range h.clients {
+				for memberID, set := range h.clients {
 					if memberID != sender {
-						select {
-						case peer.Send <- message:
-						default:
+						for peer := range set {
+							select {
+							case peer.Send <- message:
+							default:
+							}
 						}
 					}
 				}
 			} else if members, isGroup := h.groups[target]; isGroup {
 				for memberID := range members {
 					if memberID != sender {
-						if peer, active := h.clients[memberID]; active {
-							select {
-							case peer.Send <- message:
-							default:
+						recipients := h.findClients(memberID)
+						if len(recipients) > 0 {
+							for _, peer := range recipients {
+								select {
+								case peer.Send <- message:
+								default:
+								}
 							}
 						} else {
 							h.storePendingMessage(env.ID, sender, memberID, message)
@@ -1079,28 +1113,31 @@ func (h *Hub) run() {
 				}
 
 				// 3. DELIVER VIA ACTIVE WEBSOCKET IF RECIPIENT IS CONNECTED
-				recipient := h.findClient(target)
-				if recipient != nil {
-					select {
-					case recipient.Send <- message:
-						log.Printf("📩 Delivered [%s] from %s to %s via active WS", env.Type, sender, target)
-						if (env.Type == "chat" || env.Type == "media") && env.ID != "" {
-							if senderClient := h.findClient(sender); senderClient != nil {
-								delivAck, _ := json.Marshal(Envelope{
-									ID:        env.ID,
-									From:      target,
-									To:        sender,
-									Type:      "delivery_receipt",
-									Timestamp: time.Now().UnixMilli(),
-								})
-								select {
-								case senderClient.Send <- delivAck:
-								default:
-								}
+				recipients := h.findClients(target)
+				if len(recipients) > 0 {
+					for _, recipient := range recipients {
+						select {
+						case recipient.Send <- message:
+							log.Printf("📩 Delivered [%s] from %s to %s via active WS", env.Type, sender, target)
+						default:
+							log.Printf("⚠️ Active WS buffer full for %s", target)
+						}
+					}
+					if (env.Type == "chat" || env.Type == "media") && env.ID != "" {
+						senderClients := h.findClients(sender)
+						for _, senderClient := range senderClients {
+							delivAck, _ := json.Marshal(Envelope{
+								ID:        env.ID,
+								From:      target,
+								To:        sender,
+								Type:      "delivery_receipt",
+								Timestamp: time.Now().UnixMilli(),
+							})
+							select {
+							case senderClient.Send <- delivAck:
+							default:
 							}
 						}
-					default:
-						log.Printf("⚠️ Active WS buffer full for %s", target)
 					}
 				} else {
 					log.Printf("⚠️ Recipient '%s' offline on WS. Message stored in pending_messages from %s (type=%s)", target, sender, env.Type)
@@ -1347,12 +1384,14 @@ func (c *Client) readPump(hub *Hub) {
 			}
 			target := normalizeUserID(env.To)
 			hub.mutex.Lock()
-			peer := hub.findClient(target)
-			if peer != nil {
+			peers := hub.findClients(target)
+			if len(peers) > 0 {
 				if msg, err := json.Marshal(env); err == nil {
-					select {
-					case peer.Send <- msg:
-					default:
+					for _, peer := range peers {
+						select {
+						case peer.Send <- msg:
+						default:
+						}
 					}
 				}
 			} else {

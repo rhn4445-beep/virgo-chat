@@ -452,8 +452,12 @@ public class NotificationHelper {
             Intent intent = new Intent(context, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
             intent.putExtra("action", "incoming_call");
-            intent.putExtra("callId", callId);
+            intent.putExtra("incoming_call", true);
+            intent.putExtra("open_chat_user", caller);
             intent.putExtra("caller", caller);
+            intent.putExtra("callId", callId);
+            String callType = (callText != null && callText.toLowerCase().contains("video")) ? "video" : "audio";
+            intent.putExtra("call_type", callType);
 
             PendingIntent pendingIntent = PendingIntent.getActivity(
                 context,

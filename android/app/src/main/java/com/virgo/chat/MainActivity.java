@@ -52,6 +52,7 @@ public class MainActivity extends BridgeActivity {
     private Uri mCameraPhotoUri;
     private boolean isWebChromeClientAttached = false;
     private Ringtone mCurrentRingtone = null;
+    private PermissionRequest mPendingPermissionRequest = null;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -75,8 +76,16 @@ public class MainActivity extends BridgeActivity {
         if (intent == null) return;
         try {
             String openUser = intent.getStringExtra("open_chat_user");
-            boolean isIncomingCall = intent.getBooleanExtra("incoming_call", false);
+            if (openUser == null || openUser.trim().isEmpty()) {
+                openUser = intent.getStringExtra("caller");
+            }
+            boolean isIncomingCall = intent.getBooleanExtra("incoming_call", false)
+                || "incoming_call".equals(intent.getStringExtra("action"))
+                || intent.hasExtra("callId");
             String callType = intent.getStringExtra("call_type");
+            if (callType == null || callType.trim().isEmpty()) {
+                callType = "audio";
+            }
             int notifId = intent.getIntExtra("notif_id", -1);
             String notifTag = intent.getStringExtra("notif_tag");
             if (notifId != -1) {
@@ -294,7 +303,21 @@ public class MainActivity extends BridgeActivity {
                                 runOnUiThread(() -> {
                                     try {
                                         Log.d(TAG, "WebView requested WebRTC permissions: " + java.util.Arrays.toString(request.getResources()));
-                                        request.grant(request.getResources());
+                                        List<String> needed = new ArrayList<>();
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                                needed.add(Manifest.permission.RECORD_AUDIO);
+                                            }
+                                            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                                needed.add(Manifest.permission.CAMERA);
+                                            }
+                                        }
+                                        if (!needed.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                            mPendingPermissionRequest = request;
+                                            requestPermissions(needed.toArray(new String[0]), CAMERA_PERMISSION_REQ_CODE);
+                                        } else {
+                                            request.grant(request.getResources());
+                                        }
                                     } catch (Exception e) {
                                         Log.e(TAG, "Error in onPermissionRequest grant: " + e.getMessage());
                                         try {
@@ -680,6 +703,14 @@ public class MainActivity extends BridgeActivity {
             Log.d(TAG, "Permission result received for request code: " + requestCode);
             createNotificationChannel();
             startVirgoBackgroundService();
+            if (mPendingPermissionRequest != null) {
+                try {
+                    mPendingPermissionRequest.grant(mPendingPermissionRequest.getResources());
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed granting pending permission request: " + e.getMessage());
+                }
+                mPendingPermissionRequest = null;
+            }
         }
     }
 
