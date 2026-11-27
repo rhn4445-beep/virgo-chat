@@ -1032,14 +1032,11 @@ func (h *Hub) touchUserActivity(userID string) {
 	h.mutex.Unlock()
 }
 
-func (h *Hub) getUserLastSeen(userID string) int64 {
-	norm := normalizeUserID(userID)
+func (h *Hub) getUserLastSeenLocked(norm string) int64 {
 	if norm == "" {
 		return 0
 	}
-	h.mutex.Lock()
 	ts := h.lastSeen[norm]
-	h.mutex.Unlock()
 	if ts > 0 {
 		return ts
 	}
@@ -1047,21 +1044,27 @@ func (h *Hub) getUserLastSeen(userID string) int64 {
 		var dbTs int64
 		err := h.db.QueryRow(`SELECT last_seen FROM user_presence WHERE user_id = ?`, norm).Scan(&dbTs)
 		if err == nil && dbTs > 0 {
-			h.mutex.Lock()
 			h.lastSeen[norm] = dbTs
-			h.mutex.Unlock()
 			return dbTs
 		}
 		var loginTs int64
 		err = h.db.QueryRow(`SELECT last_login FROM user_credentials WHERE user_id = ?`, norm).Scan(&loginTs)
 		if err == nil && loginTs > 0 {
-			h.mutex.Lock()
 			h.lastSeen[norm] = loginTs
-			h.mutex.Unlock()
 			return loginTs
 		}
 	}
 	return 0
+}
+
+func (h *Hub) getUserLastSeen(userID string) int64 {
+	norm := normalizeUserID(userID)
+	if norm == "" {
+		return 0
+	}
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	return h.getUserLastSeenLocked(norm)
 }
 
 func (h *Hub) run() {
@@ -2236,7 +2239,7 @@ func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
 			}
 			ts := h.lastSeen[norm]
 			if ts == 0 {
-				ts = h.getUserLastSeen(norm)
+				ts = h.getUserLastSeenLocked(norm)
 			}
 			res[norm] = map[string]interface{}{
 				"status":    status,
