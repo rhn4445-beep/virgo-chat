@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.9.5"
+var serverBuildTime = "v2.9.6"
 
 func normalizeUserID(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
@@ -94,8 +94,20 @@ func (h *Hub) findClient(target string) *Client {
 	if client, ok := h.clients[target]; ok {
 		return client
 	}
+	targetPrefix := target
+	if strings.Contains(target, "@") {
+		targetPrefix = strings.Split(target, "@")[0]
+	}
 	for id, client := range h.clients {
-		if normalizeUserID(id) == norm {
+		normID := normalizeUserID(id)
+		if normID == norm {
+			return client
+		}
+		idPrefix := id
+		if strings.Contains(id, "@") {
+			idPrefix = strings.Split(id, "@")[0]
+		}
+		if (idPrefix != "" && idPrefix == targetPrefix) || (idPrefix != "" && idPrefix == norm) || (targetPrefix != "" && targetPrefix == normID) {
 			return client
 		}
 	}
@@ -1019,14 +1031,27 @@ func (h *Hub) run() {
 				hasAnyWaiters := false
 				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" || env.Type == "call_ended" || env.Type == "call_rejected" {
 					normTarget := normalizeUserID(target)
-					variants := []string{target, normTarget, "+91" + normTarget, "91" + normTarget}
+					targetPrefix := target
+					if strings.Contains(target, "@") {
+						targetPrefix = strings.Split(target, "@")[0]
+					}
+					variants := []string{target, normTarget, targetPrefix, "+91" + normTarget, "91" + normTarget}
 					seenWaiters := make(map[chan []byte]bool)
 					woken := 0
-					for _, v := range variants {
-						if v == "" {
-							continue
+
+					for waiterKey, waiters := range h.pollWaiters {
+						waiterPrefix := waiterKey
+						if strings.Contains(waiterKey, "@") {
+							waiterPrefix = strings.Split(waiterKey, "@")[0]
 						}
-						if waiters, hasWaiters := h.pollWaiters[v]; hasWaiters && len(waiters) > 0 {
+						isMatch := false
+						for _, v := range variants {
+							if v != "" && (v == waiterKey || v == waiterPrefix || (targetPrefix != "" && targetPrefix == waiterPrefix)) {
+								isMatch = true
+								break
+							}
+						}
+						if isMatch && len(waiters) > 0 {
 							hasAnyWaiters = true
 							for ch := range waiters {
 								if !seenWaiters[ch] {
@@ -1049,8 +1074,8 @@ func (h *Hub) run() {
 				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" {
 					h.storePendingMessage(env.ID, sender, target, message)
 				}
-				if env.Type == "call_ended" || env.Type == "call_rejected" {
-					h.db.Exec(`DELETE FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ?) AND payload LIKE '%call_request%';`, target, normalizeUserID(target))
+				if env.Type == "call_accepted" || env.Type == "call_ended" || env.Type == "call_rejected" {
+					h.db.Exec(`DELETE FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ? OR sender_id = ? OR sender_id = ?) AND payload LIKE '%call_request%';`, target, normalizeUserID(target), target, normalizeUserID(target))
 				}
 
 				// 3. DELIVER VIA ACTIVE WEBSOCKET IF RECIPIENT IS CONNECTED

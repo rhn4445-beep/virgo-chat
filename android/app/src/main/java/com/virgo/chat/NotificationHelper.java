@@ -155,14 +155,14 @@ public class NotificationHelper {
             intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             intent.putExtra("open_chat_user", sender);
 
-            // Determine deterministic ID per sender
+            // Determine deterministic ID per sender based on prefix (e.g. "rhn4445" for "rhn4445@gmail.com")
             String normSender = normalizeSenderKey(sender);
             String rawSender = sender.trim().toLowerCase();
             String prefixSender = rawSender.contains("@") ? rawSender.split("@")[0] : rawSender;
-            int senderNotifId = Math.abs(normSender.hashCode() % 100000000);
-            int notifId = senderNotifId; // Deterministic per-sender ID so all alerts from this contact map to one notification
+            int notifId = Math.abs(prefixSender.hashCode() % 100000000);
+            int senderNotifId = notifId;
 
-            String senderTag = "msg_" + normSender;
+            String senderTag = "msg_" + prefixSender;
             intent.putExtra("notif_id", notifId);
             intent.putExtra("notif_tag", senderTag);
 
@@ -198,7 +198,6 @@ public class NotificationHelper {
             for (String key : new String[]{normSender, rawSender, prefixSender}) {
                 Set<Integer> idSet = activeSenderNotifications.computeIfAbsent(key, k -> Collections.newSetFromMap(new ConcurrentHashMap<>()));
                 idSet.add(notifId);
-                idSet.add(senderNotifId);
             }
 
             Bundle extras = new Bundle();
@@ -229,7 +228,11 @@ public class NotificationHelper {
 
             NotificationManager notificationManager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (notificationManager != null) {
-                notificationManager.notify(senderTag, notifId, builder.build());
+                android.app.Notification builtNotif = builder.build();
+                // Post both with and without tag so any cancellation method succeeds!
+                notificationManager.notify(notifId, builtNotif);
+                notificationManager.notify(senderTag, notifId, builtNotif);
+                notificationManager.notify("msg_" + normSender, notifId, builtNotif);
                 Log.d(TAG, "✅ Posted notification [id=" + notifId + ", tag=" + senderTag + ", from=" + sender + "] with app logo");
             }
         } catch (Throwable t) {
@@ -247,7 +250,7 @@ public class NotificationHelper {
             String raw = sender.trim().toLowerCase();
             String prefix = raw.contains("@") ? raw.split("@")[0] : raw;
 
-            // 1. Cancel deterministic sender IDs with and without tags
+            // 1. Cancel deterministic sender IDs with and without tags across all key variants
             int idNorm = Math.abs(norm.hashCode() % 100000000);
             int idRaw = Math.abs(raw.hashCode() % 100000000);
             int idPrefix = Math.abs(prefix.hashCode() % 100000000);
@@ -260,6 +263,11 @@ public class NotificationHelper {
             nm.cancel("msg_" + raw, idRaw);
             nm.cancel("msg_" + prefix, idPrefix);
 
+            nm.cancel("msg_" + prefix, idNorm);
+            nm.cancel("msg_" + prefix, idRaw);
+            nm.cancel("msg_" + norm, idPrefix);
+            nm.cancel("msg_" + raw, idPrefix);
+
             // 2. Cancel all tracked message IDs for this sender
             for (String key : new String[]{norm, raw, prefix}) {
                 Set<Integer> ids = activeSenderNotifications.remove(key);
@@ -268,6 +276,9 @@ public class NotificationHelper {
                         if (id != null) {
                             nm.cancel(id);
                             nm.cancel("msg_" + key, id);
+                            nm.cancel("msg_" + prefix, id);
+                            nm.cancel("msg_" + raw, id);
+                            nm.cancel("msg_" + norm, id);
                         }
                     }
                 }

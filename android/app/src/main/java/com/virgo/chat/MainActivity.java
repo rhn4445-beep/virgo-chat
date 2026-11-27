@@ -75,6 +75,8 @@ public class MainActivity extends BridgeActivity {
         if (intent == null) return;
         try {
             String openUser = intent.getStringExtra("open_chat_user");
+            boolean isIncomingCall = intent.getBooleanExtra("incoming_call", false);
+            String callType = intent.getStringExtra("call_type");
             int notifId = intent.getIntExtra("notif_id", -1);
             String notifTag = intent.getStringExtra("notif_tag");
             if (notifId != -1) {
@@ -84,7 +86,15 @@ public class MainActivity extends BridgeActivity {
                     nm.cancel(notifId);
                 }
             }
-            if (openUser != null && !openUser.trim().isEmpty()) {
+            if (isIncomingCall && openUser != null && !openUser.trim().isEmpty()) {
+                NotificationHelper.cancelCallNotification(this);
+                if (bridge != null && bridge.getWebView() != null) {
+                    String safeUser = openUser.replace("'", "\\'");
+                    String safeType = (callType != null && callType.equals("video")) ? "video" : "audio";
+                    String js = "if (typeof handleNativeCallNotificationTap === 'function') { handleNativeCallNotificationTap('" + safeUser + "', '" + safeType + "'); } else if (typeof selectContact === 'function') { selectContact('" + safeUser + "'); }";
+                    bridge.getWebView().evaluateJavascript(js, null);
+                }
+            } else if (openUser != null && !openUser.trim().isEmpty()) {
                 currentOpenChat = openUser.trim().toLowerCase();
                 NotificationHelper.cancelNotificationsForSender(this, currentOpenChat);
                 if (bridge != null && bridge.getWebView() != null) {
@@ -445,6 +455,11 @@ public class MainActivity extends BridgeActivity {
                         @JavascriptInterface
                         public void clearAllNotifications() {
                             NotificationHelper.cancelAllMessageNotifications(MainActivity.this);
+                        }
+
+                        @JavascriptInterface
+                        public void cancelCallRingtone() {
+                            NotificationHelper.cancelCallNotification(MainActivity.this);
                         }
 
                         @JavascriptInterface
