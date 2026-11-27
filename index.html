@@ -4325,7 +4325,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.0";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.1";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4698,23 +4698,24 @@
     // PEER PRESENCE & LAST SEEN MANAGER
     let userLastSeenCache = {};
 
+    function formatTime12h(d) {
+      let hours = d.getHours();
+      const minutes = String(d.getMinutes()).padStart(2, '0');
+      const ampm = hours >= 12 ? 'pm' : 'am';
+      hours = hours % 12;
+      hours = hours ? hours : 12;
+      const hoursStr = String(hours).padStart(2, '0');
+      return `${hoursStr}:${minutes} ${ampm}`;
+    }
+
     function formatLastSeen(timestamp) {
       if (!timestamp || isNaN(timestamp) || Number(timestamp) <= 0) {
         return "offline";
       }
-      const now = Date.now();
       const ts = Number(timestamp);
-      const diffSec = Math.floor((now - ts) / 1000);
-      if (diffSec < 0) return "online";
-      if (diffSec < 45) return "last seen just now";
-      if (diffSec < 3600) {
-        const mins = Math.max(1, Math.floor(diffSec / 60));
-        return `last seen ${mins}m ago`;
-      }
-
       const d = new Date(ts);
       const nowDate = new Date();
-      const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+      const timeStr = formatTime12h(d); // e.g. "09:22 pm"
 
       const isToday = d.toDateString() === nowDate.toDateString();
       const yesterday = new Date(nowDate);
@@ -4722,13 +4723,19 @@
       const isYesterday = d.toDateString() === yesterday.toDateString();
 
       if (isToday) {
-        return `last seen today at ${timeStr}`;
+        return `last seen at ${timeStr}`;
       } else if (isYesterday) {
         return `last seen yesterday at ${timeStr}`;
       } else {
         const sameYear = d.getFullYear() === nowDate.getFullYear();
-        const datePart = d.toLocaleDateString([], sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
-        return `last seen ${datePart} at ${timeStr}`;
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const monthStr = months[d.getMonth()];
+        const day = d.getDate();
+        if (sameYear) {
+          return `last seen ${day} ${monthStr} at ${timeStr}`;
+        } else {
+          return `last seen ${day} ${monthStr} ${d.getFullYear()} at ${timeStr}`;
+        }
       }
     }
 
