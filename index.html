@@ -4325,7 +4325,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.3";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.4";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4790,15 +4790,24 @@
       if (!peerId) return 0;
       const raw = String(peerId).toLowerCase().trim();
       const norm = normalizeUserId(raw);
-      if (userLastSeenCache[raw]) return userLastSeenCache[raw];
-      if (norm && userLastSeenCache[norm]) return userLastSeenCache[norm];
+      const prefix = raw.includes("@") ? raw.split("@")[0] : "";
+      if (userLastSeenCache[raw] && userLastSeenCache[raw] > 0) return userLastSeenCache[raw];
+      if (norm && userLastSeenCache[norm] && userLastSeenCache[norm] > 0) return userLastSeenCache[norm];
+      if (prefix && userLastSeenCache[prefix] && userLastSeenCache[prefix] > 0) return userLastSeenCache[prefix];
+      for (const k in userLastSeenCache) {
+        if (isSameUser(k, raw) && userLastSeenCache[k] > 0) {
+          return userLastSeenCache[k];
+        }
+      }
       try {
-        const stored = localStorage.getItem("virgo_last_seen_" + (norm || raw));
+        const stored = localStorage.getItem("virgo_last_seen_" + (norm || raw)) ||
+                       (prefix ? localStorage.getItem("virgo_last_seen_" + prefix) : null);
         if (stored) {
           const val = parseInt(stored, 10);
           if (!isNaN(val) && val > 0) {
             userLastSeenCache[raw] = val;
             if (norm) userLastSeenCache[norm] = val;
+            if (prefix) userLastSeenCache[prefix] = val;
             return val;
           }
         }
@@ -4810,15 +4819,19 @@
       if (!peerId) return;
       const raw = String(peerId).toLowerCase().trim();
       const norm = normalizeUserId(raw);
+      const prefix = raw.includes("@") ? raw.split("@")[0] : "";
       userPresenceCache[raw] = status;
       if (norm) userPresenceCache[norm] = status;
+      if (prefix) userPresenceCache[prefix] = status;
 
-      if (lastSeen && Number(lastSeen) > 0) {
-        const ts = Number(lastSeen);
-        userLastSeenCache[raw] = ts;
-        if (norm) userLastSeenCache[norm] = ts;
+      const numTs = Number(lastSeen);
+      if (lastSeen && !isNaN(numTs) && numTs > 0) {
+        userLastSeenCache[raw] = numTs;
+        if (norm) userLastSeenCache[norm] = numTs;
+        if (prefix) userLastSeenCache[prefix] = numTs;
         try {
-          localStorage.setItem("virgo_last_seen_" + (norm || raw), String(ts));
+          localStorage.setItem("virgo_last_seen_" + (norm || raw), String(numTs));
+          if (prefix) localStorage.setItem("virgo_last_seen_" + prefix, String(numTs));
         } catch(e) {}
       }
 
@@ -8883,7 +8896,8 @@
             if (env.type === "presence") {
               let payload = typeof env.payload === "string" ? JSON.parse(env.payload) : env.payload;
               if (payload && payload.status) {
-                setPeerPresence(env.from, payload.status, payload.last_seen || payload.lastSeen || env.timestamp);
+                const incomingLastSeen = payload.last_seen || payload.lastSeen || 0;
+                setPeerPresence(env.from, payload.status, incomingLastSeen);
               }
               return;
             }

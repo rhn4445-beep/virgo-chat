@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.3"
+var serverBuildTime = "v2.11.4"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1036,19 +1036,45 @@ func (h *Hub) getUserLastSeenLocked(norm string) int64 {
 	if norm == "" {
 		return 0
 	}
-	ts := h.lastSeen[norm]
-	if ts > 0 {
+	if ts := h.lastSeen[norm]; ts > 0 {
 		return ts
 	}
+
+	targetPrefix := norm
+	if strings.Contains(norm, "@") {
+		targetPrefix = strings.Split(norm, "@")[0]
+	}
+
+	// Check aliases in memory
+	for id, t := range h.lastSeen {
+		if t > 0 {
+			idPrefix := id
+			if strings.Contains(id, "@") {
+				idPrefix = strings.Split(id, "@")[0]
+			}
+			normID := normalizeUserID(id)
+			if (idPrefix != "" && idPrefix == targetPrefix) || (idPrefix != "" && idPrefix == norm) || (targetPrefix != "" && targetPrefix == normID) || normID == norm {
+				h.lastSeen[norm] = t
+				return t
+			}
+		}
+	}
+
 	if h.db != nil {
 		var dbTs int64
-		err := h.db.QueryRow(`SELECT last_seen FROM user_presence WHERE user_id = ?`, norm).Scan(&dbTs)
+		err := h.db.QueryRow(`SELECT last_seen FROM user_presence 
+			WHERE user_id = ? OR user_id = ? OR user_id LIKE ? OR user_id LIKE ?
+			ORDER BY last_seen DESC LIMIT 1`, 
+			norm, targetPrefix, targetPrefix+"@%", "%"+norm+"%").Scan(&dbTs)
 		if err == nil && dbTs > 0 {
 			h.lastSeen[norm] = dbTs
 			return dbTs
 		}
 		var loginTs int64
-		err = h.db.QueryRow(`SELECT last_login FROM user_credentials WHERE user_id = ?`, norm).Scan(&loginTs)
+		err = h.db.QueryRow(`SELECT last_login FROM user_credentials 
+			WHERE user_id = ? OR user_id = ? OR user_id LIKE ? OR user_id LIKE ?
+			ORDER BY last_login DESC LIMIT 1`, 
+			norm, targetPrefix, targetPrefix+"@%", "%"+norm+"%").Scan(&loginTs)
 		if err == nil && loginTs > 0 {
 			h.lastSeen[norm] = loginTs
 			return loginTs
@@ -1541,13 +1567,13 @@ func (c *Client) readPump(hub *Hub) {
 			targetUser := normalizeUserID(env.To)
 			hub.mutex.Lock()
 			isOnline := hub.findClient(targetUser) != nil
+			lastSeen := hub.getUserLastSeenLocked(targetUser)
 			hub.mutex.Unlock()
 
 			status := "offline"
 			if isOnline {
 				status = "online"
 			}
-			lastSeen := hub.getUserLastSeen(targetUser)
 			if isOnline && lastSeen == 0 {
 				lastSeen = time.Now().UnixMilli()
 			}
@@ -2262,7 +2288,7 @@ func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
 	norm := normalizeUserID(userParam)
 	h.mutex.Lock()
 	isOnline := h.findClient(norm) != nil
-	ts := h.lastSeen[norm]
+	ts := h.getUserLastSeenLocked(norm)
 	h.mutex.Unlock()
 
 	status := "offline"
@@ -2271,8 +2297,6 @@ func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
 		if ts == 0 {
 			ts = time.Now().UnixMilli()
 		}
-	} else if ts == 0 {
-		ts = h.getUserLastSeen(norm)
 	}
 
 	json.NewEncoder(w).Encode(map[string]interface{}{
