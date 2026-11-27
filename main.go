@@ -990,6 +990,23 @@ func newHub(db *sql.DB) *Hub {
 	return h
 }
 
+func (h *Hub) persistPresenceDB(norm string, ts int64, isOnline bool) {
+	if h.db == nil || norm == "" {
+		return
+	}
+	onlineVal := 0
+	if isOnline {
+		onlineVal = 1
+	}
+	go func() {
+		_, _ = h.db.Exec(`
+			INSERT INTO user_presence (user_id, last_seen, is_online)
+			VALUES (?, ?, ?)
+			ON CONFLICT(user_id) DO UPDATE SET last_seen = excluded.last_seen, is_online = excluded.is_online;
+		`, norm, ts, onlineVal)
+	}()
+}
+
 func (h *Hub) updateUserPresence(userID string, isOnline bool) int64 {
 	norm := normalizeUserID(userID)
 	if norm == "" {
@@ -1000,20 +1017,7 @@ func (h *Hub) updateUserPresence(userID string, isOnline bool) int64 {
 	h.lastSeen[norm] = now
 	h.mutex.Unlock()
 
-	onlineVal := 0
-	if isOnline {
-		onlineVal = 1
-	}
-
-	if h.db != nil {
-		go func() {
-			_, _ = h.db.Exec(`
-				INSERT INTO user_presence (user_id, last_seen, is_online)
-				VALUES (?, ?, ?)
-				ON CONFLICT(user_id) DO UPDATE SET last_seen = excluded.last_seen, is_online = excluded.is_online;
-			`, norm, now, onlineVal)
-		}()
-	}
+	h.persistPresenceDB(norm, now, isOnline)
 	return now
 }
 
@@ -1077,7 +1081,13 @@ func (h *Hub) run() {
 			}
 			h.clients[client.ID][client] = true
 
-			now := h.updateUserPresence(client.ID, true)
+			normClientId := normalizeUserID(client.ID)
+			now := time.Now().UnixMilli()
+			if normClientId != "" {
+				h.lastSeen[normClientId] = now
+			}
+			h.persistPresenceDB(normClientId, now, true)
+
 			onlinePayload, _ := json.Marshal(map[string]interface{}{
 				"status":    "online",
 				"last_seen": now,
@@ -1092,7 +1102,11 @@ func (h *Hub) run() {
 
 			for id, set := range h.clients {
 				if id != client.ID && len(set) > 0 {
-					peerLastSeen := h.getUserLastSeen(id)
+					normPeerId := normalizeUserID(id)
+					peerLastSeen := h.lastSeen[normPeerId]
+					if peerLastSeen == 0 {
+						peerLastSeen = h.lastSeen[id]
+					}
 					if peerLastSeen == 0 {
 						peerLastSeen = now
 					}
@@ -1132,7 +1146,13 @@ func (h *Hub) run() {
 				delete(set, client)
 				if len(set) == 0 {
 					delete(h.clients, client.ID)
-					now := h.updateUserPresence(client.ID, false)
+					normClientId := normalizeUserID(client.ID)
+					now := time.Now().UnixMilli()
+					if normClientId != "" {
+						h.lastSeen[normClientId] = now
+					}
+					h.persistPresenceDB(normClientId, now, false)
+
 					offlinePayload, _ := json.Marshal(map[string]interface{}{
 						"status":    "offline",
 						"last_seen": now,
@@ -2069,13 +2089,6 @@ func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
 		}
 		h.mutex.Unlock()
 
-		// Fill in DB values for any with ts == 0
-		for norm, val := range res {
-			if val["last_seen"].(int64) == 0 {
-				val["last_seen"] = h.getUserLastSeen(norm)
-			}
-		}
-
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"users": res,
 		})
@@ -2093,13 +2106,14 @@ func (h *Hub) handlePresenceCheck(w http.ResponseWriter, r *http.Request) {
 	ts := h.lastSeen[norm]
 	h.mutex.Unlock()
 
-	if ts == 0 {
-		ts = h.getUserLastSeen(norm)
-	}
-
 	status := "offline"
 	if isOnline {
 		status = "online"
+		if ts == 0 {
+			ts = time.Now().UnixMilli()
+		}
+	} else if ts == 0 {
+		ts = h.getUserLastSeen(norm)
 	}
 
 	json.NewEncoder(w).Encode(map[string]interface{}{
