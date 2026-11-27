@@ -510,6 +510,13 @@ public class NotificationHelper {
                 .setFullScreenIntent(pendingIntent, true)
                 .setContentIntent(pendingIntent);
 
+            // Add Answer Action
+            builder.addAction(new NotificationCompat.Action.Builder(
+                R.drawable.ic_stat_virgo,
+                "Answer",
+                pendingIntent
+            ).build());
+
             Bitmap appLogo = getBitmapFromDrawable(context, R.mipmap.ic_launcher);
             if (appLogo == null) {
                 appLogo = getBitmapFromDrawable(context, R.drawable.ic_virgo_logo);
@@ -525,6 +532,52 @@ public class NotificationHelper {
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error posting call notification: " + t.getMessage(), t);
+        }
+    }
+
+    public static synchronized void postMissedCallNotification(Context context, String caller, String callText) {
+        if (context == null || caller == null) return;
+        try {
+            createNotificationChannel(context);
+            Intent intent = new Intent(context, MainActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            intent.putExtra("open_chat_user", caller);
+
+            String prefixCaller = caller.contains("@") ? caller.split("@")[0] : caller;
+            int notifId = Math.abs((prefixCaller + "_missed").hashCode() % 100000000);
+
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                context,
+                notifId,
+                intent,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
+            );
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, MSG_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_virgo)
+                .setContentTitle(caller)
+                .setContentText(callText != null ? callText : "📞 Missed Call")
+                .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setColor(0xFFEF4444)
+                .setContentIntent(pendingIntent);
+
+            Bitmap appLogo = getBitmapFromDrawable(context, R.mipmap.ic_launcher);
+            if (appLogo == null) {
+                appLogo = getBitmapFromDrawable(context, R.drawable.ic_virgo_logo);
+            }
+            if (appLogo != null) {
+                builder.setLargeIcon(appLogo);
+            }
+
+            NotificationManager notificationManager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notificationManager != null) {
+                notificationManager.notify("missed_" + prefixCaller, notifId, builder.build());
+                Log.d(TAG, "📞 Posted missed call notification for: " + caller);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Error posting missed call notification: " + t.getMessage(), t);
         }
     }
 

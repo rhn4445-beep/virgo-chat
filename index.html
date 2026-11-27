@@ -2674,10 +2674,26 @@
       width: 100vw;
       height: 100vh;
       height: 100dvh;
-      background: radial-gradient(ellipse at 50% 25%, #152035 0%, #080d19 55%, #03060c 100%);
+      background: radial-gradient(ellipse at 50% 18%, #172640 0%, #090e1a 55%, #03060c 100%);
       z-index: 99998;
       overflow: hidden;
       display: none;
+    }
+    .celestial-call-modal::before {
+      content: '';
+      position: absolute;
+      top: -15%;
+      left: 15%;
+      width: 70%;
+      height: 60%;
+      background: radial-gradient(circle, rgba(245, 197, 66, 0.12) 0%, transparent 65%);
+      filter: blur(50px);
+      pointer-events: none;
+      animation: celestialAmbientPulse 6s infinite alternate ease-in-out;
+    }
+    @keyframes celestialAmbientPulse {
+      0% { transform: scale(0.9) translate(-10px, 0); opacity: 0.5; }
+      100% { transform: scale(1.15) translate(15px, 20px); opacity: 0.9; }
     }
 
     .call-full-video {
@@ -2714,8 +2730,8 @@
 
     .call-avatar-halo-wrap {
       position: relative;
-      width: 140px;
-      height: 140px;
+      width: 150px;
+      height: 150px;
       margin-bottom: 24px;
       display: flex;
       align-items: center;
@@ -2723,12 +2739,12 @@
     }
 
     .call-hero-avatar-img {
-      width: 120px;
-      height: 120px;
+      width: 128px;
+      height: 128px;
       border-radius: 50%;
       object-fit: cover;
       border: 3px solid var(--virgo-gold);
-      box-shadow: 0 0 36px rgba(245, 197, 66, 0.4), 0 10px 32px rgba(0,0,0,0.7);
+      box-shadow: 0 0 45px rgba(245, 197, 66, 0.45), 0 10px 36px rgba(0,0,0,0.8);
       position: relative;
       z-index: 3;
     }
@@ -2741,15 +2757,15 @@
       opacity: 0;
     }
     .calling-orbit-ring.ring-1 {
-      inset: -14px;
+      inset: -16px;
       animation: celestialOrbitPulse 2.8s infinite ease-out;
     }
     .calling-orbit-ring.ring-2 {
-      inset: -28px;
+      inset: -32px;
       animation: celestialOrbitPulse 2.8s infinite ease-out 0.9s;
     }
     .calling-orbit-ring.ring-3 {
-      inset: -44px;
+      inset: -50px;
       animation: celestialOrbitPulse 2.8s infinite ease-out 1.8s;
     }
 
@@ -2760,12 +2776,12 @@
     }
 
     .call-hero-name {
-      font-size: 24px;
+      font-size: 26px;
       font-weight: 700;
       color: #fff;
-      letter-spacing: -0.3px;
+      letter-spacing: -0.4px;
       margin-bottom: 6px;
-      text-shadow: 0 2px 14px rgba(0,0,0,0.6);
+      text-shadow: 0 2px 16px rgba(0,0,0,0.7);
     }
 
     .call-hero-sub {
@@ -2832,13 +2848,13 @@
       position: absolute;
       top: calc(env(safe-area-inset-top, 0px) + 76px);
       right: 16px;
-      width: 110px;
-      height: 156px;
-      border-radius: 18px;
+      width: 115px;
+      height: 165px;
+      border-radius: 20px;
       overflow: hidden;
       z-index: 20;
       border: 2px solid rgba(245, 197, 66, 0.6);
-      box-shadow: 0 12px 32px rgba(0,0,0,0.7), 0 0 18px rgba(245, 197, 66, 0.25);
+      box-shadow: 0 16px 40px rgba(0,0,0,0.8), 0 0 20px rgba(245, 197, 66, 0.3);
       background: #090e18;
       cursor: pointer;
       transition: transform 0.25s ease, box-shadow 0.25s ease;
@@ -2846,7 +2862,7 @@
     }
     .call-pip-card:hover {
       transform: scale(1.04);
-      box-shadow: 0 16px 36px rgba(0,0,0,0.8), 0 0 24px rgba(245, 197, 66, 0.4);
+      box-shadow: 0 18px 44px rgba(0,0,0,0.85), 0 0 26px rgba(245, 197, 66, 0.45);
     }
     .call-pip-card:active {
       transform: scale(0.97);
@@ -2865,8 +2881,8 @@
       width: 26px;
       height: 26px;
       border-radius: 50%;
-      background: rgba(0,0,0,0.65);
-      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(0,0,0,0.7);
+      border: 1px solid rgba(255,255,255,0.3);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -2878,11 +2894,72 @@
       height: 14px;
       fill: var(--virgo-gold-bright);
     }
+    .pip-mirror-pill {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      background: rgba(10, 15, 26, 0.78);
+      border: 1px solid rgba(245, 197, 66, 0.4);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--virgo-gold-bright);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      z-index: 5;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+      transition: all 0.2s ease;
+    }
+    .pip-mirror-pill:hover {
+      background: rgba(245, 197, 66, 0.2);
+      border-color: var(--virgo-gold-bright);
+    }
+    .pip-mirror-pill.active {
+      background: linear-gradient(135deg, rgba(245, 197, 66, 0.35), rgba(245, 197, 66, 0.15));
+      border-color: var(--virgo-gold);
+    }
 
-    /* MIRROR SELFIE MODE */
-    .mirror-selfie {
+    /* MIRROR SELFIE MODE (HARDWARE ACCELERATED & WEBVIEW OPTIMIZED) */
+    .mirror-selfie,
+    video.mirror-selfie,
+    .call-pip-card.mirror-active video,
+    .call-pip-card.mirror-active .call-pip-video {
       transform: scaleX(-1) !important;
       -webkit-transform: scaleX(-1) !important;
+      transform-origin: 50% 50% !important;
+      -webkit-transform-origin: 50% 50% !important;
+      will-change: transform !important;
+      backface-visibility: hidden !important;
+      -webkit-backface-visibility: hidden !important;
+    }
+
+    /* FLOATING IN-CALL HUD TOAST */
+    .call-hud-toast {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 68px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      padding: 6px 16px;
+      border-radius: 20px;
+      background: rgba(10, 15, 26, 0.88);
+      border: 1px solid rgba(245, 197, 66, 0.5);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .call-hud-toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
     }
 
     /* FLOATING TOP HUD */
@@ -4146,10 +4223,13 @@
   <!-- ACTIVE CALL MODAL (FULLSCREEN / CELESTIAL SUITE) -->
   <div id="active-call-modal" class="celestial-call-modal">
     <!-- FULL-SCREEN REMOTE VIDEO CANVAS -->
-    <video id="webrtc-remote-video" autoplay playsinline class="call-full-video" style="display:none;"></video>
+    <video id="webrtc-remote-video" autoplay playsinline webkit-playsinline muted class="call-full-video" style="display:none;opacity:0;pointer-events:none;"></video>
     
     <!-- SUBTLE VIGNETTE GRADIENT FOR READABILITY -->
     <div id="call-vignette-overlay" class="call-vignette"></div>
+
+    <!-- FLOATING IN-CALL HUD TOAST (FEEDBACK) -->
+    <div id="call-hud-toast" class="call-hud-toast">🪞 Mirror Selfie Active</div>
 
     <!-- CELESTIAL CALLING & VOICE HERO LAYER -->
     <div id="call-calling-hero" class="call-hero-layer">
@@ -4176,8 +4256,11 @@
     </div>
 
     <!-- FLOATING PICTURE-IN-PICTURE (PIP) CONTAINER -->
-    <div id="video-pip-container" class="call-pip-card" onclick="swapPiPView()" title="Tap to switch view" style="display:none;">
-      <video id="webrtc-local-video" autoplay playsinline muted class="call-pip-video mirror-selfie"></video>
+    <div id="video-pip-container" class="call-pip-card mirror-active" onclick="swapPiPView()" title="Tap to switch view" style="display:none;">
+      <video id="webrtc-local-video" autoplay playsinline webkit-playsinline muted class="call-pip-video mirror-selfie"></video>
+      <div class="pip-mirror-pill active" id="pip-mirror-pill" onclick="event.stopPropagation(); toggleCallMirrorMode();" title="Selfie Mirror Mode">
+        <span>🪞 Mirror</span>
+      </div>
       <div class="pip-swap-pill">
         <svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
       </div>
@@ -4214,6 +4297,9 @@
       <button id="call-btn-flip-cam" onclick="flipCallCamera()" class="call-dock-btn" title="Flip Camera" style="display:none;">
         <svg viewBox="0 0 24 24"><path d="M20 4h-3.17L15 2H9L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 3c2.76 0 5 2.24 5 5s-2.24 5-5 5-5-2.24-5-5 2.24-5 5-5zm0 2c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
       </button>
+      <button id="call-btn-mirror-mode" onclick="toggleCallMirrorMode()" class="call-dock-btn active-on" title="Mirror Selfie Camera" style="display:none;">
+        <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM12 6c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm0 10c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/></svg>
+      </button>
       <button onclick="endActiveCall('user_hung_up')" class="call-dock-btn call-hangup-btn" title="End Call">
         <svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
       </button>
@@ -4227,7 +4313,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.9.9";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.10.0";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -7413,6 +7499,8 @@
       initiateCall(activeChatId, 'video');
     }
 
+    let callMirrorMode = true;
+
     async function initiateCall(targetPeerId, callType = 'audio') {
       if (!myId) return alert("Please log in first!");
       if (!targetPeerId) return;
@@ -7458,6 +7546,10 @@
         }
       }
 
+      const isPeerOffline = getPeerPresence(targetPeerId) === "offline";
+      const initialStatusLabel = isPeerOffline ? "Contact appears offline • Waking device..." : "Calling...";
+      const initialTimerLabel = isPeerOffline ? "Calling (Offline)..." : "Calling...";
+
       const callId = "call-" + Date.now() + "-" + Math.random().toString(36).substr(2, 6);
 
       currentCall = {
@@ -7478,6 +7570,10 @@
 
       // 2. Setup Active Call Overlay UI
       setupActiveCallUI(currentCall);
+      const heroStatus = document.getElementById("voice-call-status-label");
+      if (heroStatus) heroStatus.innerText = initialStatusLabel;
+      const topTimer = document.getElementById("active-call-timer");
+      if (topTimer) topTimer.innerText = initialTimerLabel;
 
       const remoteAudioEl = document.getElementById("webrtc-remote-audio");
       if (remoteAudioEl) {
@@ -7506,14 +7602,14 @@
         timestamp: Date.now()
       });
 
-      // 5. Outgoing ringing timeout (35 seconds)
+      // 5. Outgoing ringing timeout (55 seconds to give sleeping/offline devices full time to wake)
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
       callTimeoutTimer = setTimeout(() => {
         if (currentCall && (currentCall.status === "calling" || currentCall.status === "ringing")) {
           endActiveCall("no_answer");
-          alert(`${peerDisplayName} is not answering.`);
+          alert(isPeerOffline ? `${peerDisplayName} is currently offline. A missed call notice has been delivered to their device.` : `${peerDisplayName} is not answering. Missed call notice sent.`);
         }
-      }, 35000);
+      }, 55000);
     }
 
     function createPeerConnection(peerId, callType) {
@@ -7530,7 +7626,7 @@
         });
       }
 
-      // Handle remote incoming tracks
+      // Handle remote incoming tracks (AVOIDS NATIVE BLACK PLAY BUTTON BUG)
       pc.ontrack = (event) => {
         console.log("WebRTC remote track received:", event);
         let stream = (event.streams && event.streams[0]) ? event.streams[0] : null;
@@ -7563,19 +7659,25 @@
               });
             }
           }
-          if (remoteVideo && currentCall && currentCall.type === "video") {
+
+          // ONLY reveal remote video canvas if there is an actual incoming VIDEO track!
+          const hasVideoTrack = event.track.kind === "video" || (stream.getVideoTracks && stream.getVideoTracks().length > 0);
+          if (hasVideoTrack && remoteVideo && currentCall && currentCall.type === "video") {
             const targetEl = pipSwapped ? document.getElementById("webrtc-local-video") : remoteVideo;
             if (targetEl) {
               targetEl.srcObject = stream;
               targetEl.muted = false;
+              targetEl.onloadedmetadata = () => {
+                targetEl.play().catch(e => console.log("Remote video play error:", e));
+                if (remoteVideo) {
+                  remoteVideo.style.display = "block";
+                  setTimeout(() => { remoteVideo.style.opacity = "1"; }, 50);
+                }
+                const heroLayer = document.getElementById("call-calling-hero");
+                if (heroLayer && !pipSwapped) heroLayer.style.display = "none";
+              };
               targetEl.play().catch(e => console.log("Remote video play error:", e));
             }
-            if (remoteVideo) {
-              remoteVideo.style.display = "block";
-              remoteVideo.style.opacity = "1";
-            }
-            const heroLayer = document.getElementById("call-calling-hero");
-            if (heroLayer) heroLayer.style.display = "none";
           }
         }
       };
@@ -7664,9 +7766,54 @@
       currentCall.timerInterval = setInterval(update, 1000);
     }
 
+    let hudToastTimer = null;
+    function showCallHUDToast(text) {
+      const toast = document.getElementById("call-hud-toast");
+      if (!toast) return;
+      toast.innerText = text;
+      toast.classList.add("show");
+      if (hudToastTimer) clearTimeout(hudToastTimer);
+      hudToastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+      }, 2200);
+    }
+
+    function toggleCallMirrorMode() {
+      callMirrorMode = !callMirrorMode;
+      const pipContainer = document.getElementById("video-pip-container");
+      const localVideo = document.getElementById("webrtc-local-video");
+      const remoteVideo = document.getElementById("webrtc-remote-video");
+      const mirrorBtn = document.getElementById("call-btn-mirror-mode");
+      const pipMirrorPill = document.getElementById("pip-mirror-pill");
+
+      // The element displaying the local selfie camera feed
+      const activeSelfieEl = pipSwapped ? remoteVideo : localVideo;
+
+      if (callMirrorMode) {
+        if (activeSelfieEl) activeSelfieEl.classList.add("mirror-selfie");
+        if (pipContainer && !pipSwapped) pipContainer.classList.add("mirror-active");
+        if (mirrorBtn) mirrorBtn.classList.add("active-on");
+        if (pipMirrorPill) {
+          pipMirrorPill.classList.add("active");
+          pipMirrorPill.innerHTML = "<span>🪞 Mirror On</span>";
+        }
+        showCallHUDToast("🪞 Selfie Mirror: ON");
+      } else {
+        if (activeSelfieEl) activeSelfieEl.classList.remove("mirror-selfie");
+        if (pipContainer) pipContainer.classList.remove("mirror-active");
+        if (mirrorBtn) mirrorBtn.classList.remove("active-on");
+        if (pipMirrorPill) {
+          pipMirrorPill.classList.remove("active");
+          pipMirrorPill.innerHTML = "<span>🪞 Standard</span>";
+        }
+        showCallHUDToast("🪞 Standard View (What others see)");
+      }
+    }
+
     function setupActiveCallUI(call) {
       pipSwapped = false;
       callFacingMode = 'user';
+      callMirrorMode = true;
 
       const modal = document.getElementById("active-call-modal");
       if (!modal) return;
@@ -7704,15 +7851,31 @@
       const remoteVideo = document.getElementById("webrtc-remote-video");
       if (remoteVideo) {
         remoteVideo.style.display = "none";
+        remoteVideo.style.opacity = "0";
         remoteVideo.srcObject = null;
         remoteVideo.classList.remove("mirror-selfie");
       }
 
       const pipContainer = document.getElementById("video-pip-container");
       const flipBtn = document.getElementById("call-btn-flip-cam");
+      const mirrorBtn = document.getElementById("call-btn-mirror-mode");
+      const pipMirrorPill = document.getElementById("pip-mirror-pill");
+
+      if (mirrorBtn) {
+        mirrorBtn.style.display = isVideo ? "flex" : "none";
+        mirrorBtn.classList.add("active-on");
+      }
+      if (pipMirrorPill) {
+        pipMirrorPill.style.display = isVideo ? "flex" : "none";
+        pipMirrorPill.classList.add("active");
+        pipMirrorPill.innerHTML = "<span>🪞 Mirror On</span>";
+      }
 
       if (isVideo) {
-        if (pipContainer) pipContainer.style.display = "block";
+        if (pipContainer) {
+          pipContainer.style.display = "block";
+          pipContainer.classList.add("mirror-active");
+        }
         if (flipBtn) flipBtn.style.display = "flex";
         if (call.localStream) {
           const localVideo = document.getElementById("webrtc-local-video");
@@ -7953,6 +8116,49 @@
       }
     }
 
+    function recordMissedCallMessage(peerId, callType) {
+      if (!peerId) return;
+      const cType = callType === "video" ? "Video" : "Voice";
+      const icon = callType === "video" ? "📹" : "📞";
+      const missedText = `${icon} Missed ${cType} Call`;
+      const msgId = "missed-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
+
+      if (activeChatId && isSameUser(activeChatId, peerId)) {
+        displayMessage(missedText, "sent", msgId, null, Date.now(), "sent");
+      }
+
+      saveMessageToLocal({
+        id: msgId,
+        chatWith: peerId,
+        content: missedText,
+        direction: "sent",
+        mediaType: null,
+        timestamp: Date.now(),
+        status: "sent"
+      });
+
+      // Send to server so peer receives the missed call notification
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({
+            id: msgId,
+            from: myId,
+            to: peerId,
+            type: "chat",
+            payload: {
+              text: missedText,
+              callType: callType,
+              missed: true,
+              timestamp: Date.now()
+            },
+            timestamp: Date.now()
+          }));
+        } catch (e) {
+          console.warn("Failed sending missed call message:", e);
+        }
+      }
+    }
+
     function endActiveCall(reason = "user_ended", notifyPeer = true) {
       stopCallTones();
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
@@ -7971,6 +8177,11 @@
       const callType = currentCall.type;
       const direction = currentCall.direction;
       const callId = currentCall.callId;
+
+      // If outgoing call ended without connecting, record a Missed Call notice
+      if (currentCall.direction === "outgoing" && currentCall.status !== "connected") {
+        recordMissedCallMessage(peerId, callType);
+      }
 
       if (currentCall.timerInterval) {
         clearInterval(currentCall.timerInterval);
@@ -7995,6 +8206,7 @@
       if (remoteVideo) {
         remoteVideo.srcObject = null;
         remoteVideo.style.display = "none";
+        remoteVideo.style.opacity = "0";
         remoteVideo.classList.remove("mirror-selfie");
       }
       if (localVideo) {
@@ -8002,7 +8214,10 @@
         localVideo.classList.remove("mirror-selfie");
       }
       const pipContainer = document.getElementById("video-pip-container");
-      if (pipContainer) pipContainer.style.display = "none";
+      if (pipContainer) {
+        pipContainer.style.display = "none";
+        pipContainer.classList.remove("mirror-active");
+      }
       const heroLayer = document.getElementById("call-calling-hero");
       if (heroLayer) heroLayer.style.display = "flex";
       const voiceWaves = document.getElementById("call-voice-waveforms");
@@ -8082,13 +8297,14 @@
       pipSwapped = !pipSwapped;
       const remoteVideo = document.getElementById("webrtc-remote-video");
       const localVideo = document.getElementById("webrtc-local-video");
+      const pipContainer = document.getElementById("video-pip-container");
       if (!remoteVideo || !localVideo) return;
 
       if (pipSwapped) {
         // Full screen = localStream, PiP = remoteStream
         if (currentCall.localStream) {
           remoteVideo.srcObject = currentCall.localStream;
-          if (callFacingMode === 'user') {
+          if (callFacingMode === 'user' && callMirrorMode) {
             remoteVideo.classList.add("mirror-selfie");
           } else {
             remoteVideo.classList.remove("mirror-selfie");
@@ -8100,6 +8316,7 @@
           localVideo.classList.remove("mirror-selfie");
           localVideo.play().catch(() => {});
         }
+        if (pipContainer) pipContainer.classList.remove("mirror-active");
       } else {
         // Full screen = remoteStream, PiP = localStream
         if (currentCall.remoteStream) {
@@ -8109,10 +8326,12 @@
         }
         if (currentCall.localStream) {
           localVideo.srcObject = currentCall.localStream;
-          if (callFacingMode === 'user') {
+          if (callFacingMode === 'user' && callMirrorMode) {
             localVideo.classList.add("mirror-selfie");
+            if (pipContainer) pipContainer.classList.add("mirror-active");
           } else {
             localVideo.classList.remove("mirror-selfie");
+            if (pipContainer) pipContainer.classList.remove("mirror-active");
           }
           localVideo.play().catch(() => {});
         }
@@ -8138,13 +8357,24 @@
           currentCall.localStream.removeTrack(currentCall.localStream.getVideoTracks()[0]);
           currentCall.localStream.addTrack(newVideoTrack);
           const activeLocalEl = pipSwapped ? document.getElementById("webrtc-remote-video") : document.getElementById("webrtc-local-video");
-          if (activeLocalEl) {
-            activeLocalEl.srcObject = currentCall.localStream;
-            if (callFacingMode === 'user') {
-              activeLocalEl.classList.add("mirror-selfie");
-            } else {
-              activeLocalEl.classList.remove("mirror-selfie");
-            }
+          const pipContainer = document.getElementById("video-pip-container");
+          const mirrorBtn = document.getElementById("call-btn-mirror-mode");
+          const pipMirrorPill = document.getElementById("pip-mirror-pill");
+
+          if (callFacingMode === 'user') {
+            callMirrorMode = true;
+            if (activeLocalEl) activeLocalEl.classList.add("mirror-selfie");
+            if (pipContainer && !pipSwapped) pipContainer.classList.add("mirror-active");
+            if (mirrorBtn) { mirrorBtn.style.display = "flex"; mirrorBtn.classList.add("active-on"); }
+            if (pipMirrorPill) { pipMirrorPill.style.display = "flex"; pipMirrorPill.classList.add("active"); pipMirrorPill.innerHTML = "<span>🪞 Mirror On</span>"; }
+            showCallHUDToast("Front Camera (Selfie Mirror ON)");
+          } else {
+            callMirrorMode = false;
+            if (activeLocalEl) activeLocalEl.classList.remove("mirror-selfie");
+            if (pipContainer) pipContainer.classList.remove("mirror-active");
+            if (mirrorBtn) { mirrorBtn.classList.remove("active-on"); }
+            if (pipMirrorPill) { pipMirrorPill.style.display = "none"; }
+            showCallHUDToast("Rear Camera");
           }
         }
       } catch(e) {

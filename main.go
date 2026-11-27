@@ -48,7 +48,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.9.9"
+var serverBuildTime = "v2.10.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1084,54 +1084,51 @@ func (h *Hub) run() {
 				}
 			} else {
 				// 1. UNCONDITIONAL BACKGROUND WAKEUP FOR ANDROID NOTIFICATION POLLERS (DEDUPLICATED)
-				hasAnyWaiters := false
 				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" || env.Type == "call_ended" || env.Type == "call_rejected" {
-					normTarget := normalizeUserID(target)
-					targetPrefix := target
-					if strings.Contains(target, "@") {
-						targetPrefix = strings.Split(target, "@")[0]
-					}
-					variants := []string{target, normTarget, targetPrefix, "+91" + normTarget, "91" + normTarget}
-					seenWaiters := make(map[chan []byte]bool)
-					woken := 0
-
-					for waiterKey, waiters := range h.pollWaiters {
-						waiterPrefix := waiterKey
-						if strings.Contains(waiterKey, "@") {
-							waiterPrefix = strings.Split(waiterKey, "@")[0]
-						}
-						isMatch := false
-						for _, v := range variants {
-							if v != "" && (v == waiterKey || v == waiterPrefix || (targetPrefix != "" && targetPrefix == waiterPrefix)) {
-								isMatch = true
-								break
-							}
-						}
-						if isMatch && len(waiters) > 0 {
-							hasAnyWaiters = true
-							for ch := range waiters {
-								if !seenWaiters[ch] {
-									seenWaiters[ch] = true
-									select {
-									case ch <- message:
-										woken++
-									default:
-									}
-								}
-							}
-						}
-					}
-					if woken > 0 {
-						log.Printf("🚀 Woke up %d unique background pollers for target '%s' (type=%s)", woken, target, env.Type)
-					}
+					h.wakeWaiters(target, message, env.Type)
 				}
 
 				// 2. ALWAYS STORE IN PENDING MESSAGES until recipient acknowledges delivery/read
 				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" {
 					h.storePendingMessage(env.ID, sender, target, message)
 				}
-				if env.Type == "call_accepted" || env.Type == "call_ended" || env.Type == "call_rejected" {
+				if env.Type == "call_accepted" {
 					h.db.Exec(`DELETE FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ? OR sender_id = ? OR sender_id = ?) AND payload LIKE '%call_request%';`, target, normalizeUserID(target), target, normalizeUserID(target))
+				} else if env.Type == "call_ended" || env.Type == "call_rejected" {
+					// Check if there was an unanswered call_request in pending_messages for target
+					var payloadStr string
+					row := h.db.QueryRow(`SELECT payload FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ?) AND payload LIKE '%call_request%' LIMIT 1;`, target, normalizeUserID(target))
+					hasPendingCall := false
+					if err := row.Scan(&payloadStr); err == nil && payloadStr != "" {
+						hasPendingCall = true
+					}
+
+					h.db.Exec(`DELETE FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ? OR sender_id = ? OR sender_id = ?) AND payload LIKE '%call_request%';`, target, normalizeUserID(target), target, normalizeUserID(target))
+
+					if hasPendingCall {
+						cType := "Voice"
+						if strings.Contains(strings.ToLower(payloadStr), `"calltype":"video"`) {
+							cType = "Video"
+						}
+						missedText := fmt.Sprintf("📞 Missed %s Call", cType)
+						missedPayload, _ := json.Marshal(map[string]interface{}{
+							"text":      missedText,
+							"callType":  strings.ToLower(cType),
+							"missed":    true,
+							"timestamp": time.Now().UnixMilli(),
+						})
+						missedEnv, _ := json.Marshal(Envelope{
+							ID:        fmt.Sprintf("missed-%d", time.Now().UnixMilli()),
+							From:      sender,
+							To:        target,
+							Type:      "chat",
+							Payload:   missedPayload,
+							Timestamp: time.Now().UnixMilli(),
+						})
+						h.storePendingMessage(fmt.Sprintf("missed-%d", time.Now().UnixMilli()), sender, target, missedEnv)
+						h.wakeWaiters(target, missedEnv, "chat")
+						log.Printf("📞 Converted unanswered call to Missed Call notification for %s", target)
+					}
 				}
 
 				// 3. DELIVER VIA ACTIVE WEBSOCKET IF RECIPIENT IS CONNECTED
@@ -1168,6 +1165,47 @@ func (h *Hub) run() {
 			h.mutex.Unlock()
 		}
 	}
+}
+
+func (h *Hub) wakeWaiters(target string, message []byte, msgType string) int {
+	normTarget := normalizeUserID(target)
+	targetPrefix := target
+	if strings.Contains(target, "@") {
+		targetPrefix = strings.Split(target, "@")[0]
+	}
+	variants := []string{target, normTarget, targetPrefix, "+91" + normTarget, "91" + normTarget}
+	seenWaiters := make(map[chan []byte]bool)
+	woken := 0
+
+	for waiterKey, waiters := range h.pollWaiters {
+		waiterPrefix := waiterKey
+		if strings.Contains(waiterKey, "@") {
+			waiterPrefix = strings.Split(waiterKey, "@")[0]
+		}
+		isMatch := false
+		for _, v := range variants {
+			if v != "" && (v == waiterKey || v == waiterPrefix || (targetPrefix != "" && targetPrefix == waiterPrefix)) {
+				isMatch = true
+				break
+			}
+		}
+		if isMatch && len(waiters) > 0 {
+			for ch := range waiters {
+				if !seenWaiters[ch] {
+					seenWaiters[ch] = true
+					select {
+					case ch <- message:
+						woken++
+					default:
+					}
+				}
+			}
+		}
+	}
+	if woken > 0 {
+		log.Printf("🚀 Woke up %d unique background pollers for target '%s' (type=%s)", woken, target, msgType)
+	}
+	return woken
 }
 
 func (h *Hub) storePendingMessage(msgID, from, to string, raw []byte) {

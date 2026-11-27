@@ -268,6 +268,10 @@ public class VirgoForegroundService extends Service {
                         NotificationHelper.postCallNotification(this, msgId, from, text);
                     } else if ("call_ended".equals(type) || "call_rejected".equals(type)) {
                         NotificationHelper.cancelCallNotification(this);
+                    } else if (text != null && (text.contains("Missed Voice Call") || text.contains("Missed Video Call"))) {
+                        // High-priority missed call notification
+                        NotificationHelper.cancelCallNotification(this);
+                        NotificationHelper.postMissedCallNotification(this, from, text);
                     } else {
                         // Post heads-up notification if app is in background OR user is viewing a different chat
                         boolean inForegroundWithSameUser = isActivityInForeground && MainActivity.currentOpenChat != null && isSameUserId(MainActivity.currentOpenChat, from);
