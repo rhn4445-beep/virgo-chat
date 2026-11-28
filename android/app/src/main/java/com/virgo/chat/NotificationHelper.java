@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationHelper {
     private static final String TAG = "VirgoNotifHelper";
     public static final String MSG_CHANNEL_ID = "virgo_chat_messages";
-    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls_v3";
+    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls_v4";
     public static final int CALL_NOTIFICATION_ID = 8888;
     private static volatile Ringtone activeCallRingtone = null;
     private static volatile boolean isCallRinging = false;
@@ -425,20 +425,11 @@ public class NotificationHelper {
                 channel.setDescription(description);
                 channel.enableVibration(false);
                 channel.setVibrationPattern(new long[]{0});
+                channel.setSound(null, null);
                 channel.enableLights(true);
                 channel.setLightColor(0xFFF5C542);
                 channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
                 channel.setBypassDnd(true);
-
-                AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .build();
-                Uri defaultSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                if (defaultSound == null) {
-                    defaultSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                }
-                channel.setSound(defaultSound, audioAttributes);
 
                 NotificationManager manager = context.getSystemService(NotificationManager.class);
                 if (manager != null) {
@@ -515,8 +506,6 @@ public class NotificationHelper {
             ringingPulseRunnable = () -> cancelCallNotification(appCtx);
             ringingHandler.postDelayed(ringingPulseRunnable, 20000);
 
-            Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CALL_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_virgo)
                 .setContentTitle(caller != null ? caller : "Incoming Virgo Call")
@@ -524,7 +513,7 @@ public class NotificationHelper {
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setAutoCancel(true)
-                .setSound(soundUri)
+                .setSilent(true)
                 .setColor(0xFFF5C542)
                 .setFullScreenIntent(pendingIntent, true)
                 .setDeleteIntent(deletePendingIntent)

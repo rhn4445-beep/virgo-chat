@@ -684,8 +684,10 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public void startRingtone() {
+                            if (VirgoForegroundService.isCallActive) return;
                             runOnUiThread(() -> {
                                 try {
+                                    if (VirgoForegroundService.isCallActive) return;
                                     stopRingtone();
                                     Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
                                     if (sound == null) {
