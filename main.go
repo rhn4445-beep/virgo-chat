@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.9"
+var serverBuildTime = "v2.11.10"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1250,14 +1250,17 @@ func (h *Hub) run() {
 					}
 				}
 			} else {
-				// 1. UNCONDITIONAL BACKGROUND WAKEUP FOR ANDROID NOTIFICATION POLLERS (DEDUPLICATED)
-				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" || env.Type == "call_ended" || env.Type == "call_rejected" {
-					h.wakeWaiters(target, message, env.Type)
-				}
-
-				// 2. ALWAYS STORE IN PENDING MESSAGES until recipient acknowledges delivery/read
+				// 1. STORE IN PENDING MESSAGES FIRST so notified=1 updates never race with insert
 				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" {
 					h.storePendingMessage(env.ID, sender, target, message)
+				}
+
+				// 2. UNCONDITIONAL BACKGROUND WAKEUP FOR ANDROID NOTIFICATION POLLERS (DEDUPLICATED)
+				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" || env.Type == "call_ended" || env.Type == "call_rejected" {
+					woken := h.wakeWaiters(target, message, env.Type)
+					if woken > 0 && env.ID != "" {
+						h.db.Exec(`UPDATE pending_messages SET notified = 1 WHERE id = ?;`, env.ID)
+					}
 				}
 				if env.Type == "call_accepted" {
 					h.db.Exec(`DELETE FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ? OR sender_id = ? OR sender_id = ?) AND payload LIKE '%call_request%';`, target, normalizeUserID(target), target, normalizeUserID(target))

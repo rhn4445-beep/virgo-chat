@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.9";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.10";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -9036,6 +9036,7 @@
     }
 
     let callMirrorMode = true;
+    let isInitiatingCall = false;
 
     async function initiateCall(targetPeerId, callType = 'audio') {
       if (!myId) return alert("Please log in first!");
@@ -9043,11 +9044,17 @@
       targetPeerId = targetPeerId.toLowerCase().trim();
       if (targetPeerId === myId) return alert("You cannot call yourself!");
 
-      if (currentCall) {
+      if (currentCall || isInitiatingCall) {
         return alert("A call is already in progress!");
       }
+      isInitiatingCall = true;
 
-      const profile = await fetchUserProfile(targetPeerId);
+      let profile;
+      try {
+        profile = await fetchUserProfile(targetPeerId);
+      } catch(e) {
+        profile = {};
+      }
       const peerDisplayName = profile.displayName || targetPeerId;
       const peerAvatarUrl = profile.avatarUrl || "icon.png?v=celestial";
 
@@ -9072,10 +9079,12 @@
               stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
               callType = "audio";
             } catch (err3) {
+              isInitiatingCall = false;
               console.error("Failed getting local media stream:", err3);
               return alert("Microphone / Camera access is required to place a call: " + (err3.message || err3));
             }
           } else {
+            isInitiatingCall = false;
             console.error("Failed getting local media stream:", err2);
             return alert("Microphone access is required to place a call: " + (err2.message || err2));
           }
@@ -9108,6 +9117,7 @@
         remoteStream: null,
         pendingCandidates: []
       };
+      isInitiatingCall = false;
 
       // 2. Setup Active Call Overlay UI
       setupActiveCallUI(currentCall);

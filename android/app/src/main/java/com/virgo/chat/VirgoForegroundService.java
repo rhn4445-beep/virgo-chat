@@ -248,6 +248,8 @@ public class VirgoForegroundService extends Service {
         return false;
     }
 
+    private static final java.util.Map<String, Long> seenCallIds = new java.util.concurrent.ConcurrentHashMap<>();
+
     private void handlePollPayload(String jsonStr) {
         if (jsonStr == null || jsonStr.trim().isEmpty()) return;
         try {
@@ -266,11 +268,22 @@ public class VirgoForegroundService extends Service {
                     Log.d(TAG, "📩 Native Poller received message [" + msgId + "] from " + from + ": " + text + " (type=" + type + ")");
 
                     if ("call_request".equals(type) || (text != null && text.contains("Call..."))) {
+                        long now = System.currentTimeMillis();
+                        String dedupKey = (realCallId != null && !realCallId.isEmpty()) ? realCallId : (from + "_" + type);
+                        Long prev = seenCallIds.get(dedupKey);
+                        if (prev != null && (now - prev) < 60000) {
+                            Log.d(TAG, "Suppressed duplicate native call_request: " + dedupKey);
+                            continue;
+                        }
+                        seenCallIds.put(dedupKey, now);
                         // High-priority urgent incoming call (only notify natively if app is not already in foreground)
                         if (!isActivityInForeground) {
                             NotificationHelper.postCallNotification(this, realCallId, from, text);
                         }
                     } else if ("call_ended".equals(type) || "call_rejected".equals(type) || "call_accepted".equals(type)) {
+                        if (realCallId != null && !realCallId.isEmpty()) {
+                            seenCallIds.put(realCallId, System.currentTimeMillis());
+                        }
                         NotificationHelper.cancelCallNotification(this);
                     } else if (text != null && (text.contains("Missed Voice Call") || text.contains("Missed Video Call"))) {
                         // High-priority missed call notification
