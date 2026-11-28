@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.15"
+var serverBuildTime = "v2.11.16"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1250,15 +1250,19 @@ func (h *Hub) run() {
 					}
 				}
 			} else {
-				// 1. STORE IN PENDING MESSAGES FIRST so notified=1 updates never race with insert
-				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" {
+				recipients := h.findClients(target)
+
+				// 1. STORE IN PENDING MESSAGES FIRST so notified=1 updates never race with insert.
+				// For call_request, only store in pending_messages if recipient has NO active WS,
+				// so reconnect/fetch_offline never re-delivers a call_request already sent via active WS.
+				if env.Type == "chat" || env.Type == "media" || (env.Type == "call_request" && len(recipients) == 0) {
 					h.storePendingMessage(env.ID, sender, target, message)
 				}
 
 				// 2. UNCONDITIONAL BACKGROUND WAKEUP FOR ANDROID NOTIFICATION POLLERS (DEDUPLICATED)
 				if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" || env.Type == "call_ended" || env.Type == "call_rejected" {
 					woken := h.wakeWaiters(target, message, env.Type)
-					if woken > 0 && env.ID != "" {
+					if woken > 0 && env.ID != "" && (env.Type == "chat" || env.Type == "media" || (env.Type == "call_request" && len(recipients) == 0)) {
 						h.db.Exec(`UPDATE pending_messages SET notified = 1 WHERE id = ?;`, env.ID)
 					}
 				}
@@ -1302,7 +1306,6 @@ func (h *Hub) run() {
 				}
 
 				// 3. DELIVER VIA ACTIVE WEBSOCKET IF RECIPIENT IS CONNECTED
-				recipients := h.findClients(target)
 				if len(recipients) > 0 {
 					for _, recipient := range recipients {
 						select {

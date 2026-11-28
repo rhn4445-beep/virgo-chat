@@ -591,7 +591,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.11.15";
+                            return "v2.11.16";
                         }
 
                         @JavascriptInterface

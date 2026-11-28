@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.15";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.16";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -5008,6 +5008,20 @@
         });
     }
 
+    let apkUpdatePrompted = false;
+    function checkNativeApkVersion(serverVersion) {
+      if (apkUpdatePrompted || !window.AndroidNative) return;
+      try {
+        const nativeVer = (typeof window.AndroidNative.getApkVersion === "function")
+          ? window.AndroidNative.getApkVersion()
+          : "";
+        if (!nativeVer || nativeVer !== serverVersion) {
+          apkUpdatePrompted = true;
+          showToast(`New Android APK (${serverVersion}) available — download from virgo-chat.onrender.com/virgo.apk for call fixes`, "info", 8000);
+        }
+      } catch (e) {}
+    }
+
     async function pollForAppUpdates() {
       try {
         const res = await fetch(`${BACKEND_BASE}/api/version?t=${Date.now()}`);
@@ -5015,6 +5029,7 @@
           const data = await res.json();
           if (data && data.version) {
             handleIncomingAppVersion(data.version);
+            checkNativeApkVersion(data.version);
           }
         }
       } catch (e) {}
@@ -9473,6 +9488,7 @@
       }
       const profile = await fetchUserProfile(callerId);
       if (currentCall || isAcceptingCall) return;
+      if (realCallId) handledCallIds.add(realCallId);
       const callerDisplayName = (profile && profile.displayName) ? profile.displayName : (callerId.includes("@") ? callerId.split("@")[0] : callerId);
       const callerAvatarUrl = (profile && profile.avatarUrl) ? profile.avatarUrl : "icon.png?v=celestial";
       incomingCallData = {
