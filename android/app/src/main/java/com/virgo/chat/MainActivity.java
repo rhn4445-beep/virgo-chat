@@ -590,6 +590,11 @@ public class MainActivity extends BridgeActivity {
                         }
 
                         @JavascriptInterface
+                        public String getApkVersion() {
+                            return "v2.11.15";
+                        }
+
+                        @JavascriptInterface
                         public void cancelCallRingtone() {
                             NotificationHelper.cancelCallNotification(MainActivity.this);
                             stopRingtone();

@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.14";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.15";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -8857,9 +8857,6 @@
     function startIncomingRingtone() {
       if (currentCall || isAcceptingCall) return;
       stopCallTones();
-      if (window.AndroidNative && typeof window.AndroidNative.startRingtone === "function") {
-        try { window.AndroidNative.startRingtone(); } catch(e) {}
-      }
       const ringPattern = () => {
         playTone(528, 660, 1200);
       };
@@ -9570,11 +9567,8 @@
         modal.style.display = "flex";
       }
 
-      // Start ringing sounds and vibrations
+      // Start ringing sounds
       startIncomingRingtone();
-      if (window.AndroidNative && typeof window.AndroidNative.vibrate === "function") {
-        window.AndroidNative.vibrate(800);
-      }
 
       // Auto-cancel incoming call after 35s if unanswered
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
