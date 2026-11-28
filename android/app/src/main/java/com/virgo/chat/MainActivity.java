@@ -684,28 +684,18 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public void startRingtone() {
+                            // Do not play Android TYPE_RINGTONE (causes OS-level continuous vibration on OEM devices).
+                            // In-app WebAudio ringtone handles ringing cleanly without locking system vibrator.
                             if (VirgoForegroundService.isCallActive) return;
-                            runOnUiThread(() -> {
-                                try {
-                                    if (VirgoForegroundService.isCallActive) return;
-                                    stopRingtone();
-                                    Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                                    if (sound == null) {
-                                        sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                                    }
-                                    mCurrentRingtone = RingtoneManager.getRingtone(getApplicationContext(), sound);
-                                    if (mCurrentRingtone != null) {
-                                        mCurrentRingtone.play();
-                                    }
-                                } catch (Exception e) {
-                                    Log.e(TAG, "Error starting ringtone: " + e.getMessage());
-                                }
-                            });
                         }
 
                         @JavascriptInterface
                         public void stopRingtone() {
                             NotificationHelper.cancelCallNotification(MainActivity.this);
+                            try {
+                                Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                                if (v != null) v.cancel();
+                            } catch (Exception ignored) {}
                             runOnUiThread(() -> {
                                 try {
                                     if (mCurrentRingtone != null && mCurrentRingtone.isPlaying()) {

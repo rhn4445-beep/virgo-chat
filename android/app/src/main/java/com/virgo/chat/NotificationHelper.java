@@ -480,24 +480,15 @@ public class NotificationHelper {
 
             isCallRinging = true;
 
-            // Play ringtone (non-looping so Android RingtonePlayer never locks vibrator in vibrate mode)
-            try {
-                Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                if (soundUri == null) soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                activeCallRingtone = RingtoneManager.getRingtone(appCtx, soundUri);
-                if (activeCallRingtone != null) {
-                    activeCallRingtone.play();
-                }
-            } catch (Exception ignored) {}
-
-            // Single 500ms one-shot alert vibration (can NEVER vibrate continuously)
+            // Single 400ms one-shot alert vibration (no TYPE_RINGTONE, can NEVER vibrate continuously)
             try {
                 Vibrator v = (Vibrator) appCtx.getSystemService(Context.VIBRATOR_SERVICE);
                 if (v != null && v.hasVibrator()) {
+                    v.cancel();
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        v.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE));
+                        v.vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE));
                     } else {
-                        v.vibrate(500);
+                        v.vibrate(400);
                     }
                 }
             } catch (Exception ignored) {}
