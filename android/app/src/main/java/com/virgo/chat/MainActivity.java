@@ -596,6 +596,15 @@ public class MainActivity extends BridgeActivity {
                         }
 
                         @JavascriptInterface
+                        public void setCallActive(boolean active) {
+                            VirgoForegroundService.isCallActive = active;
+                            if (active) {
+                                NotificationHelper.cancelCallNotification(MainActivity.this);
+                                stopRingtone();
+                            }
+                        }
+
+                        @JavascriptInterface
                         public String consumePendingCall() {
                             if (pendingCallUser == null || pendingCallUser.isEmpty()) return "";
                             try {

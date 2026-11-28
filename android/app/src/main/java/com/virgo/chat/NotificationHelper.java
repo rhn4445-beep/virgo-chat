@@ -451,6 +451,10 @@ public class NotificationHelper {
 
     public static synchronized void postCallNotification(Context context, String callId, String caller, String callText) {
         try {
+            if (VirgoForegroundService.isCallActive || MainActivity.isAppInForeground) {
+                Log.d(TAG, "Suppressed native postCallNotification (in foreground or call active)");
+                return;
+            }
             cancelCallNotification(context);
             createCallNotificationChannel(context);
 

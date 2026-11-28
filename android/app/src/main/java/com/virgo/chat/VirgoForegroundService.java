@@ -40,6 +40,7 @@ public class VirgoForegroundService extends Service {
     private static final int SERVICE_NOTIFICATION_ID = 2001;
 
     public static volatile boolean isActivityInForeground = false;
+    public static volatile boolean isCallActive = false;
     private static volatile boolean isPollingRunning = false;
 
     private PowerManager.WakeLock wakeLock;
@@ -276,8 +277,8 @@ public class VirgoForegroundService extends Service {
                             continue;
                         }
                         seenCallIds.put(dedupKey, now);
-                        // High-priority urgent incoming call (only notify natively if app is not already in foreground)
-                        if (!isActivityInForeground) {
+                        // High-priority urgent incoming call (only notify natively if app is not in foreground and not already on a call)
+                        if (!isActivityInForeground && !isCallActive) {
                             NotificationHelper.postCallNotification(this, realCallId, from, text);
                         }
                     } else if ("call_ended".equals(type) || "call_rejected".equals(type) || "call_accepted".equals(type)) {
