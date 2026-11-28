@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.16";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.17";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -8872,8 +8872,16 @@
     function startIncomingRingtone() {
       if (currentCall || isAcceptingCall) return;
       stopCallTones();
+      // Trigger repeating native vibration pattern for incoming call on Android
+      if (window.AndroidNative && typeof window.AndroidNative.startRingtone === "function") {
+        try { window.AndroidNative.startRingtone(); } catch(e) {}
+      }
       const ringPattern = () => {
         playTone(528, 660, 1200);
+        // Also vibrate via native bridge each ring cycle so it works when WebAudio is muted
+        if (window.AndroidNative && typeof window.AndroidNative.vibrate === "function") {
+          try { window.AndroidNative.vibrate(600); } catch(e) {}
+        }
       };
       ringPattern();
       ringInterval = setInterval(ringPattern, 3200);
@@ -8899,9 +8907,8 @@
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
         try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
       }
-      if (window.AndroidNative && typeof window.AndroidNative.setCallActive === "function") {
-        try { window.AndroidNative.setCallActive(true); } catch(e) {}
-      }
+      // NOTE: do NOT call setCallActive(true) here — that is only set when a call
+      // is actually accepted/connected, not just when stopping ringtone sounds.
     }
 
     function playCallEndTone() {

@@ -591,7 +591,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.11.16";
+                            return "v2.11.17";
                         }
 
                         @JavascriptInterface
@@ -689,9 +689,21 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public void startRingtone() {
-                            // Do not play Android TYPE_RINGTONE (causes OS-level continuous vibration on OEM devices).
-                            // In-app WebAudio ringtone handles ringing cleanly without locking system vibrator.
+                            // Play repeating vibration pattern for incoming call ringing.
+                            // We use vibration only (no TYPE_RINGTONE which causes OEM continuous-vibration bugs).
                             if (VirgoForegroundService.isCallActive) return;
+                            try {
+                                Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                                if (v != null && v.hasVibrator()) {
+                                    v.cancel();
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        // pattern: wait 0ms, vibrate 500ms, pause 800ms — repeat index 0
+                                        v.vibrate(VibrationEffect.createWaveform(new long[]{0, 500, 800}, 0));
+                                    } else {
+                                        v.vibrate(new long[]{0, 500, 800}, 0);
+                                    }
+                                }
+                            } catch (Exception ignored) {}
                         }
 
                         @JavascriptInterface
