@@ -57,10 +57,22 @@ public class MainActivity extends BridgeActivity {
     private boolean isWebChromeClientAttached = false;
     private Ringtone mCurrentRingtone = null;
     private PermissionRequest mPendingPermissionRequest = null;
+    private volatile String pendingCallUser = "";
+    private volatile String pendingCallType = "audio";
+    private volatile String pendingCallId = "";
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            );
+        }
         createNotificationChannel();
         setupWebViewAndBridge();
         requestAppPermissions();
@@ -104,11 +116,14 @@ public class MainActivity extends BridgeActivity {
             }
             if (isIncomingCall && openUser != null && !openUser.trim().isEmpty()) {
                 NotificationHelper.cancelCallNotification(this);
+                pendingCallUser = openUser.trim();
+                pendingCallType = (callType != null && callType.equals("video")) ? "video" : "audio";
+                pendingCallId = (callId != null) ? callId : "";
                 if (bridge != null && bridge.getWebView() != null) {
                     String safeUser = openUser.replace("'", "\\'");
-                    String safeType = (callType != null && callType.equals("video")) ? "video" : "audio";
-                    String safeCallId = (callId != null) ? callId.replace("'", "\\'") : "";
-                    String js = "if (typeof handleNativeCallNotificationTap === 'function') { handleNativeCallNotificationTap('" + safeUser + "', '" + safeType + "', '" + safeCallId + "'); } else if (typeof selectContact === 'function') { selectContact('" + safeUser + "'); }";
+                    String safeType = pendingCallType;
+                    String safeCallId = pendingCallId.replace("'", "\\'");
+                    String js = "if (typeof handleNativeCallNotificationTap === 'function') { if (window.AndroidNative && window.AndroidNative.consumePendingCall) window.AndroidNative.consumePendingCall(); handleNativeCallNotificationTap('" + safeUser + "', '" + safeType + "', '" + safeCallId + "'); }";
                     bridge.getWebView().evaluateJavascript(js, null);
                 }
             } else if (openUser != null && !openUser.trim().isEmpty()) {
@@ -578,6 +593,24 @@ public class MainActivity extends BridgeActivity {
                         public void cancelCallRingtone() {
                             NotificationHelper.cancelCallNotification(MainActivity.this);
                             stopRingtone();
+                        }
+
+                        @JavascriptInterface
+                        public String consumePendingCall() {
+                            if (pendingCallUser == null || pendingCallUser.isEmpty()) return "";
+                            try {
+                                org.json.JSONObject obj = new org.json.JSONObject();
+                                obj.put("callerId", pendingCallUser);
+                                obj.put("callType", pendingCallType);
+                                obj.put("callId", pendingCallId);
+                                pendingCallUser = "";
+                                pendingCallType = "audio";
+                                pendingCallId = "";
+                                return obj.toString();
+                            } catch (Exception e) {
+                                pendingCallUser = "";
+                                return "";
+                            }
                         }
 
                         @JavascriptInterface

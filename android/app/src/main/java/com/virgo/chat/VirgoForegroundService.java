@@ -296,7 +296,7 @@ public class VirgoForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "ACTION_CANCEL_CALL_NOTIF".equals(intent.getAction())) {
+        if (intent != null && ("ACTION_CANCEL_CALL_NOTIF".equals(intent.getAction()) || "ACTION_DECLINE_CALL".equals(intent.getAction()))) {
             NotificationHelper.cancelCallNotification(this);
             return START_STICKY;
         }

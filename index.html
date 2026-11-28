@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.8";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.9";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -6029,6 +6029,18 @@
       }
 
       syncNativeUserId();
+
+      try {
+        if (window.AndroidNative && typeof window.AndroidNative.consumePendingCall === "function") {
+          const rawPending = window.AndroidNative.consumePendingCall();
+          if (rawPending) {
+            const p = JSON.parse(rawPending);
+            if (p && p.callerId) {
+              setTimeout(() => handleNativeCallNotificationTap(p.callerId, p.callType || "audio", p.callId || ""), 250);
+            }
+          }
+        }
+      } catch(e) {}
 
       requestDeviceNotificationPermission();
 

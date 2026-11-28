@@ -538,11 +538,40 @@ public class NotificationHelper {
                 .setDeleteIntent(deletePendingIntent)
                 .setContentIntent(pendingIntent);
 
-            // Add Answer Action
+            // Wake screen briefly so full-screen incoming call UI appears immediately on lock screen
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    @SuppressWarnings("deprecation")
+                    android.os.PowerManager.WakeLock screenLock = pm.newWakeLock(
+                        android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                        "Virgo:IncomingCallScreenLock"
+                    );
+                    screenLock.acquire(5000L);
+                }
+            } catch (Exception ignored) {}
+
+            // Add Answer & Decline Actions
             builder.addAction(new NotificationCompat.Action.Builder(
                 R.drawable.ic_stat_virgo,
                 "Answer",
                 pendingIntent
+            ).build());
+
+            Intent declineIntent = new Intent(context, VirgoForegroundService.class);
+            declineIntent.setAction("ACTION_DECLINE_CALL");
+            declineIntent.putExtra("caller", caller);
+            declineIntent.putExtra("callId", callId);
+            PendingIntent declinePendingIntent = PendingIntent.getService(
+                context,
+                CALL_NOTIFICATION_ID + 2,
+                declineIntent,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
+            );
+            builder.addAction(new NotificationCompat.Action.Builder(
+                R.drawable.ic_stat_virgo,
+                "Decline",
+                declinePendingIntent
             ).build());
 
             Bitmap appLogo = getBitmapFromDrawable(context, R.mipmap.ic_launcher);
@@ -558,6 +587,11 @@ public class NotificationHelper {
                 notificationManager.notify(CALL_NOTIFICATION_ID, builder.build());
                 Log.d(TAG, "📞 Posted urgent incoming call notification for caller: " + caller);
             }
+
+            // Attempt direct activity launch so incoming call UI pops directly onto screen
+            try {
+                context.startActivity(intent);
+            } catch (Exception ignored) {}
         } catch (Throwable t) {
             Log.e(TAG, "Error posting call notification: " + t.getMessage(), t);
         }
