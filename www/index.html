@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.6";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.7";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -8871,6 +8871,9 @@
       if (window.AndroidNative && typeof window.AndroidNative.stopRingtone === "function") {
         try { window.AndroidNative.stopRingtone(); } catch(e) {}
       }
+      if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
+        try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
+      }
     }
 
     function playCallEndTone() {
@@ -9428,19 +9431,24 @@
     }
 
     // NATIVE CALL NOTIFICATION TAP HANDLER (FROM ANDROID INTENT)
-    async function handleNativeCallNotificationTap(callerId, callType) {
-      console.log("📞 Native Call Notification Tapped:", callerId, callType);
-      if (currentCall) return;
+    let isAcceptingCall = false;
+    const handledCallIds = new Set();
+
+    async function handleNativeCallNotificationTap(callerId, callType, realCallId) {
+      console.log("📞 Native Call Notification Tapped:", callerId, callType, realCallId);
+      if (currentCall || isAcceptingCall) return;
+      if (realCallId && handledCallIds.has(realCallId)) return;
       if (incomingCallData && isSameUser(incomingCallData.callerId, callerId)) {
         const modal = document.getElementById("incoming-call-modal");
         if (modal) modal.style.display = "flex";
         return;
       }
       const profile = await fetchUserProfile(callerId);
+      if (currentCall || isAcceptingCall) return;
       const callerDisplayName = (profile && profile.displayName) ? profile.displayName : (callerId.includes("@") ? callerId.split("@")[0] : callerId);
       const callerAvatarUrl = (profile && profile.avatarUrl) ? profile.avatarUrl : "icon.png?v=celestial";
       incomingCallData = {
-        callId: "call-" + Date.now(),
+        callId: realCallId || ("call-" + Date.now()),
         callerId: callerId,
         callType: callType || "audio",
         callerName: callerDisplayName,
@@ -9457,7 +9465,6 @@
         }
         modal.style.display = "flex";
       }
-      startIncomingRingtone();
     }
 
     // INCOMING CALL HANDLING
@@ -9467,8 +9474,16 @@
       const callId = payload.callId;
       const callType = payload.callType || "audio";
 
-      // If already on a call, reject automatically as busy
-      if (currentCall) {
+      if (callId && handledCallIds.has(callId)) {
+        console.log("Ignoring duplicate/already-handled call_request:", callId);
+        return;
+      }
+      if (incomingCallData && callId && incomingCallData.callId === callId) {
+        return;
+      }
+
+      // If already on a call or accepting a call, reject automatically as busy
+      if (currentCall || isAcceptingCall) {
         sendSignaling({
           id: "rej-" + Date.now(),
           from: myId,
@@ -9479,6 +9494,8 @@
         });
         return;
       }
+
+      if (callId) handledCallIds.add(callId);
 
       let callerDisplayName = payload.callerName || callerId;
       let callerAvatarUrl = payload.callerAvatar || "icon.png?v=celestial";
@@ -9533,7 +9550,8 @@
     }
 
     async function acceptIncomingCall() {
-      if (!incomingCallData) return;
+      if (!incomingCallData || isAcceptingCall) return;
+      isAcceptingCall = true;
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
       stopCallTones();
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
@@ -9549,6 +9567,8 @@
       }
 
       const { callId, callerId, callType, callerName, callerAvatar } = incomingCallData;
+      if (callId) handledCallIds.add(callId);
+      incomingCallData = null;
 
       // 1. Acquire local media stream
       let stream = null;
@@ -9571,12 +9591,14 @@
               stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
             } catch (err3) {
               console.error("Failed acquiring media for incoming call:", err3);
-              declineIncomingCall("media_error");
+              isAcceptingCall = false;
+              sendSignaling({ id: "rej-" + Date.now(), from: myId, to: callerId, type: "call_rejected", payload: { callId, reason: "media_error" }, timestamp: Date.now() });
               return alert("Failed to access camera/microphone: " + (err3.message || err3));
             }
           } else {
             console.error("Failed acquiring media for incoming call:", err2);
-            declineIncomingCall("media_error");
+            isAcceptingCall = false;
+            sendSignaling({ id: "rej-" + Date.now(), from: myId, to: callerId, type: "call_rejected", payload: { callId, reason: "media_error" }, timestamp: Date.now() });
             return alert("Failed to access microphone: " + (err2.message || err2));
           }
         }
@@ -9597,6 +9619,7 @@
         remoteStream: null,
         pendingCandidates: []
       };
+      isAcceptingCall = false;
 
       // 2. Create peer connection on callee side
       currentCall.pc = createPeerConnection(callerId, callType);
@@ -9614,11 +9637,10 @@
         payload: { callId, callType },
         timestamp: Date.now()
       });
-
-      incomingCallData = null;
     }
 
     function declineIncomingCall(reason = "declined") {
+      isAcceptingCall = false;
       stopCallTones();
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
@@ -9629,6 +9651,7 @@
       if (modal) modal.style.display = "none";
 
       if (incomingCallData) {
+        if (incomingCallData.callId) handledCallIds.add(incomingCallData.callId);
         sendSignaling({
           id: "rej-" + Date.now(),
           from: myId,
@@ -9968,6 +9991,15 @@
       if (type === "call_rejected") {
         stopCallTones();
         if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
+        if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
+          try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
+        }
+        const incModal = document.getElementById("incoming-call-modal");
+        if (incModal) incModal.style.display = "none";
+        if (incomingCallData && incomingCallData.callId) handledCallIds.add(incomingCallData.callId);
+        incomingCallData = null;
+        isAcceptingCall = false;
+
         const reason = payload.reason || "declined";
         let reasonMsg = "Call declined.";
         if (reason === "busy") reasonMsg = "User is currently busy on another call.";
@@ -9979,6 +10011,18 @@
       }
 
       if (type === "call_ended") {
+        stopCallTones();
+        if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
+        if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
+          try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
+        }
+        const incModal = document.getElementById("incoming-call-modal");
+        if (incModal) incModal.style.display = "none";
+        if (payload.callId) handledCallIds.add(payload.callId);
+        if (incomingCallData && (!payload.callId || incomingCallData.callId === payload.callId)) {
+          incomingCallData = null;
+        }
+        isAcceptingCall = false;
         endActiveCall("peer_ended", false);
         return;
       }

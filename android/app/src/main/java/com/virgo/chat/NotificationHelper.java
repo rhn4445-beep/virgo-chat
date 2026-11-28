@@ -16,6 +16,8 @@ import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.service.notification.StatusBarNotification;
@@ -34,6 +36,9 @@ public class NotificationHelper {
     public static final String CALL_CHANNEL_ID = "virgo_incoming_calls";
     public static final int CALL_NOTIFICATION_ID = 8888;
     private static volatile Ringtone activeCallRingtone = null;
+    private static volatile boolean isCallRinging = false;
+    private static final Handler ringingHandler = new Handler(Looper.getMainLooper());
+    private static Runnable ringingPulseRunnable = null;
 
     // Deduplication cache: keeps last 100 message IDs with timestamps
     private static final Map<String, Long> notifiedMessages = Collections.synchronizedMap(
@@ -447,7 +452,10 @@ public class NotificationHelper {
 
     public static synchronized void postCallNotification(Context context, String callId, String caller, String callText) {
         try {
+            cancelCallNotification(context);
             createCallNotificationChannel(context);
+
+            final Context appCtx = context.getApplicationContext();
 
             Intent intent = new Intent(context, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -466,14 +474,22 @@ public class NotificationHelper {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
             );
 
+            Intent deleteIntent = new Intent(context, VirgoForegroundService.class);
+            deleteIntent.setAction("ACTION_CANCEL_CALL_NOTIF");
+            PendingIntent deletePendingIntent = PendingIntent.getService(
+                context,
+                CALL_NOTIFICATION_ID + 1,
+                deleteIntent,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
+            );
+
+            isCallRinging = true;
+
             // Play ringtone
             try {
-                if (activeCallRingtone != null && activeCallRingtone.isPlaying()) {
-                    activeCallRingtone.stop();
-                }
                 Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
                 if (soundUri == null) soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                activeCallRingtone = RingtoneManager.getRingtone(context.getApplicationContext(), soundUri);
+                activeCallRingtone = RingtoneManager.getRingtone(appCtx, soundUri);
                 if (activeCallRingtone != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         activeCallRingtone.setLooping(true);
@@ -482,17 +498,30 @@ public class NotificationHelper {
                 }
             } catch (Exception ignored) {}
 
-            // Vibrate
-            try {
-                Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
-                if (v != null && v.hasVibrator()) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        v.vibrate(VibrationEffect.createWaveform(new long[]{0, 1000, 500, 1000, 500}, 0));
-                    } else {
-                        v.vibrate(new long[]{0, 1000, 500, 1000, 500}, 0);
+            // Finite pulsed vibration (auto-stops after max 30 seconds or when answered/cancelled - NEVER infinite!)
+            final int[] pulseCount = {0};
+            ringingPulseRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    if (!isCallRinging || pulseCount[0] >= 15) {
+                        cancelCallNotification(appCtx);
+                        return;
                     }
+                    pulseCount[0]++;
+                    try {
+                        Vibrator v = (Vibrator) appCtx.getSystemService(Context.VIBRATOR_SERVICE);
+                        if (v != null && v.hasVibrator()) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                v.vibrate(VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE));
+                            } else {
+                                v.vibrate(600);
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                    ringingHandler.postDelayed(this, 2000);
                 }
-            } catch (Exception ignored) {}
+            };
+            ringingHandler.post(ringingPulseRunnable);
 
             Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
 
@@ -505,9 +534,9 @@ public class NotificationHelper {
                 .setOngoing(true)
                 .setAutoCancel(true)
                 .setSound(soundUri)
-                .setVibrate(new long[]{0, 1000, 500, 1000, 500})
                 .setColor(0xFFF5C542)
                 .setFullScreenIntent(pendingIntent, true)
+                .setDeleteIntent(deletePendingIntent)
                 .setContentIntent(pendingIntent);
 
             // Add Answer Action
@@ -582,6 +611,15 @@ public class NotificationHelper {
     }
 
     public static synchronized void cancelCallNotification(Context context) {
+        isCallRinging = false;
+        try {
+            if (ringingPulseRunnable != null) {
+                ringingHandler.removeCallbacks(ringingPulseRunnable);
+                ringingPulseRunnable = null;
+            }
+            ringingHandler.removeCallbacksAndMessages(null);
+        } catch (Exception ignored) {}
+
         try {
             if (activeCallRingtone != null && activeCallRingtone.isPlaying()) {
                 activeCallRingtone.stop();
@@ -589,19 +627,21 @@ public class NotificationHelper {
             activeCallRingtone = null;
         } catch (Exception ignored) {}
 
-        try {
-            Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null) {
-                v.cancel();
-            }
-        } catch (Exception ignored) {}
+        if (context != null) {
+            try {
+                Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+                if (v != null) {
+                    v.cancel();
+                }
+            } catch (Exception ignored) {}
 
-        try {
-            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) {
-                nm.cancel(CALL_NOTIFICATION_ID);
-                Log.d(TAG, "📞 Cancelled call notification ID " + CALL_NOTIFICATION_ID);
-            }
-        } catch (Exception ignored) {}
+            try {
+                NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    nm.cancel(CALL_NOTIFICATION_ID);
+                    Log.d(TAG, "📞 Cancelled call notification ID " + CALL_NOTIFICATION_ID);
+                }
+            } catch (Exception ignored) {}
+        }
     }
 }

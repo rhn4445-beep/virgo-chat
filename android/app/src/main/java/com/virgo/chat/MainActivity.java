@@ -90,8 +90,11 @@ public class MainActivity extends BridgeActivity {
             if (callType == null || callType.trim().isEmpty()) {
                 callType = "audio";
             }
+            String callId = intent.getStringExtra("callId");
             int notifId = intent.getIntExtra("notif_id", -1);
             String notifTag = intent.getStringExtra("notif_tag");
+            // Consume intent extras so onResume never re-triggers the same incoming call/chat intent
+            setIntent(new Intent(this, MainActivity.class));
             if (notifId != -1) {
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm != null) {
@@ -104,7 +107,8 @@ public class MainActivity extends BridgeActivity {
                 if (bridge != null && bridge.getWebView() != null) {
                     String safeUser = openUser.replace("'", "\\'");
                     String safeType = (callType != null && callType.equals("video")) ? "video" : "audio";
-                    String js = "if (typeof handleNativeCallNotificationTap === 'function') { handleNativeCallNotificationTap('" + safeUser + "', '" + safeType + "'); } else if (typeof selectContact === 'function') { selectContact('" + safeUser + "'); }";
+                    String safeCallId = (callId != null) ? callId.replace("'", "\\'") : "";
+                    String js = "if (typeof handleNativeCallNotificationTap === 'function') { handleNativeCallNotificationTap('" + safeUser + "', '" + safeType + "', '" + safeCallId + "'); } else if (typeof selectContact === 'function') { selectContact('" + safeUser + "'); }";
                     bridge.getWebView().evaluateJavascript(js, null);
                 }
             } else if (openUser != null && !openUser.trim().isEmpty()) {
@@ -244,6 +248,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        NotificationHelper.cancelCallNotification(this);
         try {
             if (mCurrentRingtone != null && mCurrentRingtone.isPlaying()) {
                 mCurrentRingtone.stop();
@@ -572,6 +577,7 @@ public class MainActivity extends BridgeActivity {
                         @JavascriptInterface
                         public void cancelCallRingtone() {
                             NotificationHelper.cancelCallNotification(MainActivity.this);
+                            stopRingtone();
                         }
 
                         @JavascriptInterface
@@ -658,6 +664,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public void stopRingtone() {
+                            NotificationHelper.cancelCallNotification(MainActivity.this);
                             runOnUiThread(() -> {
                                 try {
                                     if (mCurrentRingtone != null && mCurrentRingtone.isPlaying()) {

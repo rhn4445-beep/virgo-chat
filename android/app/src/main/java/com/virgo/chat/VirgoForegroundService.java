@@ -264,8 +264,10 @@ public class VirgoForegroundService extends Service {
                     Log.d(TAG, "📩 Native Poller received message [" + msgId + "] from " + from + ": " + text + " (type=" + type + ")");
 
                     if ("call_request".equals(type) || (text != null && text.contains("Call..."))) {
-                        // High-priority urgent incoming call
-                        NotificationHelper.postCallNotification(this, msgId, from, text);
+                        // High-priority urgent incoming call (only notify natively if app is not already in foreground)
+                        if (!isActivityInForeground) {
+                            NotificationHelper.postCallNotification(this, msgId, from, text);
+                        }
                     } else if ("call_ended".equals(type) || "call_rejected".equals(type)) {
                         NotificationHelper.cancelCallNotification(this);
                     } else if (text != null && (text.contains("Missed Voice Call") || text.contains("Missed Video Call"))) {
@@ -292,6 +294,10 @@ public class VirgoForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "ACTION_CANCEL_CALL_NOTIF".equals(intent.getAction())) {
+            NotificationHelper.cancelCallNotification(this);
+            return START_STICKY;
+        }
         acquireLocks();
         startPollingLoop();
         return START_STICKY;
@@ -326,6 +332,7 @@ public class VirgoForegroundService extends Service {
     @Override
     public void onDestroy() {
         isPollingRunning = false;
+        NotificationHelper.cancelCallNotification(this);
         try {
             if (pollingThread != null) {
                 pollingThread.interrupt();
