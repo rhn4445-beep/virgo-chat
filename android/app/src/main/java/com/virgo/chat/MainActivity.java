@@ -693,9 +693,6 @@ public class MainActivity extends BridgeActivity {
                                     }
                                     mCurrentRingtone = RingtoneManager.getRingtone(getApplicationContext(), sound);
                                     if (mCurrentRingtone != null) {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                            mCurrentRingtone.setLooping(true);
-                                        }
                                         mCurrentRingtone.play();
                                     }
                                 } catch (Exception e) {

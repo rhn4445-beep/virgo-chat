@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationHelper {
     private static final String TAG = "VirgoNotifHelper";
     public static final String MSG_CHANNEL_ID = "virgo_chat_messages";
-    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls_v2";
+    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls_v3";
     public static final int CALL_NOTIFICATION_ID = 8888;
     private static volatile Ringtone activeCallRingtone = null;
     private static volatile boolean isCallRinging = false;
@@ -424,6 +424,7 @@ public class NotificationHelper {
                 NotificationChannel channel = new NotificationChannel(CALL_CHANNEL_ID, name, importance);
                 channel.setDescription(description);
                 channel.enableVibration(false);
+                channel.setVibrationPattern(new long[]{0});
                 channel.enableLights(true);
                 channel.setLightColor(0xFFF5C542);
                 channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
@@ -488,43 +489,31 @@ public class NotificationHelper {
 
             isCallRinging = true;
 
-            // Play ringtone
+            // Play ringtone (non-looping so Android RingtonePlayer never locks vibrator in vibrate mode)
             try {
                 Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
                 if (soundUri == null) soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
                 activeCallRingtone = RingtoneManager.getRingtone(appCtx, soundUri);
                 if (activeCallRingtone != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        activeCallRingtone.setLooping(true);
-                    }
                     activeCallRingtone.play();
                 }
             } catch (Exception ignored) {}
 
-            // Finite pulsed vibration (auto-stops after max 30 seconds or when answered/cancelled - NEVER infinite!)
-            final int[] pulseCount = {0};
-            ringingPulseRunnable = new Runnable() {
-                @Override
-                public void run() {
-                    if (!isCallRinging || pulseCount[0] >= 15) {
-                        cancelCallNotification(appCtx);
-                        return;
+            // Single 500ms one-shot alert vibration (can NEVER vibrate continuously)
+            try {
+                Vibrator v = (Vibrator) appCtx.getSystemService(Context.VIBRATOR_SERVICE);
+                if (v != null && v.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        v.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE));
+                    } else {
+                        v.vibrate(500);
                     }
-                    pulseCount[0]++;
-                    try {
-                        Vibrator v = (Vibrator) appCtx.getSystemService(Context.VIBRATOR_SERVICE);
-                        if (v != null && v.hasVibrator()) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                v.vibrate(VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE));
-                            } else {
-                                v.vibrate(600);
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                    ringingHandler.postDelayed(this, 2000);
                 }
-            };
-            ringingHandler.post(ringingPulseRunnable);
+            } catch (Exception ignored) {}
+
+            // Auto-cancel call notification after 20s safety timeout
+            ringingPulseRunnable = () -> cancelCallNotification(appCtx);
+            ringingHandler.postDelayed(ringingPulseRunnable, 20000);
 
             Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
 
@@ -534,7 +523,6 @@ public class NotificationHelper {
                 .setContentText(callText != null ? callText : "Incoming Call...")
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setOngoing(true)
                 .setAutoCancel(true)
                 .setSound(soundUri)
                 .setColor(0xFFF5C542)
