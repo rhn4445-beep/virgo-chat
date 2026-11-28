@@ -257,6 +257,8 @@ public class VirgoForegroundService extends Service {
                 for (int i = 0; i < msgs.length(); i++) {
                     JSONObject m = msgs.getJSONObject(i);
                     String msgId = m.optString("id", "");
+                    String realCallId = m.optString("callId", "");
+                    if (realCallId == null || realCallId.isEmpty()) realCallId = msgId;
                     String from = m.optString("from", "Virgo Contact");
                     String text = m.optString("text", "New message");
                     String type = m.optString("type", "chat");
@@ -266,9 +268,9 @@ public class VirgoForegroundService extends Service {
                     if ("call_request".equals(type) || (text != null && text.contains("Call..."))) {
                         // High-priority urgent incoming call (only notify natively if app is not already in foreground)
                         if (!isActivityInForeground) {
-                            NotificationHelper.postCallNotification(this, msgId, from, text);
+                            NotificationHelper.postCallNotification(this, realCallId, from, text);
                         }
-                    } else if ("call_ended".equals(type) || "call_rejected".equals(type)) {
+                    } else if ("call_ended".equals(type) || "call_rejected".equals(type) || "call_accepted".equals(type)) {
                         NotificationHelper.cancelCallNotification(this);
                     } else if (text != null && (text.contains("Missed Voice Call") || text.contains("Missed Video Call"))) {
                         // High-priority missed call notification

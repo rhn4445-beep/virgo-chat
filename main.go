@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.7"
+var serverBuildTime = "v2.11.8"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1789,8 +1789,12 @@ WHERE (recipient_id = ? OR recipient_id = ? OR recipient_id = ? OR recipient_id 
 			var env Envelope
 			if json.Unmarshal([]byte(rawPayload), &env) == nil {
 				text := "💬 New message"
+				payloadCallID := ""
 				var payloadMap map[string]interface{}
 				if json.Unmarshal(env.Payload, &payloadMap) == nil {
+					if cid, ok := payloadMap["callId"].(string); ok {
+						payloadCallID = cid
+					}
 					if t, ok := payloadMap["text"].(string); ok && t != "" {
 						text = t
 					} else if ct, ok := payloadMap["ciphertext"].(string); ok && ct != "" {
@@ -1809,6 +1813,7 @@ WHERE (recipient_id = ? OR recipient_id = ? OR recipient_id = ? OR recipient_id 
 				}
 				pendingItems = append(pendingItems, map[string]interface{}{
 					"id":        msgID,
+					"callId":    payloadCallID,
 					"from":      senderID,
 					"type":      env.Type,
 					"text":      text,
@@ -1873,8 +1878,12 @@ WHERE (recipient_id = ? OR recipient_id = ? OR recipient_id = ? OR recipient_id 
 			if env.ID != "" {
 				h.db.Exec(`UPDATE pending_messages SET notified = 1 WHERE id = ?;`, env.ID)
 			}
+			payloadCallID := ""
 			var payloadMap map[string]interface{}
 			if json.Unmarshal(env.Payload, &payloadMap) == nil {
+				if cid, ok := payloadMap["callId"].(string); ok {
+					payloadCallID = cid
+				}
 				if t, ok := payloadMap["text"].(string); ok && t != "" {
 					text = t
 				} else if ct, ok := payloadMap["ciphertext"].(string); ok && ct != "" {
@@ -1896,6 +1905,7 @@ WHERE (recipient_id = ? OR recipient_id = ? OR recipient_id = ? OR recipient_id 
 				"messages": []map[string]interface{}{
 					{
 						"id":        env.ID,
+						"callId":    payloadCallID,
 						"from":      env.From,
 						"type":      env.Type,
 						"text":      text,

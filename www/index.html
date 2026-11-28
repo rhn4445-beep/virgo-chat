@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.7";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.8";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -9432,6 +9432,7 @@
 
     // NATIVE CALL NOTIFICATION TAP HANDLER (FROM ANDROID INTENT)
     let isAcceptingCall = false;
+    let acceptingPeerId = null;
     const handledCallIds = new Set();
 
     async function handleNativeCallNotificationTap(callerId, callType, realCallId) {
@@ -9482,8 +9483,13 @@
         return;
       }
 
-      // If already on a call or accepting a call, reject automatically as busy
+      // If already on a call or accepting a call, ignore duplicate from same peer; reject different peer as busy
       if (currentCall || isAcceptingCall) {
+        const activePeer = (currentCall && currentCall.peerId) || acceptingPeerId;
+        if (activePeer && isSameUser(activePeer, callerId)) {
+          console.log("Ignoring duplicate call_request from active/accepting peer:", callerId);
+          return;
+        }
         sendSignaling({
           id: "rej-" + Date.now(),
           from: myId,
@@ -9567,6 +9573,7 @@
       }
 
       const { callId, callerId, callType, callerName, callerAvatar } = incomingCallData;
+      acceptingPeerId = callerId;
       if (callId) handledCallIds.add(callId);
       incomingCallData = null;
 
@@ -9592,12 +9599,14 @@
             } catch (err3) {
               console.error("Failed acquiring media for incoming call:", err3);
               isAcceptingCall = false;
+              acceptingPeerId = null;
               sendSignaling({ id: "rej-" + Date.now(), from: myId, to: callerId, type: "call_rejected", payload: { callId, reason: "media_error" }, timestamp: Date.now() });
               return alert("Failed to access camera/microphone: " + (err3.message || err3));
             }
           } else {
             console.error("Failed acquiring media for incoming call:", err2);
             isAcceptingCall = false;
+            acceptingPeerId = null;
             sendSignaling({ id: "rej-" + Date.now(), from: myId, to: callerId, type: "call_rejected", payload: { callId, reason: "media_error" }, timestamp: Date.now() });
             return alert("Failed to access microphone: " + (err2.message || err2));
           }
@@ -9620,6 +9629,7 @@
         pendingCandidates: []
       };
       isAcceptingCall = false;
+      acceptingPeerId = null;
 
       // 2. Create peer connection on callee side
       currentCall.pc = createPeerConnection(callerId, callType);
@@ -9641,6 +9651,7 @@
 
     function declineIncomingCall(reason = "declined") {
       isAcceptingCall = false;
+      acceptingPeerId = null;
       stopCallTones();
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
@@ -9709,6 +9720,8 @@
     }
 
     function endActiveCall(reason = "user_ended", notifyPeer = true) {
+      isAcceptingCall = false;
+      acceptingPeerId = null;
       stopCallTones();
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
@@ -9989,6 +10002,11 @@
       }
 
       if (type === "call_rejected") {
+        // Ignore stale call_rejected for a different callId if we already moved on
+        if (currentCall && payload.callId && currentCall.callId && payload.callId !== currentCall.callId) {
+          console.log("Ignoring stale call_rejected for callId:", payload.callId);
+          return;
+        }
         stopCallTones();
         if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
         if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
@@ -9999,18 +10017,24 @@
         if (incomingCallData && incomingCallData.callId) handledCallIds.add(incomingCallData.callId);
         incomingCallData = null;
         isAcceptingCall = false;
+        acceptingPeerId = null;
 
         const reason = payload.reason || "declined";
         let reasonMsg = "Call declined.";
         if (reason === "busy") reasonMsg = "User is currently busy on another call.";
         else if (reason === "offline") reasonMsg = "Contact is currently offline.";
         else if (reason === "missed") reasonMsg = "No answer from contact.";
+        else if (reason === "media_error") reasonMsg = "Peer could not access microphone/camera.";
         alert(reasonMsg);
         endActiveCall("rejected", false);
         return;
       }
 
       if (type === "call_ended") {
+        if (currentCall && payload.callId && currentCall.callId && payload.callId !== currentCall.callId) {
+          console.log("Ignoring stale call_ended for callId:", payload.callId);
+          return;
+        }
         stopCallTones();
         if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
         if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
@@ -10023,6 +10047,7 @@
           incomingCallData = null;
         }
         isAcceptingCall = false;
+        acceptingPeerId = null;
         endActiveCall("peer_ended", false);
         return;
       }

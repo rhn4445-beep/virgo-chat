@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationHelper {
     private static final String TAG = "VirgoNotifHelper";
     public static final String MSG_CHANNEL_ID = "virgo_chat_messages";
-    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls";
+    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls_v2";
     public static final int CALL_NOTIFICATION_ID = 8888;
     private static volatile Ringtone activeCallRingtone = null;
     private static volatile boolean isCallRinging = false;
@@ -423,8 +423,7 @@ public class NotificationHelper {
                 int importance = NotificationManager.IMPORTANCE_HIGH;
                 NotificationChannel channel = new NotificationChannel(CALL_CHANNEL_ID, name, importance);
                 channel.setDescription(description);
-                channel.enableVibration(true);
-                channel.setVibrationPattern(new long[]{0, 1000, 500, 1000, 500});
+                channel.enableVibration(false);
                 channel.enableLights(true);
                 channel.setLightColor(0xFFF5C542);
                 channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
