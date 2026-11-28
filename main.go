@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.11.5"
+var serverBuildTime = "v2.11.6"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1740,7 +1740,15 @@ func initDatabase() (*sql.DB, error) {
 		expires_at INTEGER NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_moments_expires ON moments (expires_at);
-	CREATE INDEX IF NOT EXISTS idx_moments_user ON moments (user_id);`
+	CREATE INDEX IF NOT EXISTS idx_moments_user ON moments (user_id);
+	CREATE TABLE IF NOT EXISTS moment_views (
+		moment_id TEXT NOT NULL,
+		viewer_id TEXT NOT NULL,
+		viewed_at INTEGER NOT NULL,
+		liked INTEGER DEFAULT 0,
+		PRIMARY KEY (moment_id, viewer_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_moment_views_moment ON moment_views (moment_id);`
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
@@ -1931,6 +1939,9 @@ func main() {
 	http.HandleFunc("/api/moments/create", hub.handleMomentCreate)
 	http.HandleFunc("/api/moments/feed", hub.handleMomentsFeed)
 	http.HandleFunc("/api/moments/delete", hub.handleMomentDelete)
+	http.HandleFunc("/api/moments/view", hub.handleMomentView)
+	http.HandleFunc("/api/moments/like", hub.handleMomentLike)
+	http.HandleFunc("/api/moments/viewers", hub.handleMomentViewers)
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -2430,23 +2441,34 @@ func (h *Hub) handleMomentsFeed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now().UnixMilli()
+	requestUser := normalizeUserID(r.URL.Query().Get("userId"))
+	prefix := requestUser
+	if strings.Contains(requestUser, "@") {
+		prefix = strings.Split(requestUser, "@")[0]
+	}
 
-	// Clean up expired moments older than 24 hours
+	// Clean up expired moments and orphaned views
 	go func() {
 		if h.db != nil {
 			_, _ = h.db.Exec(`DELETE FROM moments WHERE expires_at <= ?`, now)
+			_, _ = h.db.Exec(`DELETE FROM moment_views WHERE moment_id NOT IN (SELECT id FROM moments);`)
 		}
 	}()
 
 	rows, err := h.db.Query(`
 		SELECT m.id, m.user_id, m.media_url, m.media_type, m.caption, m.created_at, m.expires_at,
 		       COALESCE(p.display_name, m.user_id) as display_name,
-		       COALESCE(p.avatar_url, '') as avatar_url
+		       COALESCE(p.avatar_url, '') as avatar_url,
+		       COUNT(DISTINCT v.viewer_id) as views_count,
+		       COALESCE(SUM(CASE WHEN v.liked = 1 THEN 1 ELSE 0 END), 0) as likes_count,
+		       COALESCE(SUM(CASE WHEN (v.viewer_id = ? OR v.viewer_id = ? OR v.viewer_id LIKE ?) AND v.liked = 1 THEN 1 ELSE 0 END), 0) as user_liked
 		FROM moments m
 		LEFT JOIN profiles p ON p.user_id = m.user_id
+		LEFT JOIN moment_views v ON v.moment_id = m.id
 		WHERE m.expires_at > ?
+		GROUP BY m.id
 		ORDER BY m.created_at ASC;
-	`, now)
+	`, requestUser, prefix, prefix+"@%", now)
 	if err != nil {
 		log.Printf("❌ Failed querying moments feed: %v", err)
 		http.Error(w, "Database error", http.StatusInternalServerError)
@@ -2455,12 +2477,15 @@ func (h *Hub) handleMomentsFeed(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type MomentItem struct {
-		ID        string `json:"id"`
-		MediaURL  string `json:"mediaUrl"`
-		MediaType string `json:"mediaType"`
-		Caption   string `json:"caption"`
-		CreatedAt int64  `json:"createdAt"`
-		ExpiresAt int64  `json:"expiresAt"`
+		ID         string `json:"id"`
+		MediaURL   string `json:"mediaUrl"`
+		MediaType  string `json:"mediaType"`
+		Caption    string `json:"caption"`
+		CreatedAt  int64  `json:"createdAt"`
+		ExpiresAt  int64  `json:"expiresAt"`
+		ViewsCount int    `json:"viewsCount"`
+		LikesCount int    `json:"likesCount"`
+		HasLiked   bool   `json:"hasLiked"`
 	}
 
 	type UserMoments struct {
@@ -2479,17 +2504,21 @@ func (h *Hub) handleMomentsFeed(w http.ResponseWriter, r *http.Request) {
 		var caption sql.NullString
 		var createdAt, expiresAt int64
 		var dispName, avatarUrl string
-		if err := rows.Scan(&id, &uid, &mediaUrl, &mediaType, &caption, &createdAt, &expiresAt, &dispName, &avatarUrl); err != nil {
+		var viewsCount, likesCount, userLiked int
+		if err := rows.Scan(&id, &uid, &mediaUrl, &mediaType, &caption, &createdAt, &expiresAt, &dispName, &avatarUrl, &viewsCount, &likesCount, &userLiked); err != nil {
 			continue
 		}
 
 		item := MomentItem{
-			ID:        id,
-			MediaURL:  mediaUrl,
-			MediaType: mediaType,
-			Caption:   caption.String,
-			CreatedAt: createdAt,
-			ExpiresAt: expiresAt,
+			ID:         id,
+			MediaURL:   mediaUrl,
+			MediaType:  mediaType,
+			Caption:    caption.String,
+			CreatedAt:  createdAt,
+			ExpiresAt:  expiresAt,
+			ViewsCount: viewsCount,
+			LikesCount: likesCount,
+			HasLiked:   (userLiked > 0),
 		}
 
 		if uMoments, exists := userMap[uid]; exists {
@@ -2569,6 +2598,8 @@ func (h *Hub) handleMomentDelete(w http.ResponseWriter, r *http.Request) {
 
 	rowsAffected, _ := res.RowsAffected()
 	if rowsAffected > 0 {
+		_, _ = h.db.Exec(`DELETE FROM moment_views WHERE moment_id = ?`, req.ID)
+
 		deletePayload, _ := json.Marshal(map[string]interface{}{
 			"id":     req.ID,
 			"userId": norm,
@@ -2596,4 +2627,252 @@ func (h *Hub) handleMomentDelete(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"status":"ok"}`))
+}
+
+func (h *Hub) handleMomentView(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		MomentID string `json:"momentId"`
+		ViewerID string `json:"viewerId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	normViewer := normalizeUserID(req.ViewerID)
+	if req.MomentID == "" || normViewer == "" {
+		http.Error(w, "Missing momentId or viewerId", http.StatusBadRequest)
+		return
+	}
+
+	var authorID string
+	err := h.db.QueryRow(`SELECT user_id FROM moments WHERE id = ?`, req.MomentID).Scan(&authorID)
+	if err != nil {
+		http.Error(w, "Moment not found", http.StatusNotFound)
+		return
+	}
+
+	viewerPrefix := normViewer
+	if strings.Contains(normViewer, "@") {
+		viewerPrefix = strings.Split(normViewer, "@")[0]
+	}
+	authorPrefix := authorID
+	if strings.Contains(authorID, "@") {
+		authorPrefix = strings.Split(authorID, "@")[0]
+	}
+
+	// Do not record views for author viewing their own moments
+	if viewerPrefix == authorPrefix {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"status":"ignored_author"}`))
+		return
+	}
+
+	now := time.Now().UnixMilli()
+	_, err = h.db.Exec(`
+		INSERT INTO moment_views (moment_id, viewer_id, viewed_at, liked)
+		VALUES (?, ?, ?, 0)
+		ON CONFLICT(moment_id, viewer_id) DO UPDATE SET viewed_at = excluded.viewed_at;
+	`, req.MomentID, normViewer, now)
+	if err != nil {
+		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`{"status":"ok"}`))
+}
+
+func (h *Hub) handleMomentLike(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		MomentID string `json:"momentId"`
+		UserID   string `json:"userId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	normUser := normalizeUserID(req.UserID)
+	if req.MomentID == "" || normUser == "" {
+		http.Error(w, "Missing momentId or userId", http.StatusBadRequest)
+		return
+	}
+
+	var authorID string
+	err := h.db.QueryRow(`SELECT user_id FROM moments WHERE id = ?`, req.MomentID).Scan(&authorID)
+	if err != nil {
+		http.Error(w, "Moment not found", http.StatusNotFound)
+		return
+	}
+
+	now := time.Now().UnixMilli()
+	var currentLiked int
+	err = h.db.QueryRow(`SELECT liked FROM moment_views WHERE moment_id = ? AND viewer_id = ?`, req.MomentID, normUser).Scan(&currentLiked)
+	newLiked := 1
+	if err == nil && currentLiked == 1 {
+		newLiked = 0
+	}
+
+	_, err = h.db.Exec(`
+		INSERT INTO moment_views (moment_id, viewer_id, viewed_at, liked)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(moment_id, viewer_id) DO UPDATE SET liked = excluded.liked, viewed_at = excluded.viewed_at;
+	`, req.MomentID, normUser, now, newLiked)
+	if err != nil {
+		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	var totalLikes int
+	_ = h.db.QueryRow(`SELECT COUNT(*) FROM moment_views WHERE moment_id = ? AND liked = 1`, req.MomentID).Scan(&totalLikes)
+
+	var viewerName string
+	_ = h.db.QueryRow(`SELECT display_name FROM profiles WHERE user_id = ?`, normUser).Scan(&viewerName)
+	if viewerName == "" {
+		viewerName = normUser
+	}
+
+	if newLiked == 1 {
+		likePayload, _ := json.Marshal(map[string]interface{}{
+			"momentId":   req.MomentID,
+			"from":       normUser,
+			"fromName":   viewerName,
+			"to":         authorID,
+			"liked":      true,
+			"totalLikes": totalLikes,
+			"timestamp":  now,
+		})
+		likeEnv, _ := json.Marshal(Envelope{
+			ID:        fmt.Sprintf("like-%s-%d", req.MomentID, now),
+			From:      normUser,
+			To:        authorID,
+			Type:      "moment_like",
+			Payload:   likePayload,
+			Timestamp: now,
+		})
+		h.mutex.Lock()
+		authorPrefix := authorID
+		if strings.Contains(authorID, "@") {
+			authorPrefix = strings.Split(authorID, "@")[0]
+		}
+		for peerUser, clientSet := range h.clients {
+			peerPrefix := peerUser
+			if strings.Contains(peerUser, "@") {
+				peerPrefix = strings.Split(peerUser, "@")[0]
+			}
+			if peerPrefix == authorPrefix {
+				for peer := range clientSet {
+					select {
+					case peer.Send <- likeEnv:
+					default:
+					}
+				}
+			}
+		}
+		h.mutex.Unlock()
+		log.Printf("❤️ Moment %s liked by %s (author: %s)", req.MomentID, normUser, authorID)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":     "ok",
+		"liked":      newLiked == 1,
+		"totalLikes": totalLikes,
+	})
+}
+
+func (h *Hub) handleMomentViewers(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	momentID := r.URL.Query().Get("momentId")
+	if momentID == "" {
+		http.Error(w, "Missing momentId", http.StatusBadRequest)
+		return
+	}
+
+	rows, err := h.db.Query(`
+		SELECT v.viewer_id, v.viewed_at, v.liked,
+		       COALESCE(p.display_name, v.viewer_id) as display_name,
+		       COALESCE(p.avatar_url, '') as avatar_url
+		FROM moment_views v
+		LEFT JOIN profiles p ON p.user_id = v.viewer_id
+		WHERE v.moment_id = ?
+		ORDER BY v.viewed_at DESC;
+	`, momentID)
+	if err != nil {
+		log.Printf("❌ Failed querying moment viewers: %v", err)
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	type ViewerItem struct {
+		UserID      string `json:"userId"`
+		DisplayName string `json:"displayName"`
+		AvatarURL   string `json:"avatarUrl"`
+		ViewedAt    int64  `json:"viewedAt"`
+		Liked       bool   `json:"liked"`
+	}
+
+	viewers := []ViewerItem{}
+	likesCount := 0
+	for rows.Next() {
+		var vid string
+		var vat int64
+		var likedInt int
+		var dname, aurl string
+		if err := rows.Scan(&vid, &vat, &likedInt, &dname, &aurl); err != nil {
+			continue
+		}
+		isLiked := (likedInt == 1)
+		if isLiked {
+			likesCount++
+		}
+		viewers = append(viewers, ViewerItem{
+			UserID:      vid,
+			DisplayName: dname,
+			AvatarURL:   aurl,
+			ViewedAt:    vat,
+			Liked:       isLiked,
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"momentId":   momentID,
+		"totalViews": len(viewers),
+		"totalLikes": likesCount,
+		"viewers":    viewers,
+	})
 }

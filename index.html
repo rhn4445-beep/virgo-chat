@@ -526,6 +526,105 @@
       transform: scale(1.08);
     }
 
+    /* STORY LIKE BUTTON & POP ANIMATION */
+    .story-like-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .story-like-btn:hover {
+      transform: scale(1.12);
+      border-color: rgba(239, 68, 68, 0.6);
+    }
+    .story-like-btn.liked {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.22);
+    }
+    .story-like-btn.liked svg {
+      fill: #ef4444 !important;
+      stroke: #ef4444 !important;
+      filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85));
+      animation: heartPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.4);
+    }
+    @keyframes heartPop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.35); }
+      100% { transform: scale(1); }
+    }
+
+    /* STORY OWNER BAR (VIEWS & LIKES COUNT) */
+    .story-owner-bar {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      height: 46px;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(245, 197, 66, 0.35);
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 12px;
+      z-index: 10;
+      cursor: pointer;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+      transition: all 0.2s;
+    }
+    .story-owner-bar:hover {
+      background: rgba(0, 0, 0, 0.88);
+      border-color: var(--virgo-gold-bright);
+      transform: translateY(-2px);
+    }
+    .story-views-pill, .story-likes-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .story-views-pill svg {
+      fill: var(--virgo-gold-bright);
+    }
+
+    /* FLOATING HEARTS ANIMATION */
+    .floating-story-heart {
+      position: absolute;
+      font-size: 26px;
+      user-select: none;
+      pointer-events: none;
+      animation: floatHeart 1.6s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+      z-index: 25;
+    }
+    @keyframes floatHeart {
+      0% {
+        opacity: 1;
+        transform: translateY(0) scale(0.6) rotate(0deg);
+      }
+      50% {
+        transform: translateY(-120px) scale(1.2) rotate(-15deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-240px) scale(1.4) rotate(15deg);
+      }
+    }
+
+    @keyframes slideUpSheet {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
     /* FILTER CHIPS */
     .filter-chips {
       display: flex;
@@ -4479,9 +4578,48 @@
       <!-- Reply to Story Bar (when viewing other people's story) -->
       <div id="story-reply-bar" class="story-reply-bar" style="display:none;" onclick="event.stopPropagation()">
         <input type="text" id="story-reply-input" placeholder="Reply to story..." onkeydown="if(event.key==='Enter') sendStoryReply()">
-        <button onclick="sendStoryReply()" class="story-reply-send">
+        <button id="story-like-btn" onclick="toggleStoryLike(event)" class="story-like-btn" title="Like Story">
+          <svg id="story-like-icon" viewBox="0 0 24 24" style="width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        </button>
+        <button onclick="sendStoryReply()" class="story-reply-send" title="Send Reply">
           <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:var(--virgo-gold-bright);"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
         </button>
+      </div>
+
+      <!-- Story Owner Bottom Bar (Viewers & Likes Count) -->
+      <div id="story-owner-bar" class="story-owner-bar" style="display:none;" onclick="openStoryViewersModal(event)">
+        <div class="story-views-pill">
+          <svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:var(--virgo-gold-bright);"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+          <span id="story-views-count">0 views</span>
+        </div>
+        <div id="story-likes-pill" class="story-likes-pill" style="display:none;">
+          <span style="color:#ef4444;">❤️</span>
+          <span id="story-likes-count">0</span>
+        </div>
+        <div style="font-size:12px;color:rgba(255,255,255,0.7);margin-left:auto;display:flex;align-items:center;gap:4px;">
+          <span>Viewers</span>
+          <svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:currentColor;"><path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
+        </div>
+      </div>
+
+      <!-- Floating Hearts Canvas Container -->
+      <div id="floating-hearts-container" style="position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:20;"></div>
+    </div>
+  </div>
+
+  <!-- STORY VIEWERS BOTTOM SHEET MODAL -->
+  <div id="story-viewers-modal" class="story-viewer-modal" style="display:none;align-items:flex-end;z-index:100005;">
+    <div class="story-viewer-backdrop" onclick="closeStoryViewersModal()"></div>
+    <div class="virgo-dialog" style="max-width:440px;width:100%;max-height:75vh;border-radius:24px 24px 0 0;padding:20px;display:flex;flex-direction:column;animation:slideUpSheet 0.25s cubic-bezier(0.16,1,0.3,1);background:#0c1017;border:1px solid rgba(245,197,66,0.3);position:relative;z-index:2;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.1);">
+        <div>
+          <div id="viewers-modal-title" style="font-size:17px;font-weight:700;color:#fff;">Story Viewers</div>
+          <div id="viewers-modal-stats" style="font-size:12px;color:var(--text-muted);margin-top:2px;">0 views • 0 likes</div>
+        </div>
+        <button onclick="closeStoryViewersModal()" style="background:rgba(255,255,255,0.08);border:none;width:32px;height:32px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;">✕</button>
+      </div>
+      <div id="viewers-modal-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px;">
+        <!-- Populated dynamically with viewer avatars, names, time, and heart icon -->
       </div>
     </div>
   </div>
@@ -4636,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.5";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.6";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -7498,7 +7636,8 @@
 
     async function fetchMomentsFeed() {
       try {
-        const res = await fetch(`${BACKEND_BASE}/api/moments/feed`);
+        const queryUser = myId ? `?userId=${encodeURIComponent(myId)}` : "";
+        const res = await fetch(`${BACKEND_BASE}/api/moments/feed${queryUser}`);
         if (!res.ok) return;
         const data = await res.json();
         cachedMomentsFeed = Array.isArray(data.moments) ? data.moments : [];
@@ -7652,6 +7791,8 @@
       clearStoryTimers();
       const modal = document.getElementById("story-viewer-modal");
       if (modal) modal.style.display = "none";
+      const viewersModal = document.getElementById("story-viewers-modal");
+      if (viewersModal) viewersModal.style.display = "none";
       const stage = document.getElementById("story-media-stage");
       if (stage) stage.innerHTML = "";
       currentStoryUser = null;
@@ -7686,6 +7827,7 @@
       const timeEl = document.getElementById("story-viewer-time");
       const deleteBtn = document.getElementById("story-delete-btn");
       const replyBar = document.getElementById("story-reply-bar");
+      const ownerBar = document.getElementById("story-owner-bar");
       const captionEl = document.getElementById("story-viewer-caption");
 
       if (avatarEl) avatarEl.src = userCluster.avatarUrl || "icon.png?v=celestial";
@@ -7695,6 +7837,35 @@
       const isMine = isSameUser(userCluster.userId, myId);
       if (deleteBtn) deleteBtn.style.display = isMine ? "flex" : "none";
       if (replyBar) replyBar.style.display = isMine ? "none" : "flex";
+      if (ownerBar) ownerBar.style.display = isMine ? "flex" : "none";
+
+      if (isMine) {
+        const viewsCountEl = document.getElementById("story-views-count");
+        if (viewsCountEl) {
+          const vCount = item.viewsCount || 0;
+          viewsCountEl.innerText = `${vCount} view${vCount === 1 ? '' : 's'}`;
+        }
+        const likesPill = document.getElementById("story-likes-pill");
+        const likesCountEl = document.getElementById("story-likes-count");
+        if (likesPill && likesCountEl) {
+          if (item.likesCount > 0) {
+            likesPill.style.display = "flex";
+            likesCountEl.innerText = item.likesCount;
+          } else {
+            likesPill.style.display = "none";
+          }
+        }
+      } else {
+        const likeBtn = document.getElementById("story-like-btn");
+        if (likeBtn) {
+          if (item.hasLiked) {
+            likeBtn.classList.add("liked");
+          } else {
+            likeBtn.classList.remove("liked");
+          }
+        }
+        recordMomentView(item.id);
+      }
 
       // Render Progress Bars
       const progressContainer = document.getElementById("story-progress-container");
@@ -7942,6 +8113,160 @@
       showToast("Reply sent to " + (userCluster ? userCluster.displayName : currentStoryUser), "success");
     }
 
+    // STORY LIKE & REACTION SYSTEM
+    async function toggleStoryLike(event) {
+      if (event) event.stopPropagation();
+      if (!currentStoryUser || !myId) return;
+
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, currentStoryUser));
+      if (!userCluster || !userCluster.items || !userCluster.items[currentStoryIndex]) return;
+
+      const item = userCluster.items[currentStoryIndex];
+      const likeBtn = document.getElementById("story-like-btn");
+
+      // Optimistic state toggle
+      const willLike = !item.hasLiked;
+      item.hasLiked = willLike;
+      item.likesCount = Math.max(0, (item.likesCount || 0) + (willLike ? 1 : -1));
+
+      if (willLike) {
+        likeBtn?.classList.add("liked");
+        spawnFloatingHeart();
+      } else {
+        likeBtn?.classList.remove("liked");
+      }
+
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/moments/like`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ momentId: item.id, userId: myId })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          item.hasLiked = data.liked;
+          item.likesCount = data.totalLikes;
+          if (data.liked) {
+            likeBtn?.classList.add("liked");
+            sendDirectTextMessage(currentStoryUser, "❤️ Liked your story");
+          } else {
+            likeBtn?.classList.remove("liked");
+          }
+        }
+      } catch (err) {
+        console.error("toggleStoryLike error:", err);
+      }
+    }
+
+    let recordedMomentViewsInSession = {};
+    async function recordMomentView(momentId) {
+      if (!momentId || !myId) return;
+      if (recordedMomentViewsInSession[momentId]) return;
+      recordedMomentViewsInSession[momentId] = true;
+
+      try {
+        await fetch(`${BACKEND_BASE}/api/moments/view`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ momentId: momentId, viewerId: myId })
+        });
+      } catch(e) {}
+    }
+
+    function spawnFloatingHeart(customX) {
+      const container = document.getElementById("floating-hearts-container");
+      if (!container) return;
+
+      const heart = document.createElement("div");
+      heart.className = "floating-story-heart";
+      heart.innerText = "❤️";
+      const posX = (customX !== undefined) ? customX : (window.innerWidth <= 420 ? (Math.random() * 160 + 80) : (Math.random() * 220 + 80));
+      heart.style.left = `${posX}px`;
+      heart.style.bottom = "65px";
+      container.appendChild(heart);
+
+      setTimeout(() => {
+        heart.remove();
+      }, 1700);
+    }
+
+    // STORY VIEWERS MODAL (Who Viewed & Liked)
+    async function openStoryViewersModal(event) {
+      if (event) event.stopPropagation();
+      pauseStoryTimer();
+
+      const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, currentStoryUser));
+      if (!userCluster || !userCluster.items || !userCluster.items[currentStoryIndex]) return;
+
+      const item = userCluster.items[currentStoryIndex];
+      const modal = document.getElementById("story-viewers-modal");
+      const listEl = document.getElementById("viewers-modal-list");
+      const titleEl = document.getElementById("viewers-modal-title");
+      const statsEl = document.getElementById("viewers-modal-stats");
+
+      if (modal) modal.style.display = "flex";
+      if (listEl) {
+        listEl.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px;">Loading viewers...</div>`;
+      }
+
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/moments/viewers?momentId=${encodeURIComponent(item.id)}`);
+        if (!res.ok) throw new Error("Failed to load viewers");
+        const data = await res.json();
+
+        const totalViews = data.totalViews || 0;
+        const totalLikes = data.totalLikes || 0;
+
+        if (titleEl) titleEl.innerText = `Viewed by (${totalViews})`;
+        if (statsEl) statsEl.innerText = `${totalViews} view${totalViews === 1 ? '' : 's'} • ${totalLikes} like${totalLikes === 1 ? '' : 's'} ❤️`;
+
+        if (!data.viewers || data.viewers.length === 0) {
+          if (listEl) {
+            listEl.innerHTML = `
+              <div style="text-align:center;padding:36px 16px;color:var(--text-muted);font-size:13.5px;">
+                <div style="font-size:32px;margin-bottom:8px;">👁️</div>
+                <div style="color:#fff;font-weight:600;margin-bottom:4px;">No Views Yet</div>
+                <div>When contacts view your story, they'll appear here.</div>
+              </div>
+            `;
+          }
+          return;
+        }
+
+        let html = "";
+        for (const v of data.viewers) {
+          const avatar = v.avatarUrl || "icon.png?v=celestial";
+          const name = v.displayName || v.userId;
+          const timeStr = formatTimeAgo(v.viewedAt);
+
+          html += `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <img src="${avatar}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:1.5px solid var(--virgo-gold);" onerror="this.src='icon.png?v=celestial'">
+                <div>
+                  <div style="font-weight:700;font-size:14px;color:#fff;">${escapeHtml(name)}</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">${timeStr}</div>
+                </div>
+              </div>
+              ${v.liked ? `<span title="Liked your story" style="font-size:20px;animation:heartPop 0.3s ease;">❤️</span>` : ''}
+            </div>
+          `;
+        }
+        if (listEl) listEl.innerHTML = html;
+      } catch (err) {
+        console.error("fetch viewers error:", err);
+        if (listEl) {
+          listEl.innerHTML = `<div style="text-align:center;padding:24px;color:#fca5a5;">Failed to load viewers list.</div>`;
+        }
+      }
+    }
+
+    function closeStoryViewersModal() {
+      const modal = document.getElementById("story-viewers-modal");
+      if (modal) modal.style.display = "none";
+      resumeStoryTimer();
+    }
+
     async function sendDirectTextMessage(targetId, text) {
       if (!targetId || !text || !myId) return;
       const msgId = "msg-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
@@ -8139,6 +8464,13 @@
 
     // Keyboard support for Story Viewer
     document.addEventListener("keydown", (e) => {
+      const viewersModal = document.getElementById("story-viewers-modal");
+      if (viewersModal && viewersModal.style.display === "flex") {
+        if (e.key === "Escape") {
+          closeStoryViewersModal();
+          return;
+        }
+      }
       const modal = document.getElementById("story-viewer-modal");
       if (modal && modal.style.display === "flex") {
         if (e.key === "Escape") {
@@ -9814,6 +10146,29 @@
             }
 
             if (env.type === "moment_new" || env.type === "moment_deleted") {
+              fetchMomentsFeed();
+              return;
+            }
+
+            if (env.type === "moment_like") {
+              const payload = env.payload || {};
+              if (currentStoryUser && isSameUser(currentStoryUser, myId)) {
+                const userCluster = cachedMomentsFeed.find(u => isSameUser(u.userId, myId));
+                if (userCluster && userCluster.items && userCluster.items[currentStoryIndex]) {
+                  const curItem = userCluster.items[currentStoryIndex];
+                  if (curItem.id === payload.momentId) {
+                    spawnFloatingHeart();
+                    curItem.likesCount = payload.totalLikes || ((curItem.likesCount || 0) + 1);
+                    const likesPill = document.getElementById("story-likes-pill");
+                    const likesCountEl = document.getElementById("story-likes-count");
+                    if (likesPill && likesCountEl) {
+                      likesPill.style.display = "flex";
+                      likesCountEl.innerText = curItem.likesCount;
+                    }
+                  }
+                }
+              }
+              showToast(`${payload.fromName || payload.from} liked your story ❤️`, "info");
               fetchMomentsFeed();
               return;
             }
