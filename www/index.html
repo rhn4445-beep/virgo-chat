@@ -3447,10 +3447,16 @@
       transform: scale(0.95);
     }
     .call-dock-btn.active-off {
-      background: rgba(239, 68, 68, 0.26);
-      border-color: rgba(239, 68, 68, 0.6);
-      color: #fca5a5;
-      box-shadow: 0 0 16px rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.35) !important;
+      border-color: rgba(239, 68, 68, 0.8) !important;
+      color: #fca5a5 !important;
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.5) !important;
+    }
+    .call-dock-btn.active-on {
+      background: rgba(245, 197, 66, 0.25) !important;
+      border-color: rgba(245, 197, 66, 0.8) !important;
+      color: var(--virgo-gold-bright) !important;
+      box-shadow: 0 0 16px rgba(245, 197, 66, 0.45) !important;
     }
     .call-dock-btn svg {
       width: 22px;
@@ -4808,7 +4814,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.19";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.20";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -8688,10 +8694,11 @@
         document.getElementById("active-chat-window").style.display = "flex";
 
         const isSelf = isSameUser(activeChatId, myId);
+        const isGroup = activeChatId.startsWith("group-");
         let displayName = "";
         let avatarUrl = "";
         
-        if (activeChatId.startsWith("group-")) {
+        if (isGroup) {
           displayName = activeChatId.replace("group-", "") + " (Group)";
           avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=1e293b&color=38bdf8`;
         } else if (isSelf) {
@@ -8757,7 +8764,9 @@
         }
 
         loadChatHistory();
-      } catch (err) {}
+      } catch (err) {
+        console.error("selectContact error:", err);
+      }
     }
 
     function closeChatMobile() {
@@ -9965,10 +9974,12 @@
         if (btn) btn.classList.remove("active-off");
         if (onIcon) onIcon.style.display = "block";
         if (offIcon) offIcon.style.display = "none";
+        showToast("Microphone Active 🎙️");
       } else {
         if (btn) btn.classList.add("active-off");
         if (onIcon) onIcon.style.display = "none";
         if (offIcon) offIcon.style.display = "block";
+        showToast("Microphone Muted 🔇");
       }
 
       // Notify peer of mute status (WhatsApp style)
@@ -10036,10 +10047,12 @@
         if (btn) btn.classList.remove("active-off");
         if (onIcon) onIcon.style.display = "block";
         if (offIcon) offIcon.style.display = "none";
+        showToast("Camera Active 📹");
       } else {
         if (btn) btn.classList.add("active-off");
         if (onIcon) onIcon.style.display = "none";
         if (offIcon) offIcon.style.display = "block";
+        showToast("Camera Off 🚫");
       }
     }
 
@@ -10946,11 +10959,13 @@
         const safeContent = String(content || "");
         if (safeContent.includes("Missed Voice Call") || safeContent.includes("Missed Video Call")) {
           const isVideoMissed = safeContent.includes("Video");
-          const callBackAction = isVideoMissed ? `initiateCall('${activeChatId}', 'video')` : `initiateCall('${activeChatId}', 'audio')`;
+          const targetPeer = activeChatId || "";
+          const callBackAction = isVideoMissed ? `initiateCall('${targetPeer}', 'video')` : `initiateCall('${targetPeer}', 'audio')`;
+          const escaped = safeContent.replace(/</g, "&lt;").replace(/>/g, "&gt;");
           div.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0;">
               <span style="color:#f87171;font-weight:600;display:flex;align-items:center;gap:6px;">
-                ${safeContent}
+                ${escaped}
               </span>
               <button onclick="${callBackAction}" style="background:rgba(245,197,66,0.15);border:1px solid rgba(245,197,66,0.4);color:var(--virgo-gold-bright);border-radius:14px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;">
                 Call Back

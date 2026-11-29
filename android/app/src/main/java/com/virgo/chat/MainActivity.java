@@ -483,6 +483,15 @@ public class MainActivity extends BridgeActivity {
                     settings.setSupportMultipleWindows(true);
                     settings.setAllowFileAccess(true);
                     settings.setAllowContentAccess(true);
+                    settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+                    android.content.SharedPreferences sp = getSharedPreferences("virgo_prefs", MODE_PRIVATE);
+                    String lastVer = sp.getString("last_apk_version", "");
+                    String currentVer = "v2.11.20";
+                    if (!currentVer.equals(lastVer)) {
+                        webView.clearCache(true);
+                        sp.edit().putString("last_apk_version", currentVer).apply();
+                    }
 
                     String ua = settings.getUserAgentString();
                     if (ua != null && ua.contains("; wv")) {
@@ -685,7 +694,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.11.19";
+                            return "v2.11.20";
                         }
 
                         @JavascriptInterface
