@@ -37,6 +37,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
@@ -60,6 +65,13 @@ public class MainActivity extends BridgeActivity {
     private volatile String pendingCallUser = "";
     private volatile String pendingCallType = "audio";
     private volatile String pendingCallId = "";
+
+    // Proximity Sensor & Audio Management for Voice Calls (WhatsApp style)
+    private SensorManager mSensorManager = null;
+    private Sensor mProximitySensor = null;
+    private SensorEventListener mProximityListener = null;
+    private PowerManager.WakeLock mProximityWakeLock = null;
+    private AudioManager mAudioManager = null;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -263,6 +275,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        disableProximityAndAudioRouting();
         NotificationHelper.cancelCallNotification(this);
         try {
             if (mCurrentRingtone != null && mCurrentRingtone.isPlaying()) {
@@ -270,6 +283,87 @@ public class MainActivity extends BridgeActivity {
             }
             mCurrentRingtone = null;
         } catch (Exception ignored) {}
+    }
+
+    private void enableProximityAndAudioRouting(boolean isVideoCall) {
+        try {
+            if (mAudioManager == null) {
+                mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            }
+            if (mAudioManager != null) {
+                mAudioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                // Video call -> speakerphone on; Audio call -> earpiece speaker by default (WhatsApp behavior)
+                mAudioManager.setSpeakerphoneOn(isVideoCall);
+            }
+
+            // Proximity sensor: turn screen off when phone held to ear during voice calls
+            if (!isVideoCall) {
+                if (mSensorManager == null) {
+                    mSensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+                }
+                if (mProximityWakeLock == null) {
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    int proximityWakeLockFlag = 32; // PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK
+                    try {
+                        proximityWakeLockFlag = PowerManager.class.getField("PROXIMITY_SCREEN_OFF_WAKE_LOCK").getInt(null);
+                    } catch (Throwable ignored) {}
+
+                    if (pm != null && pm.isWakeLockLevelSupported(proximityWakeLockFlag)) {
+                        mProximityWakeLock = pm.newWakeLock(proximityWakeLockFlag, "Virgo:InCallProximity");
+                    }
+                }
+                if (mProximityWakeLock != null && !mProximityWakeLock.isHeld()) {
+                    mProximityWakeLock.acquire();
+                    Log.d(TAG, "In-call proximity wake lock acquired (screen turns off at ear)");
+                }
+
+                // In addition, attach proximity sensor to toggle speaker vs earpiece dynamically
+                if (mSensorManager != null && mProximitySensor == null) {
+                    mProximitySensor = mSensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+                }
+                if (mSensorManager != null && mProximitySensor != null && mProximityListener == null) {
+                    mProximityListener = new SensorEventListener() {
+                        @Override
+                        public void onSensorChanged(SensorEvent event) {
+                            if (event.values != null && event.values.length > 0) {
+                                float distance = event.values[0];
+                                boolean isNear = distance < mProximitySensor.getMaximumRange() && distance < 5.0f;
+                                if (mAudioManager != null && mAudioManager.getMode() == AudioManager.MODE_IN_COMMUNICATION) {
+                                    // When near ear, enforce earpiece (speakerphone off)
+                                    mAudioManager.setSpeakerphoneOn(!isNear);
+                                }
+                            }
+                        }
+
+                        @Override
+                        public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+                    };
+                    mSensorManager.registerListener(mProximityListener, mProximitySensor, SensorManager.SENSOR_DELAY_NORMAL);
+                }
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Error enabling proximity & audio routing: " + t.getMessage());
+        }
+    }
+
+    private void disableProximityAndAudioRouting() {
+        try {
+            if (mProximityWakeLock != null && mProximityWakeLock.isHeld()) {
+                mProximityWakeLock.release();
+                mProximityWakeLock = null;
+                Log.d(TAG, "In-call proximity wake lock released");
+            }
+            if (mSensorManager != null && mProximityListener != null) {
+                mSensorManager.unregisterListener(mProximityListener);
+                mProximityListener = null;
+            }
+            if (mAudioManager != null) {
+                mAudioManager.setSpeakerphoneOn(false);
+                mAudioManager.setMode(AudioManager.MODE_NORMAL);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Error disabling proximity & audio routing: " + t.getMessage());
+        }
     }
 
     private void syncUserIdFromWebView() {
@@ -591,7 +685,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.11.17";
+                            return "v2.11.18";
                         }
 
                         @JavascriptInterface
@@ -602,10 +696,18 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public void setCallActive(boolean active) {
+                            setCallActive(active, "audio");
+                        }
+
+                        @JavascriptInterface
+                        public void setCallActive(boolean active, String callType) {
                             VirgoForegroundService.isCallActive = active;
                             if (active) {
                                 NotificationHelper.cancelCallNotification(MainActivity.this);
                                 stopRingtone();
+                                runOnUiThread(() -> enableProximityAndAudioRouting("video".equalsIgnoreCase(callType)));
+                            } else {
+                                runOnUiThread(() -> disableProximityAndAudioRouting());
                             }
                         }
 

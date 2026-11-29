@@ -524,11 +524,10 @@ public class NotificationHelper {
             } catch (Exception ignored) {}
 
             // Add Answer & Decline Actions
-            builder.addAction(new NotificationCompat.Action.Builder(
-                R.drawable.ic_stat_virgo,
-                "Answer",
-                pendingIntent
-            ).build());
+            androidx.core.app.Person incomingCaller = new androidx.core.app.Person.Builder()
+                .setName(caller != null ? caller : "Virgo Caller")
+                .setImportant(true)
+                .build();
 
             Intent declineIntent = new Intent(context, VirgoForegroundService.class);
             declineIntent.setAction("ACTION_DECLINE_CALL");
@@ -540,11 +539,32 @@ public class NotificationHelper {
                 declineIntent,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
             );
-            builder.addAction(new NotificationCompat.Action.Builder(
-                R.drawable.ic_stat_virgo,
-                "Decline",
-                declinePendingIntent
-            ).build());
+
+            // Use CallStyle on supported Android versions (Android 12+ API 31+)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    NotificationCompat.CallStyle callStyle = NotificationCompat.CallStyle.forIncomingCall(
+                        incomingCaller,
+                        declinePendingIntent,
+                        pendingIntent
+                    );
+                    builder.setStyle(callStyle);
+                } catch (Throwable t) {
+                    builder.addAction(new NotificationCompat.Action.Builder(
+                        R.drawable.ic_stat_virgo, "Answer", pendingIntent
+                    ).build());
+                    builder.addAction(new NotificationCompat.Action.Builder(
+                        R.drawable.ic_stat_virgo, "Decline", declinePendingIntent
+                    ).build());
+                }
+            } else {
+                builder.addAction(new NotificationCompat.Action.Builder(
+                    R.drawable.ic_stat_virgo, "Answer", pendingIntent
+                ).build());
+                builder.addAction(new NotificationCompat.Action.Builder(
+                    R.drawable.ic_stat_virgo, "Decline", declinePendingIntent
+                ).build());
+            }
 
             Bitmap appLogo = getBitmapFromDrawable(context, R.mipmap.ic_launcher);
             if (appLogo == null) {

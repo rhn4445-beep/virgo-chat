@@ -4774,7 +4774,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.17";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.18";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -9143,7 +9143,7 @@
       isInitiatingCall = false;
 
       if (window.AndroidNative && typeof window.AndroidNative.setCallActive === "function") {
-        try { window.AndroidNative.setCallActive(true); } catch(e) {}
+        try { window.AndroidNative.setCallActive(true, callType); } catch(e) {}
       }
 
       // 2. Setup Active Call Overlay UI
@@ -9611,7 +9611,7 @@
         try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
       }
       if (window.AndroidNative && typeof window.AndroidNative.setCallActive === "function") {
-        try { window.AndroidNative.setCallActive(true); } catch(e) {}
+        try { window.AndroidNative.setCallActive(true, callType); } catch(e) {}
       }
 
       const modal = document.getElementById("incoming-call-modal");
@@ -9710,9 +9710,6 @@
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
         try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
       }
-      if (window.AndroidNative && typeof window.AndroidNative.setCallActive === "function") {
-        try { window.AndroidNative.setCallActive(true); } catch(e) {}
-      }
 
       const modal = document.getElementById("incoming-call-modal");
       if (modal) modal.style.display = "none";
@@ -9785,9 +9782,6 @@
       }
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
         try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
-      }
-      if (window.AndroidNative && typeof window.AndroidNative.setCallActive === "function") {
-        try { window.AndroidNative.setCallActive(true); } catch(e) {}
       }
 
       if (!currentCall) {
