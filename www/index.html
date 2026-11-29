@@ -1281,7 +1281,321 @@
     }
     .pinned-banner-unpin:hover { color: #f87171; }
 
-    /* MESSAGE ACTION BOTTOM SHEET / MODAL */
+    /* PHASE 2: AUDIO SPEED BUTTON */
+    .audio-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .audio-speed-btn {
+      background: rgba(245, 197, 66, 0.12);
+      border: 1px solid rgba(245, 197, 66, 0.35);
+      color: var(--virgo-gold-bright, #f3ba2f);
+      border-radius: 14px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .audio-speed-btn:hover {
+      background: rgba(245, 197, 66, 0.25);
+      transform: scale(1.05);
+    }
+    .audio-speed-btn.active-speed {
+      background: var(--virgo-gold-gradient, linear-gradient(135deg, #f5c542, #d4af37));
+      color: #0b0f19;
+      box-shadow: 0 0 10px rgba(245, 197, 66, 0.4);
+    }
+
+    /* PHASE 2: IN-CHAT POLLS */
+    .poll-card {
+      min-width: 250px;
+      max-width: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 4px 0;
+    }
+    .poll-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 8px;
+    }
+    .poll-icon-box {
+      font-size: 20px;
+      line-height: 1;
+      padding-top: 2px;
+    }
+    .poll-header-info {
+      flex: 1;
+    }
+    .poll-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+    .poll-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .poll-options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .poll-option-row {
+      position: relative;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .poll-option-row:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(245, 197, 66, 0.3);
+    }
+    .poll-option-row.voted {
+      border-color: rgba(245, 197, 66, 0.5);
+    }
+    .poll-option-progress {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      background: rgba(245, 197, 66, 0.18);
+      border-radius: 12px;
+      transition: width 0.35s ease;
+      z-index: 1;
+      pointer-events: none;
+    }
+    .poll-option-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+    }
+    .poll-check-circle {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: bold;
+      color: #0b0f19;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+    }
+    .poll-check-circle.checked {
+      background: var(--virgo-gold-gradient, linear-gradient(135deg, #f5c542, #d4af37));
+      border-color: var(--virgo-gold-bright, #f3ba2f);
+    }
+    .poll-option-text {
+      flex: 1;
+      font-size: 13px;
+      color: #e2e8f0;
+      word-break: break-word;
+    }
+    .poll-option-count {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--virgo-gold-bright, #f3ba2f);
+      white-space: nowrap;
+    }
+
+    /* PHASE 2: GPS LOCATION CARD */
+    .loc-card-bubble {
+      width: 260px;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: rgba(14, 21, 33, 0.85);
+      border: 1px solid rgba(245, 197, 66, 0.25);
+    }
+    .loc-map-preview {
+      position: relative;
+      width: 100%;
+      height: 120px;
+      background: radial-gradient(circle at center, #1e293b 0%, #0b0f19 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .loc-map-grid-bg {
+      position: absolute;
+      inset: 0;
+      background-image: linear-gradient(rgba(245, 197, 66, 0.08) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(245, 197, 66, 0.08) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .loc-pulse-pin {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .loc-pin-halo {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(245, 197, 66, 0.25);
+      animation: locPulse 2s infinite ease-out;
+    }
+    @keyframes locPulse {
+      0% { transform: scale(0.6); opacity: 0.9; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .loc-pin-dot {
+      font-size: 26px;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6));
+    }
+    .loc-accuracy-pill {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(11, 15, 25, 0.8);
+      border: 1px solid rgba(245, 197, 66, 0.3);
+      border-radius: 10px;
+      padding: 2px 6px;
+      font-size: 10px;
+      color: var(--virgo-gold-bright, #f3ba2f);
+      font-weight: 600;
+      z-index: 2;
+    }
+    .loc-card-footer {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .loc-coords strong {
+      font-size: 13px;
+      color: #fff;
+      display: block;
+    }
+    .loc-coords span {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .loc-open-btn {
+      width: 100%;
+      background: rgba(245, 197, 66, 0.12);
+      border: 1px solid rgba(245, 197, 66, 0.3);
+      color: var(--virgo-gold-bright, #f3ba2f);
+      border-radius: 10px;
+      padding: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+    .loc-open-btn:hover {
+      background: rgba(245, 197, 66, 0.22);
+    }
+    .loc-open-btn svg {
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
+    }
+
+    /* PHASE 2: VIEW ONCE MEDIA */
+    .vo-card {
+      min-width: 190px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      user-select: none;
+      transition: all 0.2s ease;
+    }
+    .vo-card.active {
+      background: rgba(245, 197, 66, 0.08);
+      border: 1px dashed rgba(245, 197, 66, 0.4);
+      cursor: pointer;
+    }
+    .vo-card.active:hover {
+      background: rgba(245, 197, 66, 0.15);
+      transform: scale(1.02);
+    }
+    .vo-card.opened {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      opacity: 0.65;
+      cursor: default;
+    }
+    .vo-circle-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1.5px dashed var(--virgo-gold-bright, #f3ba2f);
+      color: var(--virgo-gold-bright, #f3ba2f);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .vo-card.opened .vo-circle-badge {
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      color: rgba(255, 255, 255, 0.4);
+    }
+    .vo-circle-badge.pulse {
+      animation: voPulse 2s infinite ease-in-out;
+    }
+    @keyframes voPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); box-shadow: 0 0 10px rgba(245, 197, 66, 0.4); }
+    }
+    .vo-details {
+      display: flex;
+      flex-direction: column;
+    }
+    .vo-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .vo-card.opened .vo-title {
+      color: var(--text-muted);
+    }
+    .vo-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ATTACHMENT BADGES */
+    .poll-badge { background: linear-gradient(135deg, #10b981, #059669); }
+    .loc-badge { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .viewonce-badge { background: linear-gradient(135deg, #f59e0b, #d97706); }
+
+
+        /* MESSAGE ACTION BOTTOM SHEET / MODAL */
     .action-sheet-backdrop {
       position: fixed;
       inset: 0;
@@ -4408,6 +4722,24 @@
           </div>
           <span>Audio File</span>
         </div>
+        <div class="attach-item" onclick="openCreatePollModal()">
+          <div class="attach-icon-badge poll-badge">
+            <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
+          </div>
+          <span>Poll</span>
+        </div>
+        <div class="attach-item" onclick="shareCurrentLocation()">
+          <div class="attach-icon-badge loc-badge">
+            <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+          </div>
+          <span>Location</span>
+        </div>
+        <div class="attach-item" onclick="triggerAttachInput('view_once')">
+          <div class="attach-icon-badge viewonce-badge">
+            <span style="font-size:18px; font-weight:800; line-height:1; color:#fff;">①</span>
+          </div>
+          <span>View Once</span>
+        </div>
       </div>
 
       <!-- FLOATING INPUT CAPSULE BAR -->
@@ -4438,6 +4770,7 @@
           <input type="file" id="attach-media-input" style="display:none;" accept="image/*,video/*" onchange="handleFileUpload(event)">
           <input type="file" id="attach-doc-input" style="display:none;" accept="*/*" onchange="handleFileUpload(event)">
           <input type="file" id="attach-audio-input" style="display:none;" accept="audio/*" onchange="handleFileUpload(event)">
+          <input type="file" id="attach-view-once-input" style="display:none;" accept="image/*,video/*" onchange="handleViewOnceUpload(event)">
           <input type="file" id="chat-camera-capture-input" style="display:none;" accept="image/*" capture="environment" onchange="handleFileUpload(event)">
 
           <input type="text" id="chat-msg-input" placeholder="Type a message..." autocomplete="off" onkeydown="if(event.key==='Enter')sendMsg()">
@@ -5012,6 +5345,59 @@
     </div>
   </div>
 
+  <!-- CREATE POLL MODAL -->
+  <div id="create-poll-modal" class="virgo-modal" style="display:none;align-items:center;justify-content:center;">
+    <div class="virgo-modal-card" style="max-width:440px;width:92%;background:rgba(14,21,33,0.96);border:1px solid rgba(245,197,66,0.35);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:14px;max-height:85vh;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:20px;">📊</span>
+          <h3 style="margin:0;font-size:17px;color:#fff;">Create a Poll</h3>
+        </div>
+        <button type="button" onclick="closeCreatePollModal()" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label style="font-size:12px;font-weight:600;color:var(--virgo-gold-bright, #f3ba2f);">Question</label>
+        <input type="text" id="poll-question-input" placeholder="Ask a question..." style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:12px;padding:10px 14px;color:#fff;font-size:14px;outline:none;box-sizing:border-box;">
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <label style="font-size:12px;font-weight:600;color:var(--virgo-gold-bright, #f3ba2f);">Options</label>
+        <div id="poll-options-container" style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;padding-right:4px;">
+          <input type="text" class="poll-option-input" placeholder="Option 1" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:8px 12px;color:#fff;font-size:13.5px;outline:none;box-sizing:border-box;">
+          <input type="text" class="poll-option-input" placeholder="Option 2" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:8px 12px;color:#fff;font-size:13.5px;outline:none;box-sizing:border-box;">
+        </div>
+        <button type="button" onclick="addPollOptionRow()" style="background:rgba(245,197,66,0.1);border:1px dashed rgba(245,197,66,0.4);color:var(--virgo-gold-bright, #f3ba2f);border-radius:10px;padding:8px;font-size:12.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
+          <span>+ Add Option</span>
+        </button>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
+        <span style="font-size:13px;color:rgba(255,255,255,0.85);">Allow multiple answers</span>
+        <input type="checkbox" id="poll-allow-multiple" style="width:18px;height:18px;accent-color:var(--virgo-gold-bright, #f3ba2f);cursor:pointer;">
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:6px;">
+        <button type="button" onclick="closeCreatePollModal()" style="flex:1;background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:10px;border-radius:12px;font-weight:600;cursor:pointer;">Cancel</button>
+        <button type="button" onclick="submitCreatePoll()" style="flex:1;background:var(--virgo-gold-gradient, linear-gradient(135deg, #f5c542, #d4af37));border:none;color:#0b0f19;padding:10px;border-radius:12px;font-weight:700;cursor:pointer;">Create Poll</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW ONCE FULLSCREEN VIEWER MODAL -->
+  <div id="view-once-viewer-modal" class="virgo-modal" style="display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.96);z-index:99999;">
+    <div style="position:absolute;top:16px;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between;z-index:2;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div style="width:28px;height:28px;border-radius:50%;background:rgba(245,197,66,0.2);border:1px dashed var(--virgo-gold-bright, #f3ba2f);color:var(--virgo-gold-bright, #f3ba2f);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;">①</div>
+        <span style="color:#fff;font-size:13.5px;font-weight:600;">View Once Media • Closes permanently</span>
+      </div>
+      <button type="button" onclick="closeViewOnceViewerModal()" style="background:rgba(255,255,255,0.15);border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;">✕</button>
+    </div>
+    <div id="view-once-content-container" style="max-width:95vw;max-height:85vh;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:16px;">
+      <!-- Media dynamically injected -->
+    </div>
+  </div>
+
   <!-- FULLSCREEN 24H STORY VIEWER MODAL -->
   <div id="story-viewer-modal" class="story-viewer-modal" style="display:none;">
     <div class="story-viewer-backdrop" onclick="closeStoryViewer()"></div>
@@ -5256,7 +5642,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = "v2.12.0";
+    let activeClientVersion = "v2.13.0";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -7822,6 +8208,9 @@
       } else if (type === 'audio') {
         const inp = document.getElementById('attach-audio-input');
         if (inp) { inp.value = ""; inp.click(); }
+      } else if (type === 'view_once') {
+        const inp = document.getElementById('attach-view-once-input');
+        if (inp) { inp.value = ""; inp.click(); }
       }
     }
 
@@ -7886,6 +8275,16 @@
         let snippet = lastMsg.content || "";
         if (lastMsg.mediaType === "audio") snippet = "🎵 Voice note";
         else if (lastMsg.mediaType === "image") snippet = "📷 Photo";
+        else if (lastMsg.mediaType === "video") snippet = "🎥 Video";
+        else if (lastMsg.mediaType === "file") snippet = "📄 " + (lastMsg.fileName || "Document");
+        else if (lastMsg.mediaType === "poll") {
+          try {
+            const p = typeof lastMsg.content === "object" ? lastMsg.content : JSON.parse(lastMsg.content);
+            snippet = "📊 Poll: " + (p.question || "Poll");
+          } catch(e) { snippet = "📊 Poll"; }
+        }
+        else if (lastMsg.mediaType === "location") snippet = "📍 Live Location";
+        else if (lastMsg.mediaType === "view_once") snippet = "① View Once Media";
         else if (snippet.length > 28) snippet = snippet.substring(0, 28) + "...";
 
         const timeStr = new Date(lastMsg.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -11696,6 +12095,37 @@
               return;
             }
 
+            if (env.type === "poll") {
+              await handleIncomingPoll(env);
+              return;
+            }
+
+            if (env.type === "poll_vote") {
+              const { pollId, optionId, voterId } = env.payload || {};
+              if (pollId && optionId) {
+                await applyIncomingPollVote(pollId, optionId, voterId || env.from);
+              }
+              return;
+            }
+
+            if (env.type === "location") {
+              await handleIncomingLocation(env);
+              return;
+            }
+
+            if (env.type === "view_once") {
+              await handleIncomingViewOnce(env);
+              return;
+            }
+
+            if (env.type === "view_once_opened") {
+              const { msgId } = env.payload || {};
+              if (msgId) {
+                await applyIncomingViewOnceOpened(msgId);
+              }
+              return;
+            }
+
             if (env.type === "ack") {
               updateMessageStatusInDomAndDb(env.id, "sent");
               return;
@@ -12146,6 +12576,557 @@
       }
     }
 
+    // ==========================================
+    // PHASE 2: ADVANCED MEDIA & INTERACTIVE VOICE
+    // ==========================================
+
+    // 1. Voice Note Variable Speed Controller
+    function toggleAudioSpeed(btn, audioId) {
+      const aud = document.getElementById(audioId);
+      if (!aud) return;
+      const speeds = [1, 1.5, 2];
+      const curSpeed = aud.playbackRate || 1;
+      let nextIdx = (speeds.indexOf(curSpeed) + 1) % speeds.length;
+      if (nextIdx < 0) nextIdx = 0;
+      const newSpeed = speeds[nextIdx];
+      aud.playbackRate = newSpeed;
+      btn.textContent = newSpeed + 'x';
+      if (newSpeed > 1) {
+        btn.classList.add('active-speed');
+      } else {
+        btn.classList.remove('active-speed');
+      }
+    }
+
+    // 2. In-Chat Interactive Polls
+    function openCreatePollModal() {
+      const popup = document.getElementById("attachment-popup-menu");
+      if (popup) popup.style.display = "none";
+      if (!activeChatId) return alert("Select a chat first!");
+      const modal = document.getElementById("create-poll-modal");
+      if (modal) {
+        document.getElementById("poll-question-input").value = "";
+        const cont = document.getElementById("poll-options-container");
+        cont.innerHTML = `
+          <input type="text" class="poll-option-input" placeholder="Option 1" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:8px 12px;color:#fff;font-size:13.5px;outline:none;box-sizing:border-box;">
+          <input type="text" class="poll-option-input" placeholder="Option 2" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:8px 12px;color:#fff;font-size:13.5px;outline:none;box-sizing:border-box;">
+        `;
+        document.getElementById("poll-allow-multiple").checked = false;
+        modal.style.display = "flex";
+      }
+    }
+
+    function closeCreatePollModal() {
+      const modal = document.getElementById("create-poll-modal");
+      if (modal) modal.style.display = "none";
+    }
+
+    function addPollOptionRow() {
+      const cont = document.getElementById("poll-options-container");
+      if (!cont) return;
+      const inputs = cont.querySelectorAll(".poll-option-input");
+      if (inputs.length >= 8) {
+        showToast("Maximum 8 options allowed per poll.");
+        return;
+      }
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "poll-option-input";
+      inp.placeholder = `Option ${inputs.length + 1}`;
+      inp.style.cssText = "width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:8px 12px;color:#fff;font-size:13.5px;outline:none;box-sizing:border-box;";
+      cont.appendChild(inp);
+    }
+
+    async function submitCreatePoll() {
+      const qInput = document.getElementById("poll-question-input");
+      const question = qInput ? qInput.value.trim() : "";
+      if (!question) {
+        showToast("Please enter a question for your poll.");
+        return;
+      }
+
+      const optInputs = document.querySelectorAll(".poll-option-input");
+      const validOptions = [];
+      optInputs.forEach(i => {
+        const val = i.value.trim();
+        if (val) validOptions.push(val);
+      });
+
+      if (validOptions.length < 2) {
+        showToast("Please provide at least 2 options.");
+        return;
+      }
+
+      const allowMultiple = !!document.getElementById("poll-allow-multiple").checked;
+      const pollId = "poll-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
+
+      const pollData = {
+        id: pollId,
+        question: question,
+        options: validOptions.map((opt, idx) => ({
+          id: `opt_${idx + 1}`,
+          text: opt,
+          votes: []
+        })),
+        allowMultiple: allowMultiple,
+        creator: myId,
+        timestamp: Date.now()
+      };
+
+      const isOnline = ws && ws.readyState === WebSocket.OPEN;
+      const initialStatus = isOnline ? "sent" : "pending";
+
+      displayMessage(JSON.stringify(pollData), "sent", pollId, "poll", Date.now(), initialStatus, "Poll", 0, { pollData });
+
+      saveMessageToLocal({
+        id: pollId,
+        chatWith: activeChatId,
+        content: JSON.stringify(pollData),
+        direction: "sent",
+        mediaType: "poll",
+        fileName: "Poll",
+        timestamp: Date.now(),
+        status: initialStatus,
+        pollData: pollData
+      });
+
+      if (isOnline) {
+        ws.send(JSON.stringify({
+          type: "poll",
+          from: myId,
+          to: activeChatId,
+          payload: pollData
+        }));
+      }
+
+      closeCreatePollModal();
+      scrollChatToBottom();
+      refreshSidebarContacts();
+      showToast("Poll posted! 📊");
+    }
+
+    async function votePollOption(pollId, optionId) {
+      try {
+        const db = await getDB();
+        const tx = db.transaction("messages", "readwrite");
+        const store = tx.objectStore("messages");
+        const req = store.get(pollId);
+
+        req.onsuccess = () => {
+          const msg = req.result;
+          if (!msg) return;
+
+          let poll = null;
+          try {
+            poll = typeof msg.content === "object" ? msg.content : JSON.parse(msg.content);
+          } catch(e) {
+            poll = msg.pollData || null;
+          }
+          if (!poll || !poll.options) return;
+
+          const voter = myId;
+          const targetOpt = poll.options.find(o => o.id === optionId);
+          if (!targetOpt) return;
+
+          const alreadyVotedThis = (targetOpt.votes || []).includes(voter);
+
+          if (!poll.allowMultiple) {
+            // Single choice: Clear from all
+            poll.options.forEach(o => {
+              if (o.votes) o.votes = o.votes.filter(v => v !== voter);
+            });
+            if (!alreadyVotedThis) {
+              if (!targetOpt.votes) targetOpt.votes = [];
+              targetOpt.votes.push(voter);
+            }
+          } else {
+            // Multiple choice: Toggle
+            if (!targetOpt.votes) targetOpt.votes = [];
+            if (alreadyVotedThis) {
+              targetOpt.votes = targetOpt.votes.filter(v => v !== voter);
+            } else {
+              targetOpt.votes.push(voter);
+            }
+          }
+
+          msg.content = JSON.stringify(poll);
+          msg.pollData = poll;
+          store.put(msg);
+
+          // Update in-place in DOM
+          displayMessage(msg.content, msg.direction, msg.id, "poll", msg.timestamp, msg.status, msg.fileName, msg.fileSize, {
+            ...msg,
+            pollData: poll
+          });
+
+          // Broadcast vote via WebSocket
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: "poll_vote",
+              from: myId,
+              to: activeChatId,
+              payload: {
+                pollId: pollId,
+                optionId: optionId,
+                voterId: voter
+              }
+            }));
+          }
+        };
+      } catch(e) {
+        console.error("votePollOption error:", e);
+      }
+    }
+
+    async function applyIncomingPollVote(pollId, optionId, voterId) {
+      try {
+        const db = await getDB();
+        const tx = db.transaction("messages", "readwrite");
+        const store = tx.objectStore("messages");
+        const req = store.get(pollId);
+
+        req.onsuccess = () => {
+          const msg = req.result;
+          if (!msg) return;
+
+          let poll = null;
+          try {
+            poll = typeof msg.content === "object" ? msg.content : JSON.parse(msg.content);
+          } catch(e) {
+            poll = msg.pollData || null;
+          }
+          if (!poll || !poll.options) return;
+
+          const targetOpt = poll.options.find(o => o.id === optionId);
+          if (!targetOpt) return;
+
+          const alreadyVotedThis = (targetOpt.votes || []).includes(voterId);
+
+          if (!poll.allowMultiple) {
+            poll.options.forEach(o => {
+              if (o.votes) o.votes = o.votes.filter(v => v !== voterId);
+            });
+            if (!alreadyVotedThis) {
+              if (!targetOpt.votes) targetOpt.votes = [];
+              targetOpt.votes.push(voterId);
+            }
+          } else {
+            if (!targetOpt.votes) targetOpt.votes = [];
+            if (alreadyVotedThis) {
+              targetOpt.votes = targetOpt.votes.filter(v => v !== voterId);
+            } else {
+              targetOpt.votes.push(voterId);
+            }
+          }
+
+          msg.content = JSON.stringify(poll);
+          msg.pollData = poll;
+          store.put(msg);
+
+          if (isSameUser(msg.chatWith, activeChatId)) {
+            displayMessage(msg.content, msg.direction, msg.id, "poll", msg.timestamp, msg.status, msg.fileName, msg.fileSize, {
+              ...msg,
+              pollData: poll
+            });
+          }
+        };
+      } catch(e) {
+        console.error("applyIncomingPollVote error:", e);
+      }
+    }
+
+    async function handleIncomingPoll(env) {
+      if (!env || !env.from) return;
+      const senderId = env.from.toLowerCase().trim();
+      setPeerPresence(senderId, "online");
+      const pollData = env.payload;
+      if (!pollData || !pollData.id) return;
+
+      const safeMsgId = pollData.id;
+      const contentStr = JSON.stringify(pollData);
+
+      saveMessageToLocal({
+        id: safeMsgId,
+        chatWith: senderId,
+        content: contentStr,
+        direction: "received",
+        mediaType: "poll",
+        fileName: "Poll",
+        timestamp: pollData.timestamp || Date.now(),
+        status: "received",
+        pollData: pollData
+      });
+
+      playMessageChime();
+      if (isSameUser(senderId, activeChatId)) {
+        displayMessage(contentStr, "received", safeMsgId, "poll", pollData.timestamp || Date.now(), "received", "Poll", 0, { pollData });
+        scrollChatToBottom();
+      } else {
+        unreadCounts[senderId] = (unreadCounts[senderId] || 0) + 1;
+        refreshSidebarContacts();
+        showInAppNotificationBanner(senderId, "📊 Poll: " + pollData.question);
+      }
+      triggerDeviceNotification(senderId, "📊 Poll: " + pollData.question, safeMsgId);
+    }
+
+    // 3. Live / GPS Location Sharing
+    function shareCurrentLocation() {
+      const popup = document.getElementById("attachment-popup-menu");
+      if (popup) popup.style.display = "none";
+      if (!activeChatId) return alert("Select a chat first!");
+
+      if (!navigator.geolocation) {
+        showToast("Geolocation is not supported by your device/browser.");
+        return;
+      }
+
+      showToast("Accessing GPS location... 📍");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const accuracy = Math.round(pos.coords.accuracy || 15);
+          const locPayload = { lat, lng, accuracy, timestamp: Date.now() };
+          const locContent = JSON.stringify(locPayload);
+          const msgId = "loc-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
+
+          const isOnline = ws && ws.readyState === WebSocket.OPEN;
+          const initialStatus = isOnline ? "sent" : "pending";
+
+          displayMessage(locContent, "sent", msgId, "location", Date.now(), initialStatus, "Live Location", 0);
+
+          saveMessageToLocal({
+            id: msgId,
+            chatWith: activeChatId,
+            content: locContent,
+            direction: "sent",
+            mediaType: "location",
+            fileName: "Live Location",
+            timestamp: Date.now(),
+            status: initialStatus
+          });
+
+          if (isOnline) {
+            ws.send(JSON.stringify({
+              type: "location",
+              from: myId,
+              to: activeChatId,
+              payload: {
+                msgId: msgId,
+                ...locPayload
+              }
+            }));
+          }
+
+          scrollChatToBottom();
+          refreshSidebarContacts();
+          showToast("Live location shared! 📍");
+        },
+        (err) => {
+          console.warn("Geolocation error:", err);
+          showToast("Location error: " + (err.message || "Permission denied"));
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+      );
+    }
+
+    async function handleIncomingLocation(env) {
+      if (!env || !env.from) return;
+      const senderId = env.from.toLowerCase().trim();
+      setPeerPresence(senderId, "online");
+      const payload = env.payload || {};
+      const safeMsgId = payload.msgId || env.id || ("loc-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5));
+      const locContent = JSON.stringify(payload);
+
+      saveMessageToLocal({
+        id: safeMsgId,
+        chatWith: senderId,
+        content: locContent,
+        direction: "received",
+        mediaType: "location",
+        fileName: "Live Location",
+        timestamp: payload.timestamp || Date.now(),
+        status: "received"
+      });
+
+      playMessageChime();
+      if (isSameUser(senderId, activeChatId)) {
+        displayMessage(locContent, "received", safeMsgId, "location", payload.timestamp || Date.now(), "received", "Live Location", 0);
+        scrollChatToBottom();
+      } else {
+        unreadCounts[senderId] = (unreadCounts[senderId] || 0) + 1;
+        refreshSidebarContacts();
+        showInAppNotificationBanner(senderId, "📍 Live Location");
+      }
+      triggerDeviceNotification(senderId, "📍 Live Location", safeMsgId);
+    }
+
+    // 4. View Once Media Controller
+    let activeViewingOnceMsgId = null;
+
+    async function handleViewOnceUpload(event) {
+      const file = event.target.files[0];
+      if (file && activeChatId) {
+        await uploadAndSendMediaFile(file, activeChatId, true);
+      }
+      event.target.value = "";
+    }
+
+    function openViewOnceMediaModal(msgId, mediaUrl, innerType, direction) {
+      activeViewingOnceMsgId = msgId;
+      const modal = document.getElementById("view-once-viewer-modal");
+      const container = document.getElementById("view-once-content-container");
+      if (!modal || !container) return;
+
+      container.innerHTML = "";
+      if (innerType === "video") {
+        const vid = document.createElement("video");
+        vid.src = mediaUrl;
+        vid.controls = true;
+        vid.autoplay = true;
+        vid.style.maxWidth = "100%";
+        vid.style.maxHeight = "80vh";
+        vid.style.borderRadius = "12px";
+        container.appendChild(vid);
+      } else {
+        const img = document.createElement("img");
+        img.src = mediaUrl;
+        img.style.maxWidth = "100%";
+        img.style.maxHeight = "80vh";
+        img.style.objectFit = "contain";
+        img.style.borderRadius = "12px";
+        container.appendChild(img);
+      }
+
+      modal.style.display = "flex";
+    }
+
+    async function closeViewOnceViewerModal() {
+      const modal = document.getElementById("view-once-viewer-modal");
+      const container = document.getElementById("view-once-content-container");
+      if (modal) modal.style.display = "none";
+      if (container) container.innerHTML = "";
+
+      if (activeViewingOnceMsgId) {
+        const msgId = activeViewingOnceMsgId;
+        activeViewingOnceMsgId = null;
+        await markViewOnceOpenedLocally(msgId);
+      }
+    }
+
+    async function markViewOnceOpenedLocally(msgId) {
+      try {
+        const db = await getDB();
+        const tx = db.transaction("messages", "readwrite");
+        const store = tx.objectStore("messages");
+        const req = store.get(msgId);
+
+        req.onsuccess = () => {
+          const msg = req.result;
+          if (!msg) return;
+
+          let voData = {};
+          try {
+            voData = typeof msg.content === "object" ? msg.content : JSON.parse(msg.content);
+          } catch(e) {
+            voData = { url: msg.content, innerType: "image" };
+          }
+          voData.opened = true;
+          voData.openedAt = Date.now();
+          msg.content = JSON.stringify(voData);
+          store.put(msg);
+
+          // Update in DOM
+          displayMessage(msg.content, msg.direction, msg.id, "view_once", msg.timestamp, msg.status, msg.fileName, msg.fileSize, msg);
+
+          // Send receipt to sender via WebSocket
+          if (ws && ws.readyState === WebSocket.OPEN && msg.direction === "received") {
+            ws.send(JSON.stringify({
+              type: "view_once_opened",
+              from: myId,
+              to: activeChatId,
+              payload: { msgId: msgId }
+            }));
+          }
+        };
+      } catch(e) {
+        console.error("markViewOnceOpenedLocally error:", e);
+      }
+    }
+
+    async function applyIncomingViewOnceOpened(msgId) {
+      try {
+        const db = await getDB();
+        const tx = db.transaction("messages", "readwrite");
+        const store = tx.objectStore("messages");
+        const req = store.get(msgId);
+
+        req.onsuccess = () => {
+          const msg = req.result;
+          if (!msg) return;
+
+          let voData = {};
+          try {
+            voData = typeof msg.content === "object" ? msg.content : JSON.parse(msg.content);
+          } catch(e) {
+            voData = { url: msg.content, innerType: "image" };
+          }
+          voData.opened = true;
+          msg.content = JSON.stringify(voData);
+          store.put(msg);
+
+          if (isSameUser(msg.chatWith, activeChatId)) {
+            displayMessage(msg.content, msg.direction, msg.id, "view_once", msg.timestamp, msg.status, msg.fileName, msg.fileSize, msg);
+          }
+        };
+      } catch(e) {
+        console.error("applyIncomingViewOnceOpened error:", e);
+      }
+    }
+
+    async function handleIncomingViewOnce(env) {
+      if (!env || !env.from) return;
+      const senderId = env.from.toLowerCase().trim();
+      setPeerPresence(senderId, "online");
+      const payload = env.payload || {};
+      const safeMsgId = payload.msgId || env.id || ("vo-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5));
+
+      let mediaUrl = payload.url;
+      if (mediaUrl && mediaUrl.startsWith("/")) {
+        mediaUrl = BACKEND_BASE + mediaUrl;
+      }
+
+      const voData = {
+        url: mediaUrl,
+        innerType: payload.innerType || "image",
+        opened: false
+      };
+      const contentStr = JSON.stringify(voData);
+
+      saveMessageToLocal({
+        id: safeMsgId,
+        chatWith: senderId,
+        content: contentStr,
+        direction: "received",
+        mediaType: "view_once",
+        fileName: payload.fileName || "View Once Media",
+        fileSize: payload.fileSize || 0,
+        timestamp: payload.timestamp || Date.now(),
+        status: "received"
+      });
+
+      playMessageChime();
+      if (isSameUser(senderId, activeChatId)) {
+        displayMessage(contentStr, "received", safeMsgId, "view_once", payload.timestamp || Date.now(), "received", "View Once Media", payload.fileSize || 0);
+        scrollChatToBottom();
+      } else {
+        unreadCounts[senderId] = (unreadCounts[senderId] || 0) + 1;
+        refreshSidebarContacts();
+        showInAppNotificationBanner(senderId, "① View Once Media");
+      }
+      triggerDeviceNotification(senderId, "① View Once Media", safeMsgId);
+    }
+
     function displayMessage(content, direction, msgId, mediaType, timestamp, status, fileName, fileSize, extra = {}) {
       const box = document.getElementById("messages-viewport");
       if (!box) return;
@@ -12248,6 +13229,7 @@
           ${quoteHtml}
           <div class="media-container audio-wrap">
             <audio id="aud-${msgId}" controls src="${content}" preload="metadata"></audio>
+            <button type="button" class="audio-speed-btn" onclick="toggleAudioSpeed(this, 'aud-${msgId}')" title="Audio Speed">1x</button>
           </div>
           <div class="bubble-meta">
             ${starSpan}
@@ -12256,6 +13238,142 @@
             ${tickSpan}
           </div>
         `;
+      } else if (mediaType === "poll") {
+        let poll = null;
+        try {
+          poll = typeof content === "object" ? content : JSON.parse(content);
+        } catch(e) {
+          poll = extra.pollData || null;
+        }
+        if (!poll) {
+          poll = { question: "Poll", options: [], allowMultiple: false };
+        }
+        const totalVotes = (poll.options || []).reduce((sum, o) => sum + (o.votes ? o.votes.length : 0), 0);
+
+        const optionsHtml = (poll.options || []).map(opt => {
+          const vCount = opt.votes ? opt.votes.length : 0;
+          const pct = totalVotes > 0 ? Math.round((vCount / totalVotes) * 100) : 0;
+          const isMine = opt.votes && opt.votes.includes(myId);
+          return `
+            <div class="poll-option-row ${isMine ? 'voted' : ''}" onclick="votePollOption('${msgId}', '${opt.id}')">
+              <div class="poll-option-progress" style="width: ${pct}%"></div>
+              <div class="poll-option-content">
+                <div class="poll-check-circle ${isMine ? 'checked' : ''}">${isMine ? '✓' : ''}</div>
+                <span class="poll-option-text">${opt.text}</span>
+                <span class="poll-option-count">${vCount} (${pct}%)</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        div.innerHTML = `
+          ${actionTriggerBtn}
+          ${forwardHeader}
+          ${quoteHtml}
+          <div class="poll-card" id="poll-card-${msgId}">
+            <div class="poll-header">
+              <div class="poll-icon-box">📊</div>
+              <div class="poll-header-info">
+                <div class="poll-title">${poll.question}</div>
+                <div class="poll-subtitle">${poll.allowMultiple ? 'Select one or more' : 'Select one'} • ${totalVotes} ${totalVotes === 1 ? 'vote' : 'votes'}</div>
+              </div>
+            </div>
+            <div class="poll-options-list">
+              ${optionsHtml}
+            </div>
+          </div>
+          <div class="bubble-meta">
+            ${starSpan}
+            <span>${timeStr}</span>
+            ${tickSpan}
+          </div>
+        `;
+      } else if (mediaType === "location") {
+        let loc = { lat: 0, lng: 0, accuracy: 15 };
+        try {
+          loc = typeof content === "object" ? content : JSON.parse(content);
+        } catch(e) {}
+        const lat = Number(loc.lat) || 0;
+        const lng = Number(loc.lng) || 0;
+        const accuracy = loc.accuracy || 15;
+        const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+
+        div.innerHTML = `
+          ${actionTriggerBtn}
+          ${forwardHeader}
+          ${quoteHtml}
+          <div class="loc-card-bubble">
+            <div class="loc-map-preview" onclick="window.open('${mapUrl}', '_blank')">
+              <div class="loc-map-grid-bg"></div>
+              <div class="loc-pulse-pin">
+                <div class="loc-pin-halo"></div>
+                <div class="loc-pin-dot">📍</div>
+              </div>
+              <div class="loc-accuracy-pill">±${accuracy}m</div>
+            </div>
+            <div class="loc-card-footer">
+              <div class="loc-coords">
+                <strong>Live GPS Location</strong>
+                <span>${lat.toFixed(5)}, ${lng.toFixed(5)}</span>
+              </div>
+              <button type="button" class="loc-open-btn" onclick="window.open('${mapUrl}', '_blank')">
+                <span>View on Map</span>
+                <svg viewBox="0 0 24 24"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3m-2 16H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7z"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="bubble-meta">
+            ${starSpan}
+            <span>${timeStr}</span>
+            ${tickSpan}
+          </div>
+        `;
+      } else if (mediaType === "view_once") {
+        let voData = {};
+        try {
+          voData = typeof content === "object" ? content : JSON.parse(content);
+        } catch(e) {
+          voData = { url: content, innerType: "image", opened: false };
+        }
+        const isOpened = !!voData.opened;
+        const innerType = voData.innerType || "image";
+        const targetUrl = voData.url || "";
+
+        if (isOpened) {
+          div.innerHTML = `
+            ${actionTriggerBtn}
+            ${forwardHeader}
+            <div class="vo-card opened">
+              <div class="vo-circle-badge">①</div>
+              <div class="vo-details">
+                <span class="vo-title">Opened</span>
+                <span class="vo-desc">View-once media has expired</span>
+              </div>
+            </div>
+            <div class="bubble-meta">
+              ${starSpan}
+              <span>${timeStr}</span>
+              ${tickSpan}
+            </div>
+          `;
+        } else {
+          div.innerHTML = `
+            ${actionTriggerBtn}
+            ${forwardHeader}
+            <div class="vo-card active" onclick="openViewOnceMediaModal('${msgId}', '${targetUrl}', '${innerType}', '${direction}')">
+              <div class="vo-circle-badge pulse">①</div>
+              <div class="vo-details">
+                <span class="vo-title">${innerType === 'video' ? 'Video' : 'Photo'}</span>
+                <span class="vo-desc">${direction === 'sent' ? 'View once sent' : 'Tap to view once'}</span>
+              </div>
+            </div>
+            <div class="bubble-meta">
+              ${starSpan}
+              <span>${timeStr}</span>
+              ${tickSpan}
+            </div>
+          `;
+        }
       } else if (mediaType === "file") {
         const ext = safeName.includes('.') ? safeName.split('.').pop().toUpperCase() : 'FILE';
         div.innerHTML = `
@@ -12343,7 +13461,7 @@
     }
 
     // PHOTO, VIDEO & DOCUMENT UPLOAD WITH INSTANT LOCAL CACHING
-    async function uploadAndSendMediaFile(file, targetId) {
+    async function uploadAndSendMediaFile(file, targetId, isViewOnce = false) {
       if (!file || !targetId) return;
       clearActiveNotifications(targetId);
 
@@ -12351,7 +13469,8 @@
       const isPhoto = file.type.startsWith("image/");
       const isVideo = file.type.startsWith("video/");
       const isAudio = file.type.startsWith("audio/");
-      const mediaType = isAudio ? "audio" : (isVideo ? "video" : (isPhoto ? "image" : "file"));
+      const detectedType = isAudio ? "audio" : (isVideo ? "video" : (isPhoto ? "image" : "file"));
+      const mediaType = isViewOnce ? "view_once" : detectedType;
 
       // 1. Immediately create local Blob URL & save to local media_vault database
       const localBlobUrl = URL.createObjectURL(file);
@@ -12366,14 +13485,16 @@
       const isOnline = ws && ws.readyState === WebSocket.OPEN;
       const initialStatus = isOnline ? "sending" : "pending";
 
+      const displayContent = isViewOnce ? JSON.stringify({ url: localBlobUrl, innerType: isVideo ? "video" : "image", opened: false }) : localBlobUrl;
+
       // 2. Display instantly in chat viewport with zero delay!
-      displayMessage(localBlobUrl, "sent", msgId, mediaType, Date.now(), initialStatus, file.name, file.size);
+      displayMessage(displayContent, "sent", msgId, mediaType, Date.now(), initialStatus, file.name, file.size);
 
       // 3. Save message record in local messages store
       saveMessageToLocal({
         id: msgId,
         chatWith: targetId,
-        content: localBlobUrl,
+        content: displayContent,
         direction: "sent",
         mediaType: mediaType,
         fileName: file.name,
@@ -12419,18 +13540,35 @@
 
           // Send WebSocket packet
           if (isOnline) {
-            ws.send(JSON.stringify({
-              id: msgId,
-              from: myId,
-              to: targetId,
-              type: "media",
-              payload: {
-                url: fullUrl,
-                mediaType: mediaType,
-                fileName: file.name,
-                fileSize: file.size
-              }
-            }));
+            if (isViewOnce) {
+              ws.send(JSON.stringify({
+                id: msgId,
+                from: myId,
+                to: targetId,
+                type: "view_once",
+                payload: {
+                  msgId: msgId,
+                  url: fullUrl,
+                  innerType: isVideo ? "video" : "image",
+                  fileName: file.name,
+                  fileSize: file.size,
+                  timestamp: Date.now()
+                }
+              }));
+            } else {
+              ws.send(JSON.stringify({
+                id: msgId,
+                from: myId,
+                to: targetId,
+                type: "media",
+                payload: {
+                  url: fullUrl,
+                  mediaType: mediaType,
+                  fileName: file.name,
+                  fileSize: file.size
+                }
+              }));
+            }
           }
         }
       } catch (err) {
