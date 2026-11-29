@@ -4814,7 +4814,8 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.21";
+    let activeClientVersion = "v2.11.21";
+    try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -4942,11 +4943,17 @@
     function handleIncomingAppVersion(newVersion) {
       if (!newVersion) return;
       pendingNewVersion = newVersion;
+      // If the running client is already at this version, sync storage and keep all banners/modals hidden!
+      if (activeClientVersion === newVersion) {
+        try { localStorage.setItem("virgo_active_client_version", newVersion); } catch(e) {}
+        dismissUpdateBanner();
+        dismissUpdateModal();
+        return;
+      }
       const currentVer = localStorage.getItem("virgo_active_client_version") || activeClientVersion;
-      if (newVersion !== currentVer) {
-        showUpdateNotificationBanner(newVersion);
+      if (newVersion !== currentVer && newVersion !== activeClientVersion) {
         if (!updateModalDismissed) {
-          showUpdateModal(newVersion, currentVer);
+          showUpdateModal(newVersion, activeClientVersion);
         }
       }
     }
@@ -4969,7 +4976,7 @@
     function showUpdateModal(newVersion, currentVer) {
       const modal = document.getElementById("ota-update-modal");
       if (!modal) return;
-      pendingNewVersion = newVersion || "v2.8.7";
+      pendingNewVersion = newVersion || "v2.11.21";
       const verTag = document.getElementById("ota-modal-version-text");
       if (verTag) {
         verTag.innerText = `New: ${pendingNewVersion} (Current: ${currentVer || activeClientVersion})`;
@@ -4985,6 +4992,7 @@
       updateModalDismissed = true;
       const modal = document.getElementById("ota-update-modal");
       if (modal) modal.style.display = "none";
+      dismissUpdateBanner();
     }
 
     function applyInstantUpdate() {
@@ -5050,16 +5058,8 @@
 
     let apkUpdatePrompted = false;
     function checkNativeApkVersion(serverVersion) {
-      if (apkUpdatePrompted || !window.AndroidNative) return;
-      try {
-        const nativeVer = (typeof window.AndroidNative.getApkVersion === "function")
-          ? window.AndroidNative.getApkVersion()
-          : "";
-        if (!nativeVer || nativeVer !== serverVersion) {
-          apkUpdatePrompted = true;
-          showToast(`New Android APK (${serverVersion}) available — download from virgo-chat.onrender.com/virgo.apk for call fixes`, "info", 8000);
-        }
-      } catch (e) {}
+      // Automatic popup disabled to prevent duplicate banners
+      return;
     }
 
     async function pollForAppUpdates() {
