@@ -3670,13 +3670,13 @@
 
     <div class="sidebar-header">
       <div class="sidebar-title-wrap">
-        <img class="mobile-logo-img" src="icon.png?v=celestial" alt="Virgo" onclick="applyInstantUpdate()" title="Virgo - Tap to check updates">
+        <img class="mobile-logo-img" src="icon.png?v=celestial" alt="Virgo" title="Virgo" style="cursor:default;">
         <div style="display:flex;flex-direction:column;gap:1px;text-align:left;">
           <div style="display:flex;align-items:center;gap:6px;">
             <span class="sidebar-title">Virgo</span>
             <span class="sidebar-badge">E2EE</span>
           </div>
-          <span id="header-my-id-pill" class="header-user-tag" onclick="showAuthPage()" title="Click to switch account / login">guest@virgo</span>
+          <span id="header-my-id-pill" class="header-user-tag" onclick="toggleProfileDrawer(true)" title="View Profile">guest@virgo</span>
         </div>
       </div>
       <div class="sidebar-header-actions">
@@ -3686,7 +3686,7 @@
         <button class="action-icon-btn" onclick="openStorageModal()" title="Local Storage & Media Vault">
           <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
         </button>
-        <button class="action-icon-btn switch-acc-btn" onclick="showAuthPage()" title="Switch Account / Sign In">
+        <button class="action-icon-btn switch-acc-btn" onclick="handleSwitchAccountClick()" title="Switch Account / Sign In">
           <svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
         </button>
       </div>
@@ -4106,7 +4106,10 @@
 
   <!-- DEDICATED FULL-PAGE AUTHENTICATION SCREEN -->
   <div id="auth-page">
-    <div class="auth-card">
+    <div class="auth-card" style="position:relative;">
+      <button type="button" id="auth-close-btn" class="auth-close-btn" onclick="hideAuthPage()" style="position:absolute;top:16px;right:16px;background:none;border:none;color:var(--text-muted);cursor:pointer;padding:6px;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:color 0.15s;" title="Close" onmouseover="this.style.color='#f5c542'" onmouseout="this.style.color='var(--text-muted)'">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
       <div class="auth-brand" style="margin-bottom:20px;">
         <div class="auth-logo-halo">
           <img src="icon.png?v=celestial" alt="Virgo" class="auth-logo-img">
@@ -4814,7 +4817,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = "v2.11.21";
+    let activeClientVersion = "v2.11.22";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -5882,9 +5885,27 @@
       inp.focus();
     }
 
+    function openProfileDrawer() {
+      toggleProfileDrawer(true);
+    }
+
+    function handleSwitchAccountClick() {
+      if (myId && myId !== "guest") {
+        if (confirm(`Currently signed in as ${myId}.\n\nDo you want to switch to a different account?`)) {
+          showAuthPage();
+        }
+      } else {
+        showAuthPage();
+      }
+    }
+
     function showAuthPage() {
       const page = document.getElementById("auth-page");
       if (page) {
+        const closeBtn = document.getElementById("auth-close-btn");
+        if (closeBtn) {
+          closeBtn.style.display = (myId && myId !== "guest") ? "flex" : "none";
+        }
         page.style.display = "flex";
         setTimeout(() => {
           const inp = document.getElementById("auth-otp-email");
@@ -6115,6 +6136,13 @@
       requestDeviceNotificationPermission();
 
       // 1. Ensure cryptography and local database are ready FIRST
+      if (dbInstance && currentDbUserId !== myId) {
+        try { dbInstance.close(); } catch(e) {}
+        dbInstance = null;
+        dbInitPromise = null;
+        db = null;
+      }
+
       try {
         await ensureCryptoReady();
       } catch(e) {
@@ -6890,11 +6918,23 @@
     }
 
     // INDEXEDDB
+    let currentDbUserId = "";
+
     function getDB() {
-      if (dbInstance) return Promise.resolve(dbInstance);
-      if (db) { dbInstance = db; return Promise.resolve(db); }
-      if (dbInitPromise) return dbInitPromise;
-      dbInitPromise = initDB().then(database => {
+      const activeUid = (myId || getPersistentAuthUser() || "default").toLowerCase().trim();
+      if (dbInstance && currentDbUserId === activeUid) {
+        return Promise.resolve(dbInstance);
+      }
+      if (dbInitPromise && currentDbUserId === activeUid) {
+        return dbInitPromise;
+      }
+      if (dbInstance && currentDbUserId !== activeUid) {
+        try { dbInstance.close(); } catch(e) {}
+        dbInstance = null;
+        db = null;
+      }
+      currentDbUserId = activeUid;
+      dbInitPromise = initDB(activeUid).then(database => {
         dbInstance = database;
         db = database;
         return database;
@@ -6904,10 +6944,11 @@
 
     const VIRGO_DB_VERSION = 14;
 
-    function initDB() {
+    function initDB(targetUid) {
       return new Promise((resolve) => {
         try {
-          const safeId = (myId || "guest").replace(/[^a-zA-Z0-9]/g, "_");
+          const uid = (targetUid || myId || getPersistentAuthUser() || "default").toLowerCase().trim();
+          const safeId = uid.replace(/[^a-zA-Z0-9]/g, "_");
           const request = indexedDB.open("VirgoDB_" + safeId, VIRGO_DB_VERSION);
           request.onupgradeneeded = (e) => {
             const d = e.target.result;
@@ -6955,21 +6996,29 @@
             resolve(dbInstance);
             refreshSidebarContacts();
           };
-          request.onerror = () => resolve(null);
-          request.onblocked = () => resolve(null);
+          request.onerror = (err) => {
+            console.error("IndexedDB error:", err);
+            resolve(null);
+          };
+          request.onblocked = (err) => {
+            console.warn("IndexedDB blocked:", err);
+            resolve(null);
+          };
         } catch (err) {
+          console.error("initDB exception:", err);
           resolve(null);
         }
       });
     }
 
-    async function saveMessageToLocal(msgObj) {
+    async function saveMessageToLocal(msgObj, retries = 0) {
       if (!msgObj) return;
       try {
         const database = await getDB();
         if (!database) {
-          console.warn("DB not ready, retrying save in 400ms...");
-          setTimeout(() => saveMessageToLocal(msgObj), 400);
+          if (retries < 5) {
+            setTimeout(() => saveMessageToLocal(msgObj, retries + 1), 400);
+          }
           return;
         }
         return new Promise((resolve) => {
@@ -7060,11 +7109,12 @@
       // Background download and local cache of remote media
       async cacheRemoteMedia(remoteUrl, msgId, mediaType, fileName, fileSize) {
         if (!remoteUrl || remoteUrl.startsWith("blob:") || remoteUrl.startsWith("data:")) return remoteUrl;
+        const fullUrl = remoteUrl.startsWith("/") ? (BACKEND_BASE + remoteUrl) : remoteUrl;
         const existing = await VirgoStorage.getMedia(remoteUrl);
         if (existing && existing.url) return existing.url;
 
         try {
-          const res = await fetch(remoteUrl);
+          const res = await fetch(fullUrl);
           if (!res.ok) return remoteUrl;
           const blob = await res.blob();
           const localUrl = await VirgoStorage.saveMedia(remoteUrl, blob, {
@@ -7088,9 +7138,10 @@
           const local = await VirgoStorage.getMedia(keyOrUrl);
           if (local && local.blob) {
             blob = local.blob;
-          } else if (keyOrUrl && (keyOrUrl.startsWith("blob:") || keyOrUrl.startsWith("http"))) {
-            const res = await fetch(keyOrUrl);
-            blob = await res.blob();
+          } else if (keyOrUrl) {
+            const fetchUrl = keyOrUrl.startsWith("/") ? (BACKEND_BASE + keyOrUrl) : keyOrUrl;
+            const res = await fetch(fetchUrl);
+            if (res.ok) blob = await res.blob();
           }
 
           if (!blob) {
@@ -7279,8 +7330,10 @@
     function formatBytes(bytes) {
       if (!bytes || bytes <= 0) return "0 B";
       const k = 1024;
-      const sizes = ["B", "KB", "MB", "GB"];
-      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      const sizes = ["B", "KB", "MB", "GB", "TB"];
+      let i = Math.floor(Math.log(bytes) / Math.log(k));
+      if (i < 0) i = 0;
+      if (i >= sizes.length) i = sizes.length - 1;
       return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
     }
 
@@ -10361,11 +10414,22 @@
           for (const m of msgs) {
             let displayContent = m.content;
             if (m.mediaType) {
-              const cached = await VirgoStorage.getMedia(m.content || m.id);
+              const fullMediaUrl = m.content && m.content.startsWith("/") ? (BACKEND_BASE + m.content) : m.content;
+              const cached = await VirgoStorage.getMedia(fullMediaUrl || m.content || m.id);
               if (cached && cached.url) {
                 displayContent = cached.url;
-              } else if (m.content && m.content.startsWith("http")) {
-                VirgoStorage.cacheRemoteMedia(m.content, m.id, m.mediaType, m.fileName, m.fileSize);
+              } else if (fullMediaUrl && (fullMediaUrl.startsWith("http") || fullMediaUrl.startsWith("blob:") || fullMediaUrl.startsWith("/"))) {
+                displayContent = fullMediaUrl;
+                VirgoStorage.cacheRemoteMedia(fullMediaUrl, m.id, m.mediaType, m.fileName, m.fileSize).then(localUrl => {
+                  if (localUrl && localUrl !== fullMediaUrl) {
+                    const imgEl = document.getElementById(`img-${m.id}`);
+                    if (imgEl) imgEl.src = localUrl;
+                    const vidEl = document.getElementById(`vid-${m.id}`);
+                    if (vidEl) vidEl.src = localUrl;
+                    const audEl = document.getElementById(`aud-${m.id}`);
+                    if (audEl) audEl.src = localUrl;
+                  }
+                });
               }
             }
             displayMessage(displayContent, m.direction, m.id, m.mediaType, m.timestamp, m.status, m.fileName, m.fileSize);
