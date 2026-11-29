@@ -4814,7 +4814,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.20";
+    let activeClientVersion = localStorage.getItem("virgo_active_client_version") || "v2.11.21";
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
     let pendingNewVersion = "";
@@ -5196,14 +5196,29 @@
     let myId = "";
     let activeChatId = "";
     let db = null;
+    let dbInstance = null;
+    let dbInitPromise = null;
     let myKeyPair = null;
+    let cryptoReadyPromise = null;
     const sharedKeys = {}; // peerId -> CryptoKey
     const peerJwkFingerprints = {}; // peerId -> stringified JWK
     let unreadCounts = {};
     let pendingCiphertextQueue = [];
+    const pendingSignalingQueue = [];
     let userPresenceCache = {};
     let profileCache = {};
     let allContactsCache = [];
+
+    // Global WebRTC calling state
+    let currentCall = null;
+    let incomingCallData = null;
+    let callTimerInterval = null;
+    let callSeconds = 0;
+    let isSpeakerphoneActive = false;
+    let pipSwapped = false;
+    let callFacingMode = 'user';
+    let callMirrorMode = true;
+    let isInitiatingCall = false;
 
     let mediaRecorder = null;
     let audioChunks = [];
@@ -6161,13 +6176,6 @@
       }
     }
 
-    // Auto-login immediately if document is already ready, or on DOMContentLoaded
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", autoLoginSavedUser);
-    } else {
-      autoLoginSavedUser();
-    }
-
     // TABS SWITCHING
     function switchMainTab(tab) {
       // Desktop Rail
@@ -6665,7 +6673,6 @@
       } catch (e) { return null; }
     }
 
-    let cryptoReadyPromise = null;
     function ensureCryptoReady() {
       if (!cryptoReadyPromise) {
         cryptoReadyPromise = initCrypto();
@@ -6883,9 +6890,6 @@
     }
 
     // INDEXEDDB
-    let dbInstance = null;
-    let dbInitPromise = null;
-
     function getDB() {
       if (dbInstance) return Promise.resolve(dbInstance);
       if (db) { dbInstance = db; return Promise.resolve(db); }
@@ -8821,13 +8825,10 @@
     // ==========================================
     // VIRGO WEBRTC ENCRYPTED CALLING ENGINE
     // ==========================================
-    let currentCall = null;
-    let incomingCallData = null;
     let callAudioCtx = null;
     let ringInterval = null;
     let callTimeoutTimer = null;
 
-    const pendingSignalingQueue = [];
     function sendSignaling(envelope) {
       if (!envelope) return;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -9100,9 +9101,6 @@
       if (!activeChatId) return alert("Select a conversation to start a video call!");
       initiateCall(activeChatId, 'video');
     }
-
-    let callMirrorMode = true;
-    let isInitiatingCall = false;
 
     async function initiateCall(targetPeerId, callType = 'audio') {
       if (!myId) return alert("Please log in first!");
@@ -9670,6 +9668,12 @@
       isAcceptingCall = true;
       if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
       stopCallTones();
+
+      const { callId, callerId, callType, callerName, callerAvatar } = incomingCallData;
+      acceptingPeerId = callerId;
+      if (callId) handledCallIds.add(callId);
+      incomingCallData = null;
+
       if (window.AndroidNative && typeof window.AndroidNative.cancelCallRingtone === "function") {
         try { window.AndroidNative.cancelCallRingtone(); } catch(e) {}
       }
@@ -9684,11 +9688,6 @@
       if (remoteAudioEl) {
         remoteAudioEl.play().catch(() => {});
       }
-
-      const { callId, callerId, callType, callerName, callerAvatar } = incomingCallData;
-      acceptingPeerId = callerId;
-      if (callId) handledCallIds.add(callId);
-      incomingCallData = null;
 
       // 1. Acquire local media stream
       let stream = null;
@@ -9929,8 +9928,6 @@
     }
 
     // CALL IN-CALL CONTROLS
-    let isSpeakerphoneActive = false;
-
     function toggleCallSpeakerphone() {
       if (window.AndroidNative && typeof window.AndroidNative.toggleSpeakerphone === "function") {
         try {
@@ -11351,6 +11348,13 @@
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js?v=' + Date.now()).then(r => r.update());
+    }
+
+    // Auto-login after entire script is loaded and all variables/functions are initialized
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", autoLoginSavedUser);
+    } else {
+      autoLoginSavedUser();
     }
   </script>
 </body>
