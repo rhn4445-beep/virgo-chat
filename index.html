@@ -1281,7 +1281,153 @@
     }
     .pinned-banner-unpin:hover { color: #f87171; }
 
-    /* PHASE 2: AUDIO SPEED BUTTON */
+        /* PHASE 3 & 4: SCREEN SHARE, CHAT LOCK, ARCHIVE & DISAPPEARING */
+    .call-btn-screenshare.active-on {
+      background: rgba(59, 130, 246, 0.3) !important;
+      border-color: rgba(59, 130, 246, 0.8) !important;
+      color: #60a5fa !important;
+      box-shadow: 0 0 16px rgba(59, 130, 246, 0.5) !important;
+    }
+
+    /* SIDEBAR ARCHIVED ROW */
+    .sidebar-archived-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      cursor: pointer;
+      transition: background 0.2s ease;
+      user-select: none;
+    }
+    .sidebar-archived-row:hover {
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .archived-icon-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: rgba(245, 197, 66, 0.12);
+      border: 1px solid rgba(245, 197, 66, 0.3);
+      color: var(--virgo-gold-bright, #f3ba2f);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .archived-icon-badge svg {
+      width: 18px;
+      height: 18px;
+      fill: currentColor;
+    }
+    .archived-label {
+      flex: 1;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+    .archived-count-pill {
+      background: var(--virgo-gold-gradient, linear-gradient(135deg, #f5c542, #d4af37));
+      color: #0b0f19;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 12px;
+      padding: 2px 7px;
+    }
+
+    /* CHAT PIN PAD MODAL */
+    .pin-modal-card {
+      width: 300px;
+      background: rgba(14, 21, 33, 0.98);
+      border: 1px solid rgba(245, 197, 66, 0.4);
+      border-radius: 24px;
+      padding: 26px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 30px rgba(245, 197, 66, 0.15);
+    }
+    .pin-dots-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin: 8px 0;
+    }
+    .pin-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(245, 197, 66, 0.5);
+      background: transparent;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .pin-dot.filled {
+      background: var(--virgo-gold-gradient, linear-gradient(135deg, #f5c542, #d4af37));
+      border-color: var(--virgo-gold-bright, #f3ba2f);
+      box-shadow: 0 0 10px rgba(245, 197, 66, 0.6);
+      transform: scale(1.15);
+    }
+    .pin-keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      width: 100%;
+      max-width: 240px;
+    }
+    .pin-key {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 19px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .pin-key:hover {
+      background: rgba(245, 197, 66, 0.2);
+      border-color: rgba(245, 197, 66, 0.5);
+      color: var(--virgo-gold-bright, #f3ba2f);
+      transform: scale(1.06);
+    }
+    .pin-key:active {
+      transform: scale(0.92);
+    }
+    .pin-shake {
+      animation: pinShake 0.4s ease;
+    }
+    @keyframes pinShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+
+    /* DISAPPEARING NOTICE PILL IN CHAT */
+    .disappear-notice-pill {
+      align-self: center;
+      margin: 12px 0 6px 0;
+      background: rgba(245, 197, 66, 0.1);
+      border: 1px solid rgba(245, 197, 66, 0.25);
+      color: var(--virgo-gold-bright, #f3ba2f);
+      border-radius: 14px;
+      padding: 5px 14px;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+      max-width: 85%;
+    }
+
+/* PHASE 2: AUDIO SPEED BUTTON */
     .audio-wrap {
       display: flex;
       align-items: center;
@@ -4371,6 +4517,15 @@
       <span class="chip" onclick="applyChatFilter('direct', this)">Direct</span>
     </div>
 
+    <!-- SIDEBAR ARCHIVED ROW -->
+    <div id="sidebar-archived-row" class="sidebar-archived-row" style="display:none;" onclick="openArchivedChatsModal()">
+      <div class="archived-icon-badge">
+        <svg viewBox="0 0 24 24"><path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/></svg>
+      </div>
+      <span class="archived-label">Archived Chats</span>
+      <span id="sidebar-archived-count" class="archived-count-pill">0</span>
+    </div>
+
     <!-- CONTACT LIST -->
     <div id="contact-list"></div>
 
@@ -4655,6 +4810,18 @@
             <div class="dropdown-row" onclick="openStorageModal()">
               <svg style="width:16px;height:16px;fill:currentColor;" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
               <span>Storage &amp; Data</span>
+            </div>
+            <div class="dropdown-row" onclick="toggleLockCurrentChat()">
+              <svg style="width:16px;height:16px;fill:currentColor;" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+              <span id="dropdown-lock-chat-text">Lock Chat (PIN)</span>
+            </div>
+            <div class="dropdown-row" onclick="toggleArchiveCurrentChat()">
+              <svg style="width:16px;height:16px;fill:currentColor;" viewBox="0 0 24 24"><path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/></svg>
+              <span id="dropdown-archive-chat-text">Archive Chat</span>
+            </div>
+            <div class="dropdown-row" onclick="openDisappearingMessagesModal()">
+              <svg style="width:16px;height:16px;fill:currentColor;" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+              <span>Disappearing Messages</span>
             </div>
             <div class="dropdown-row" onclick="clearActiveChatHistory()">
               <svg style="width:16px;height:16px;fill:currentColor;" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
@@ -5384,6 +5551,93 @@
     </div>
   </div>
 
+  <!-- CHAT SECURITY PIN PAD MODAL -->
+  <div id="chat-pin-modal" class="virgo-modal" style="display:none;align-items:center;justify-content:center;z-index:999999;">
+    <div class="pin-modal-card" id="pin-modal-card">
+      <div style="width:44px;height:44px;border-radius:50%;background:rgba(245,197,66,0.15);border:1px solid rgba(245,197,66,0.4);display:flex;align-items:center;justify-content:center;font-size:22px;">🔒</div>
+      <div style="text-align:center;">
+        <h3 id="pin-modal-title" style="margin:0;font-size:17px;color:#fff;">Enter Security PIN</h3>
+        <p id="pin-modal-sub" style="margin:4px 0 0 0;font-size:12px;color:var(--text-muted);">Unlock this protected conversation</p>
+      </div>
+
+      <div class="pin-dots-row">
+        <div class="pin-dot" id="pindot-1"></div>
+        <div class="pin-dot" id="pindot-2"></div>
+        <div class="pin-dot" id="pindot-3"></div>
+        <div class="pin-dot" id="pindot-4"></div>
+      </div>
+
+      <div class="pin-keypad">
+        <button type="button" class="pin-key" onclick="handlePinKey('1')">1</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('2')">2</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('3')">3</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('4')">4</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('5')">5</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('6')">6</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('7')">7</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('8')">8</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('9')">9</button>
+        <button type="button" class="pin-key" onclick="closeChatPinModal()" style="font-size:14px;color:var(--text-muted);">✕</button>
+        <button type="button" class="pin-key" onclick="handlePinKey('0')">0</button>
+        <button type="button" class="pin-key" onclick="handlePinBackspace()" style="font-size:16px;">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARCHIVED CHATS MODAL -->
+  <div id="archived-chats-modal" class="virgo-modal" style="display:none;align-items:center;justify-content:center;">
+    <div class="virgo-modal-card" style="max-width:440px;width:92%;background:rgba(14,21,33,0.96);border:1px solid rgba(245,197,66,0.35);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:14px;max-height:80vh;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:18px;">📥</span>
+          <h3 style="margin:0;font-size:17px;color:#fff;">Archived Chats</h3>
+        </div>
+        <button type="button" onclick="closeArchivedChatsModal()" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+      </div>
+      <p style="margin:0;font-size:12.5px;color:var(--text-muted);">Archived conversations stay tucked away here and won't appear on your main screen.</p>
+      <div id="archived-chats-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;max-height:350px;"></div>
+    </div>
+  </div>
+
+  <!-- DISAPPEARING MESSAGES MODAL -->
+  <div id="disappearing-messages-modal" class="virgo-modal" style="display:none;align-items:center;justify-content:center;">
+    <div class="virgo-modal-card" style="max-width:400px;width:92%;background:rgba(14,21,33,0.96);border:1px solid rgba(245,197,66,0.35);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:16px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:18px;">⏱️</span>
+          <h3 style="margin:0;font-size:17px;color:#fff;">Disappearing Messages</h3>
+        </div>
+        <button type="button" onclick="closeDisappearingMessagesModal()" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+      </div>
+
+      <p style="margin:0;font-size:12.5px;color:var(--text-muted);line-height:1.4;">When enabled, new messages sent and received in this chat will vanish after the selected duration.</p>
+
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:12px;cursor:pointer;">
+          <span style="font-size:13.5px;color:#fff;">24 Hours</span>
+          <input type="radio" name="disappear-timer" value="86400000" style="accent-color:var(--virgo-gold-bright, #f3ba2f);">
+        </label>
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:12px;cursor:pointer;">
+          <span style="font-size:13.5px;color:#fff;">7 Days</span>
+          <input type="radio" name="disappear-timer" value="604800000" style="accent-color:var(--virgo-gold-bright, #f3ba2f);">
+        </label>
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:12px;cursor:pointer;">
+          <span style="font-size:13.5px;color:#fff;">90 Days</span>
+          <input type="radio" name="disappear-timer" value="7776000000" style="accent-color:var(--virgo-gold-bright, #f3ba2f);">
+        </label>
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:12px;cursor:pointer;">
+          <span style="font-size:13.5px;color:#fff;">Off</span>
+          <input type="radio" name="disappear-timer" value="0" style="accent-color:var(--virgo-gold-bright, #f3ba2f);">
+        </label>
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:4px;">
+        <button type="button" onclick="closeDisappearingMessagesModal()" style="flex:1;background:rgba(255,255,255,0.08);border:none;color:#cbd5e1;padding:10px;border-radius:12px;font-weight:600;cursor:pointer;">Cancel</button>
+        <button type="button" onclick="saveDisappearingMessagesSetting()" style="flex:1;background:var(--virgo-gold-gradient, linear-gradient(135deg, #f5c542, #d4af37));border:none;color:#0b0f19;padding:10px;border-radius:12px;font-weight:700;cursor:pointer;">Save Setting</button>
+      </div>
+    </div>
+  </div>
+
   <!-- VIEW ONCE FULLSCREEN VIEWER MODAL -->
   <div id="view-once-viewer-modal" class="virgo-modal" style="display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.96);z-index:99999;">
     <div style="position:absolute;top:16px;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between;z-index:2;">
@@ -5623,6 +5877,9 @@
         <svg id="icon-video-on" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
         <svg id="icon-video-off" style="display:none;" viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.55-.18L19.73 21 21 19.73 3.27 2z"/></svg>
       </button>
+      <button id="call-btn-share-screen" onclick="toggleCallScreenShare()" class="call-dock-btn call-btn-screenshare" title="Share Screen">
+        <svg viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+      </button>
       <button id="call-btn-flip-cam" onclick="flipCallCamera()" class="call-dock-btn" title="Flip Camera" style="display:none;">
         <svg viewBox="0 0 24 24"><path d="M20 4h-3.17L15 2H9L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 3c2.76 0 5 2.24 5 5s-2.24 5-5 5-5-2.24-5-5 2.24-5 5-5zm0 2c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
       </button>
@@ -5642,7 +5899,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = "v2.13.0";
+    let activeClientVersion = "v2.14.0";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -8241,7 +8498,20 @@
             }
           });
 
-          const sortedContacts = Object.keys(threads).sort((a, b) => threads[b].timestamp - threads[a].timestamp);
+          const archivedList = getArchivedChatsList();
+          const archivedRow = document.getElementById("sidebar-archived-row");
+          const archivedCountEl = document.getElementById("sidebar-archived-count");
+          if (archivedRow && archivedCountEl) {
+            const count = archivedList.length;
+            archivedCountEl.innerText = count;
+            archivedRow.style.display = count > 0 ? "flex" : "none";
+          }
+
+          const sortedContacts = Object.keys(threads).filter(id => {
+            const norm = normalizeUserId(id) || id.toLowerCase().trim();
+            return !archivedList.includes(norm);
+          }).sort((a, b) => threads[b].timestamp - threads[a].timestamp);
+
           allContactsCache = sortedContacts;
           renderSidebar(sortedContacts, threads);
         };
@@ -8303,7 +8573,7 @@
           </div>
           <div class="c-details">
             <div class="c-row-top">
-              <span class="c-name">${displayName}</span>
+              <span class="c-name">${displayName}${isChatLocked(id) ? ' 🔒' : ''}</span>
               <span class="c-time">${timeStr}</span>
             </div>
             <div class="c-row-bottom">
@@ -10290,9 +10560,16 @@
     // SELECT CONTACT
     async function selectContact(target) {
       try {
-        activeChatId = target.toLowerCase().trim();
+        const checkTarget = target.toLowerCase().trim();
+        const normTarget = normalizeUserId(checkTarget) || checkTarget;
+        if (isChatLocked(normTarget) && !unlockedChatsSession.has(normTarget)) {
+          promptUnlockChatPIN(normTarget);
+          return;
+        }
+
+        activeChatId = checkTarget;
+        updateChatDropdownText();
         unreadCounts[activeChatId] = 0;
-        const normTarget = normalizeUserId(activeChatId);
         if (normTarget) unreadCounts[normTarget] = 0;
         refreshSidebarContacts();
 
@@ -11446,6 +11723,9 @@
     }
 
     function endActiveCall(reason = "user_ended", notifyPeer = true) {
+      if (typeof stopScreenShare === "function") {
+        try { stopScreenShare(); } catch(e) {}
+      }
       isAcceptingCall = false;
       acceptingPeerId = null;
       stopCallTones();
@@ -11967,7 +12247,24 @@
 
         req.onsuccess = async () => {
           const allMsgs = req.result || [];
-          const msgs = allMsgs.filter(m => isSameUser(m.chatWith, activeChatId));
+          const disappearDuration = getDisappearingDuration(activeChatId);
+          const now = Date.now();
+
+          if (disappearDuration > 0) {
+            const noticePill = document.createElement("div");
+            noticePill.className = "disappear-notice-pill";
+            const labelStr = disappearDuration === 86400000 ? "24 hours" : (disappearDuration === 604800000 ? "7 days" : "90 days");
+            noticePill.innerHTML = `<span>⏱️ Messages in this chat disappear after ${labelStr}.</span>`;
+            box.appendChild(noticePill);
+          }
+
+          const msgs = allMsgs.filter(m => {
+            if (!isSameUser(m.chatWith, activeChatId)) return false;
+            if (disappearDuration > 0 && (now - m.timestamp > disappearDuration)) {
+              return false; // Purge expired
+            }
+            return true;
+          });
           msgs.sort((a, b) => a.timestamp - b.timestamp);
           for (const m of msgs) {
             let displayContent = m.content;
@@ -12579,6 +12876,399 @@
     // ==========================================
     // PHASE 2: ADVANCED MEDIA & INTERACTIVE VOICE
     // ==========================================
+
+    // ==========================================
+    // PHASE 3: IN-CALL SCREEN SHARING
+    // ==========================================
+    let screenShareStream = null;
+    let savedCamVideoTrack = null;
+
+    async function toggleCallScreenShare() {
+      if (!currentCall || !currentCall.pc) {
+        showToast("No active call connected.");
+        return;
+      }
+      const btn = document.getElementById("call-btn-share-screen");
+
+      if (screenShareStream) {
+        await stopScreenShare();
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        showToast("Screen sharing is not supported by your browser or environment.");
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: "always" },
+          audio: false
+        });
+        screenShareStream = stream;
+        const screenTrack = stream.getVideoTracks()[0];
+
+        screenTrack.onended = () => {
+          stopScreenShare();
+        };
+
+        const senders = currentCall.pc.getSenders();
+        const videoSender = senders.find(s => s.track && s.track.kind === "video");
+
+        if (videoSender) {
+          savedCamVideoTrack = videoSender.track;
+          await videoSender.replaceTrack(screenTrack);
+        } else {
+          currentCall.pc.addTrack(screenTrack, currentCall.localStream || stream);
+        }
+
+        const localVideo = document.getElementById("webrtc-local-video");
+        if (localVideo) {
+          localVideo.srcObject = stream;
+          localVideo.classList.remove("mirror-selfie");
+          localVideo.play().catch(() => {});
+        }
+
+        if (btn) {
+          btn.classList.add("active-on");
+          btn.title = "Stop Screen Sharing";
+        }
+        showCallHUDToast("Screen Sharing Active 📲");
+      } catch (err) {
+        console.warn("Screen share error:", err);
+        if (err.name !== "NotAllowedError") {
+          showToast("Screen share error: " + err.message);
+        }
+      }
+    }
+
+    async function stopScreenShare() {
+      const btn = document.getElementById("call-btn-share-screen");
+      if (screenShareStream) {
+        screenShareStream.getTracks().forEach(t => t.stop());
+        screenShareStream = null;
+      }
+      if (currentCall && currentCall.pc && savedCamVideoTrack) {
+        const senders = currentCall.pc.getSenders();
+        const videoSender = senders.find(s => s.track && s.track.kind === "video");
+        if (videoSender) {
+          await videoSender.replaceTrack(savedCamVideoTrack);
+        }
+        const localVideo = document.getElementById("webrtc-local-video");
+        if (localVideo && currentCall.localStream) {
+          localVideo.srcObject = currentCall.localStream;
+          localVideo.play().catch(() => {});
+        }
+        savedCamVideoTrack = null;
+      }
+      if (btn) {
+        btn.classList.remove("active-on");
+        btn.title = "Share Screen";
+      }
+      showCallHUDToast("Screen Sharing Stopped");
+    }
+
+    // ==========================================
+    // PHASE 4: PRIVACY & CHAT STORAGE
+    // ==========================================
+    const unlockedChatsSession = new Set();
+    let pendingUnlockChatId = null;
+    let pinInputBuffer = "";
+    let isSettingInitialPin = false;
+
+    // --- 1. CHAT LOCK WITH PIN ---
+    function getLockedChatsList() {
+      try {
+        return JSON.parse(localStorage.getItem("virgo_locked_chats") || "[]");
+      } catch(e) {
+        return [];
+      }
+    }
+
+    function isChatLocked(chatId) {
+      if (!chatId) return false;
+      const list = getLockedChatsList();
+      const norm = normalizeUserId(chatId) || chatId.toLowerCase().trim();
+      return list.includes(norm);
+    }
+
+    function promptUnlockChatPIN(chatId) {
+      pendingUnlockChatId = chatId;
+      pinInputBuffer = "";
+      updatePinDotsUI();
+
+      const savedPin = localStorage.getItem("virgo_app_pin");
+      isSettingInitialPin = !savedPin;
+
+      const titleEl = document.getElementById("pin-modal-title");
+      const subEl = document.getElementById("pin-modal-sub");
+      if (isSettingInitialPin) {
+        if (titleEl) titleEl.innerText = "Set Security PIN";
+        if (subEl) subEl.innerText = "Create a 4-digit PIN for your locked chats";
+      } else {
+        if (titleEl) titleEl.innerText = "Enter Security PIN";
+        if (subEl) subEl.innerText = "Unlock this protected conversation";
+      }
+
+      const modal = document.getElementById("chat-pin-modal");
+      if (modal) modal.style.display = "flex";
+    }
+
+    function closeChatPinModal() {
+      const modal = document.getElementById("chat-pin-modal");
+      if (modal) modal.style.display = "none";
+      pendingUnlockChatId = null;
+      pinInputBuffer = "";
+    }
+
+    function updatePinDotsUI() {
+      for (let i = 1; i <= 4; i++) {
+        const dot = document.getElementById(`pindot-${i}`);
+        if (dot) {
+          if (i <= pinInputBuffer.length) {
+            dot.classList.add("filled");
+          } else {
+            dot.classList.remove("filled");
+          }
+        }
+      }
+    }
+
+    function handlePinKey(digit) {
+      if (pinInputBuffer.length >= 4) return;
+      pinInputBuffer += digit;
+      updatePinDotsUI();
+
+      if (pinInputBuffer.length === 4) {
+        setTimeout(verifyOrSetPin, 150);
+      }
+    }
+
+    function handlePinBackspace() {
+      if (pinInputBuffer.length > 0) {
+        pinInputBuffer = pinInputBuffer.slice(0, -1);
+        updatePinDotsUI();
+      }
+    }
+
+    function verifyOrSetPin() {
+      const savedPin = localStorage.getItem("virgo_app_pin");
+      if (isSettingInitialPin) {
+        localStorage.setItem("virgo_app_pin", pinInputBuffer);
+        showToast("PIN set successfully! 🔒");
+        if (pendingUnlockChatId) {
+          unlockedChatsSession.add(pendingUnlockChatId);
+          const target = pendingUnlockChatId;
+          closeChatPinModal();
+          selectContact(target);
+        } else {
+          closeChatPinModal();
+        }
+        return;
+      }
+
+      if (pinInputBuffer === savedPin) {
+        if (pendingUnlockChatId) {
+          unlockedChatsSession.add(pendingUnlockChatId);
+          const target = pendingUnlockChatId;
+          closeChatPinModal();
+          selectContact(target);
+        } else {
+          closeChatPinModal();
+        }
+      } else {
+        // Shake error
+        const card = document.getElementById("pin-modal-card");
+        if (card) {
+          card.classList.add("pin-shake");
+          setTimeout(() => card.classList.remove("pin-shake"), 400);
+        }
+        pinInputBuffer = "";
+        updatePinDotsUI();
+        showToast("Incorrect PIN. Try again.");
+      }
+    }
+
+    function toggleLockCurrentChat() {
+      const menu = document.getElementById("chat-context-menu");
+      if (menu) menu.style.display = "none";
+      if (!activeChatId) return;
+
+      const norm = normalizeUserId(activeChatId) || activeChatId.toLowerCase().trim();
+      let list = getLockedChatsList();
+
+      if (list.includes(norm)) {
+        // Unlock permanently
+        list = list.filter(id => id !== norm);
+        localStorage.setItem("virgo_locked_chats", JSON.stringify(list));
+        unlockedChatsSession.delete(norm);
+        showToast("Chat unlocked! 🔓");
+      } else {
+        // Lock chat
+        const savedPin = localStorage.getItem("virgo_app_pin");
+        if (!savedPin) {
+          promptUnlockChatPIN(norm);
+          list.push(norm);
+          localStorage.setItem("virgo_locked_chats", JSON.stringify(list));
+          return;
+        }
+        list.push(norm);
+        localStorage.setItem("virgo_locked_chats", JSON.stringify(list));
+        showToast("Chat locked with PIN! 🔒");
+      }
+      refreshSidebarContacts();
+      updateChatDropdownText();
+    }
+
+    // --- 2. ARCHIVED CHATS ---
+    function getArchivedChatsList() {
+      try {
+        return JSON.parse(localStorage.getItem("virgo_archived_chats") || "[]");
+      } catch(e) {
+        return [];
+      }
+    }
+
+    function isChatArchived(chatId) {
+      if (!chatId) return false;
+      const list = getArchivedChatsList();
+      const norm = normalizeUserId(chatId) || chatId.toLowerCase().trim();
+      return list.includes(norm);
+    }
+
+    function toggleArchiveCurrentChat() {
+      const menu = document.getElementById("chat-context-menu");
+      if (menu) menu.style.display = "none";
+      if (!activeChatId) return;
+
+      const norm = normalizeUserId(activeChatId) || activeChatId.toLowerCase().trim();
+      let list = getArchivedChatsList();
+
+      if (list.includes(norm)) {
+        list = list.filter(id => id !== norm);
+        localStorage.setItem("virgo_archived_chats", JSON.stringify(list));
+        showToast("Chat unarchived! 📤");
+      } else {
+        list.push(norm);
+        localStorage.setItem("virgo_archived_chats", JSON.stringify(list));
+        showToast("Chat archived! 📥");
+      }
+      refreshSidebarContacts();
+      updateChatDropdownText();
+    }
+
+    async function openArchivedChatsModal() {
+      const modal = document.getElementById("archived-chats-modal");
+      const listContainer = document.getElementById("archived-chats-list");
+      if (!modal || !listContainer) return;
+
+      const archivedIds = getArchivedChatsList();
+      listContainer.innerHTML = "";
+
+      if (archivedIds.length === 0) {
+        listContainer.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px;">No archived chats.</div>`;
+      } else {
+        for (const id of archivedIds) {
+          const profile = await fetchUserProfile(id);
+          const name = (profile && profile.displayName) ? profile.displayName : (id.includes("@") ? id.split("@")[0] : id);
+          const avatar = (profile && profile.avatarUrl) ? profile.avatarUrl : `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=121b2a&color=f5c542`;
+
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;cursor:pointer;";
+          row.onclick = () => {
+            closeArchivedChatsModal();
+            selectContact(id);
+          };
+
+          row.innerHTML = `
+            <div style="display:flex;align-items:center;gap:10px;">
+              <img src="${avatar}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;">
+              <div>
+                <div style="font-size:13.5px;font-weight:600;color:#fff;">${name}</div>
+                <div style="font-size:11px;color:var(--text-muted);">${id}</div>
+              </div>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); unarchiveContact('${id}')" style="background:rgba(245,197,66,0.12);border:1px solid rgba(245,197,66,0.3);color:var(--virgo-gold-bright);border-radius:10px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;">Unarchive</button>
+          `;
+          listContainer.appendChild(row);
+        }
+      }
+
+      modal.style.display = "flex";
+    }
+
+    function closeArchivedChatsModal() {
+      const modal = document.getElementById("archived-chats-modal");
+      if (modal) modal.style.display = "none";
+    }
+
+    function unarchiveContact(id) {
+      let list = getArchivedChatsList();
+      list = list.filter(item => item !== id);
+      localStorage.setItem("virgo_archived_chats", JSON.stringify(list));
+      showToast("Chat unarchived! 📤");
+      openArchivedChatsModal();
+      refreshSidebarContacts();
+    }
+
+    // --- 3. DISAPPEARING MESSAGES ---
+    function getDisappearingDuration(chatId) {
+      if (!chatId) return 0;
+      const norm = normalizeUserId(chatId) || chatId.toLowerCase().trim();
+      return Number(localStorage.getItem("virgo_disappear_" + norm) || 0);
+    }
+
+    function openDisappearingMessagesModal() {
+      const menu = document.getElementById("chat-context-menu");
+      if (menu) menu.style.display = "none";
+      if (!activeChatId) return;
+
+      const curVal = getDisappearingDuration(activeChatId);
+      const radios = document.getElementsByName("disappear-timer");
+      radios.forEach(r => {
+        r.checked = (Number(r.value) === curVal);
+      });
+
+      const modal = document.getElementById("disappearing-messages-modal");
+      if (modal) modal.style.display = "flex";
+    }
+
+    function closeDisappearingMessagesModal() {
+      const modal = document.getElementById("disappearing-messages-modal");
+      if (modal) modal.style.display = "none";
+    }
+
+    function saveDisappearingMessagesSetting() {
+      if (!activeChatId) return;
+      const norm = normalizeUserId(activeChatId) || activeChatId.toLowerCase().trim();
+      const radios = document.getElementsByName("disappear-timer");
+      let selectedVal = 0;
+      radios.forEach(r => {
+        if (r.checked) selectedVal = Number(r.value);
+      });
+
+      localStorage.setItem("virgo_disappear_" + norm, selectedVal);
+      closeDisappearingMessagesModal();
+
+      if (selectedVal > 0) {
+        showToast("Disappearing messages turned ON ⏱️");
+      } else {
+        showToast("Disappearing messages turned OFF");
+      }
+      loadChatHistory();
+    }
+
+    function updateChatDropdownText() {
+      if (!activeChatId) return;
+      const lockText = document.getElementById("dropdown-lock-chat-text");
+      if (lockText) {
+        lockText.innerText = isChatLocked(activeChatId) ? "Unlock Chat (Remove PIN)" : "Lock Chat (PIN)";
+      }
+      const archiveText = document.getElementById("dropdown-archive-chat-text");
+      if (archiveText) {
+        archiveText.innerText = isChatArchived(activeChatId) ? "Unarchive Chat" : "Archive Chat";
+      }
+    }
 
     // 1. Voice Note Variable Speed Controller
     function toggleAudioSpeed(btn, audioId) {

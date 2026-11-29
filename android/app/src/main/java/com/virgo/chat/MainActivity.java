@@ -487,7 +487,7 @@ public class MainActivity extends BridgeActivity {
 
                     android.content.SharedPreferences sp = getSharedPreferences("virgo_prefs", MODE_PRIVATE);
                     String lastVer = sp.getString("last_apk_version", "");
-                    String currentVer = "v2.13.0";
+                    String currentVer = "v2.14.0";
                     if (!currentVer.equals(lastVer)) {
                         webView.clearCache(true);
                         sp.edit().putString("last_apk_version", currentVer).apply();
@@ -694,7 +694,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.13.0";
+                            return "v2.14.0";
                         }
 
                         @JavascriptInterface
