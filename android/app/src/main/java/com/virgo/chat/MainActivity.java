@@ -685,7 +685,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.11.18";
+                            return "v2.11.19";
                         }
 
                         @JavascriptInterface
@@ -732,6 +732,48 @@ public class MainActivity extends BridgeActivity {
                         @JavascriptInterface
                         public boolean isForeground() {
                             return isAppInForeground;
+                        }
+
+                        @JavascriptInterface
+                        public boolean toggleSpeakerphone() {
+                            try {
+                                if (mAudioManager == null) {
+                                    mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                }
+                                if (mAudioManager != null) {
+                                    boolean newState = !mAudioManager.isSpeakerphoneOn();
+                                    mAudioManager.setSpeakerphoneOn(newState);
+                                    Log.d(TAG, "Speakerphone toggled -> " + newState);
+                                    return newState;
+                                }
+                            } catch (Exception e) {
+                                Log.e(TAG, "toggleSpeakerphone error: " + e.getMessage());
+                            }
+                            return false;
+                        }
+
+                        @JavascriptInterface
+                        public boolean isSpeakerphoneOn() {
+                            try {
+                                if (mAudioManager == null) {
+                                    mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                }
+                                return mAudioManager != null && mAudioManager.isSpeakerphoneOn();
+                            } catch (Exception e) {
+                                return false;
+                            }
+                        }
+
+                        @JavascriptInterface
+                        public void setSpeakerphone(boolean on) {
+                            try {
+                                if (mAudioManager == null) {
+                                    mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                }
+                                if (mAudioManager != null) {
+                                    mAudioManager.setSpeakerphoneOn(on);
+                                }
+                            } catch (Exception ignored) {}
                         }
 
                         @JavascriptInterface
