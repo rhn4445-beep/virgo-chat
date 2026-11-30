@@ -20,6 +20,9 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.MediaStore;
+import android.content.ContentValues;
+import java.io.OutputStream;
+import android.webkit.MimeTypeMap;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
@@ -694,7 +697,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.14.0";
+                            return "v2.14.1";
                         }
 
                         @JavascriptInterface
@@ -897,33 +900,96 @@ public class MainActivity extends BridgeActivity {
                             runOnUiThread(() -> {
                                 try {
                                     byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-                                    File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                                    if (!dir.exists()) dir.mkdirs();
-                                    String safeName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : "virgo_file";
-                                    File destFile = new File(dir, safeName);
-                                    int count = 1;
-                                    while (destFile.exists()) {
-                                        String nameNoExt = safeName;
-                                        String ext = "";
-                                        int dotIdx = safeName.lastIndexOf('.');
-                                        if (dotIdx > 0) {
-                                            nameNoExt = safeName.substring(0, dotIdx);
-                                            ext = safeName.substring(dotIdx);
+                                    String safeName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : ("virgo_" + System.currentTimeMillis());
+                                    String finalMime = (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.equals("application/octet-stream"))
+                                        ? mimeType
+                                        : getMimeTypeFromFileName(safeName);
+
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        ContentValues values = new ContentValues();
+                                        values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                                        values.put(MediaStore.Downloads.MIME_TYPE, finalMime);
+                                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Virgo");
+                                        values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                                        Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                                        Uri itemUri = getContentResolver().insert(collection, values);
+                                        if (itemUri != null) {
+                                            try (OutputStream os = getContentResolver().openOutputStream(itemUri)) {
+                                                if (os != null) {
+                                                    os.write(bytes);
+                                                    os.flush();
+                                                }
+                                            }
+                                            values.clear();
+                                            values.put(MediaStore.Downloads.IS_PENDING, 0);
+                                            getContentResolver().update(itemUri, values, null, null);
+                                            Toast.makeText(getApplicationContext(), "Saved to Downloads: " + safeName, Toast.LENGTH_LONG).show();
+                                            Log.d(TAG, "File successfully saved via MediaStore: " + itemUri);
+                                        } else {
+                                            throw new Exception("MediaStore failed to create entry");
                                         }
-                                        destFile = new File(dir, nameNoExt + "_" + count + ext);
-                                        count++;
+                                    } else {
+                                        // Legacy Android 9 and below
+                                        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Virgo");
+                                        if (!dir.exists()) dir.mkdirs();
+                                        File destFile = new File(dir, safeName);
+                                        int count = 1;
+                                        while (destFile.exists()) {
+                                            String nameNoExt = safeName;
+                                            String ext = "";
+                                            int dotIdx = safeName.lastIndexOf('.');
+                                            if (dotIdx > 0) {
+                                                nameNoExt = safeName.substring(0, dotIdx);
+                                                ext = safeName.substring(dotIdx);
+                                            }
+                                            destFile = new File(dir, nameNoExt + "_" + count + ext);
+                                            count++;
+                                        }
+                                        try (FileOutputStream fos = new FileOutputStream(destFile)) {
+                                            fos.write(bytes);
+                                            fos.flush();
+                                        }
+                                        MediaScannerConnection.scanFile(getApplicationContext(), new String[]{destFile.getAbsolutePath()}, new String[]{finalMime}, null);
+                                        Toast.makeText(getApplicationContext(), "Saved to Downloads: " + destFile.getName(), Toast.LENGTH_LONG).show();
+                                        Log.d(TAG, "File saved to legacy downloads: " + destFile.getAbsolutePath());
                                     }
-                                    try (FileOutputStream fos = new FileOutputStream(destFile)) {
-                                        fos.write(bytes);
-                                        fos.flush();
-                                    }
-                                    String finalMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
-                                    MediaScannerConnection.scanFile(getApplicationContext(), new String[]{destFile.getAbsolutePath()}, new String[]{finalMime}, null);
-                                    Toast.makeText(getApplicationContext(), "Saved to Downloads: " + destFile.getName(), Toast.LENGTH_LONG).show();
-                                    Log.d(TAG, "File successfully saved to Downloads: " + destFile.getAbsolutePath());
                                 } catch (Exception e) {
                                     Log.e(TAG, "Failed saving file to downloads: " + e.getMessage(), e);
                                     Toast.makeText(getApplicationContext(), "Failed saving file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                }
+                            });
+                        }
+
+                        @JavascriptInterface
+                        public void openFileNative(String fileName, String base64Data, String mimeType) {
+                            runOnUiThread(() -> {
+                                try {
+                                    byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                                    File sharedDir = new File(getCacheDir(), "shared_files");
+                                    if (!sharedDir.exists()) sharedDir.mkdirs();
+                                    String safeName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : "virgo_file";
+                                    File targetFile = new File(sharedDir, safeName);
+                                    try (FileOutputStream fos = new FileOutputStream(targetFile)) {
+                                        fos.write(bytes);
+                                        fos.flush();
+                                    }
+
+                                    Uri uri = FileProvider.getUriForFile(getApplicationContext(), getPackageName() + ".fileprovider", targetFile);
+                                    String finalMime = (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.equals("application/octet-stream"))
+                                        ? mimeType
+                                        : getMimeTypeFromFileName(safeName);
+
+                                    Intent intent = new Intent(Intent.ACTION_VIEW);
+                                    intent.setDataAndType(uri, finalMime);
+                                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    Intent chooser = Intent.createChooser(intent, "Open " + safeName);
+                                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    startActivity(chooser);
+                                    Log.d(TAG, "Opened file via FileProvider intent: " + targetFile.getAbsolutePath() + " (" + finalMime + ")");
+                                } catch (Exception e) {
+                                    Log.e(TAG, "openFileNative error: " + e.getMessage(), e);
+                                    Toast.makeText(getApplicationContext(), "Cannot open file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                                 }
                             });
                         }
@@ -958,6 +1024,17 @@ public class MainActivity extends BridgeActivity {
                 Log.e(TAG, "Error in setupWebViewAndBridge: " + e.getMessage(), e);
             }
         });
+    }
+
+    private static String getMimeTypeFromFileName(String fileName) {
+        if (fileName == null) return "*/*";
+        String ext = MimeTypeMap.getFileExtensionFromUrl(fileName);
+        if (ext == null || ext.isEmpty()) {
+            int dot = fileName.lastIndexOf('.');
+            if (dot >= 0) ext = fileName.substring(dot + 1).toLowerCase();
+        }
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext != null ? ext.toLowerCase() : "");
+        return (type != null && !type.trim().isEmpty()) ? type : "*/*";
     }
 
     private void requestAppPermissions() {

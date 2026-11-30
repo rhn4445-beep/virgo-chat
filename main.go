@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v2.14.0"
+var serverBuildTime = "v2.14.1"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1399,6 +1399,11 @@ func (h *Hub) storePendingMessage(msgID, from, to string, raw []byte) {
 	}
 
 	go func(targetUser, fromUser string) {
+		// Only send WebPush if recipient has NO active WebSocket connection
+		if len(h.findClients(targetUser)) > 0 {
+			return
+		}
+
 		var subJSON string
 		err := h.db.QueryRow(`SELECT subscription FROM push_subscriptions WHERE user_id = ?;`, targetUser).Scan(&subJSON)
 		if err != nil {
@@ -2010,6 +2015,12 @@ func main() {
 	uploadsHandler := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	http.HandleFunc("/uploads/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "*")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		uploadsHandler.ServeHTTP(w, r)
 	})
 

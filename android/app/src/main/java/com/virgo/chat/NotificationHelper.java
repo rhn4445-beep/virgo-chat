@@ -102,18 +102,41 @@ public class NotificationHelper {
         }
     }
 
-    public static synchronized boolean shouldNotifyMessage(String msgId) {
-        if (msgId == null || msgId.trim().isEmpty()) {
-            return true;
-        }
+    public static synchronized boolean shouldNotifyMessage(String msgId, String sender, String message) {
         long now = System.currentTimeMillis();
-        Long lastTime = notifiedMessages.get(msgId);
-        if (lastTime != null && (now - lastTime) < 30000) { // 30s debounce per unique message ID
-            Log.d(TAG, "Suppressed duplicate notification for msgId: " + msgId);
-            return false;
+        // 1. Check msgId debounce if present
+        if (msgId != null && !msgId.trim().isEmpty()) {
+            String cleanId = msgId.trim();
+            Long lastTime = notifiedMessages.get(cleanId);
+            if (lastTime != null && (now - lastTime) < 30000) {
+                Log.d(TAG, "Suppressed duplicate notification for msgId: " + cleanId);
+                return false;
+            }
+            notifiedMessages.put(cleanId, now);
         }
-        notifiedMessages.put(msgId, now);
+
+        // 2. Check composite key debounce (sender + "::" + snippet) to prevent duplicate triggers
+        String cleanSender = sender != null ? sender.trim().toLowerCase() : "";
+        String cleanSnippet = message != null ? message.trim() : "";
+        if (!cleanSender.isEmpty()) {
+            String compositeKey = cleanSender + "::" + (cleanSnippet.length() > 50 ? cleanSnippet.substring(0, 50) : cleanSnippet);
+            Long lastTime = notifiedMessages.get(compositeKey);
+            if (lastTime != null && (now - lastTime) < 15000) {
+                Log.d(TAG, "Suppressed duplicate notification for content: " + compositeKey);
+                return false;
+            }
+            notifiedMessages.put(compositeKey, now);
+        }
+
+        // Clean up old entries if map grows
+        if (notifiedMessages.size() > 500) {
+            notifiedMessages.entrySet().removeIf(e -> (now - e.getValue()) > 60000);
+        }
         return true;
+    }
+
+    public static synchronized boolean shouldNotifyMessage(String msgId) {
+        return shouldNotifyMessage(msgId, null, null);
     }
 
     public static void createNotificationChannel(Context context) {
@@ -149,7 +172,7 @@ public class NotificationHelper {
     }
 
     public static void postMessageNotification(Context context, String msgId, String sender, String message) {
-        if (!shouldNotifyMessage(msgId)) {
+        if (!shouldNotifyMessage(msgId, sender, message)) {
             return;
         }
 
@@ -177,25 +200,6 @@ public class NotificationHelper {
                 intent,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
             );
-
-            // Device physical vibration
-            try {
-                Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
-                if (vibrator != null && vibrator.hasVibrator()) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0, 250, 150, 250}, -1));
-                    } else {
-                        vibrator.vibrate(new long[]{0, 250, 150, 250}, -1);
-                    }
-                }
-            } catch (Exception ignored) {}
-
-            // Notification ringtone
-            try {
-                Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                Ringtone ringtone = RingtoneManager.getRingtone(context.getApplicationContext(), soundUri);
-                if (ringtone != null) ringtone.play();
-            } catch (Exception ignored) {}
 
             Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
 
@@ -234,11 +238,9 @@ public class NotificationHelper {
             NotificationManager notificationManager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (notificationManager != null) {
                 android.app.Notification builtNotif = builder.build();
-                // Post both with and without tag so any cancellation method succeeds!
-                notificationManager.notify(notifId, builtNotif);
+                // Post exactly ONCE with senderTag so exactly 1 notification is created/updated in the tray!
                 notificationManager.notify(senderTag, notifId, builtNotif);
-                notificationManager.notify("msg_" + normSender, notifId, builtNotif);
-                Log.d(TAG, "✅ Posted notification [id=" + notifId + ", tag=" + senderTag + ", from=" + sender + "] with app logo");
+                Log.d(TAG, "✅ Posted single notification [id=" + notifId + ", tag=" + senderTag + ", from=" + sender + "] with app logo");
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error posting notification: " + t.getMessage(), t);

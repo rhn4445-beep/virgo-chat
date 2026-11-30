@@ -3635,6 +3635,16 @@
       justify-content: center;
       flex-shrink: 0;
       color: var(--virgo-gold-bright);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .file-card-dl-icon:hover {
+      background: rgba(245, 197, 66, 0.25);
+      transform: scale(1.1);
+      box-shadow: 0 0 10px rgba(245, 197, 66, 0.4);
+    }
+    .file-card-dl-icon:active {
+      transform: scale(0.95);
     }
     .file-card-dl-icon svg { width: 17px; height: 17px; fill: currentColor; }
 
@@ -5899,7 +5909,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = "v2.14.0";
+    let activeClientVersion = "v2.14.1";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -6628,7 +6638,18 @@
     });
 
     // NOTIFICATION & VIBRATION (Deduplicated with message ID)
+    const seenNotificationIds = new Set();
+
     function triggerDeviceNotification(senderId, snippet, msgId) {
+      if (msgId) {
+        if (seenNotificationIds.has(msgId)) return;
+        seenNotificationIds.add(msgId);
+        if (seenNotificationIds.size > 200) {
+          const first = seenNotificationIds.values().next().value;
+          seenNotificationIds.delete(first);
+        }
+      }
+
       const title = "Virgo";
       const cleanSnippet = (snippet || "New message").replace(/<[^>]*>?/gm, '').substring(0, 100);
       const body = `${senderId}: ${cleanSnippet}`;
@@ -6638,9 +6659,6 @@
         try {
           if (typeof window.AndroidNative.showNotification === "function") {
             window.AndroidNative.showNotification(senderId, cleanSnippet, msgId || "");
-          }
-          if (typeof window.AndroidNative.vibrate === "function") {
-            window.AndroidNative.vibrate(250);
           }
         } catch(e) {
           console.warn("AndroidNative error:", e);
@@ -6660,16 +6678,19 @@
               icon: '/icon.png?v=celestial',
               badge: '/icon.png?v=celestial',
               vibrate: [200, 100, 200],
+              tag: msgId || senderId,
+              renotify: true,
               data: { url: '/' }
             });
           }
         }).catch(() => {});
+        return; // Early return! Avoid executing desktop fallback duplicate notification
       }
 
-      // 4. Desktop browser fallback
+      // 4. Desktop browser fallback (only if Service Worker is not available)
       if ("Notification" in window && Notification.permission === "granted") {
         try {
-          new Notification(title, { body: body, icon: "icon.png?v=celestial" });
+          new Notification(title, { body: body, icon: "icon.png?v=celestial", tag: msgId || senderId });
         } catch(e) {}
       }
     }
@@ -6683,16 +6704,14 @@
 
     // AUDIO CHIME & VIBRATION
     function playMessageChime() {
-      // Native haptic & chime in Android APK
+      // Native chime in Android APK
       if (window.AndroidNative) {
         try {
-          if (typeof window.AndroidNative.vibrate === "function") {
-            window.AndroidNative.vibrate(250);
-          }
           if (typeof window.AndroidNative.playChime === "function") {
             window.AndroidNative.playChime();
           }
         } catch(e) {}
+        return;
       }
 
       try {
@@ -8216,6 +8235,49 @@
         }
       },
 
+      // Open / View file (Native intent on Android, or new tab on Web)
+      async openFile(keyOrUrl, fileName, mimeType) {
+        try {
+          let blob = null;
+          const local = await VirgoStorage.getMedia(keyOrUrl);
+          if (local && local.blob) {
+            blob = local.blob;
+          } else if (keyOrUrl) {
+            const fetchUrl = keyOrUrl.startsWith("/") ? (BACKEND_BASE + keyOrUrl) : keyOrUrl;
+            const res = await fetch(fetchUrl);
+            if (res.ok) blob = await res.blob();
+          }
+
+          const safeName = fileName || extractFileName(keyOrUrl) || "virgo_document";
+          const safeMime = mimeType || (blob && blob.type) || "application/octet-stream";
+
+          if (blob && window.AndroidNative && typeof window.AndroidNative.openFileNative === "function") {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const base64 = reader.result.split(",")[1];
+              window.AndroidNative.openFileNative(safeName, base64, safeMime);
+            };
+            reader.readAsDataURL(blob);
+            return;
+          }
+
+          // In browser / Web fallback
+          if (blob) {
+            const blobUrl = URL.createObjectURL(blob);
+            window.open(blobUrl, "_blank");
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+          } else if (keyOrUrl) {
+            const targetUrl = keyOrUrl.startsWith("/") ? (BACKEND_BASE + keyOrUrl) : keyOrUrl;
+            window.open(targetUrl, "_blank");
+          } else {
+            alert("File is not ready yet. Please try again.");
+          }
+        } catch (err) {
+          console.error("openFile error:", err);
+          alert("Open failed: " + err.message);
+        }
+      },
+
       // Save to device Downloads / Files
       async saveFileToDevice(keyOrUrl, fileName, mimeType) {
         try {
@@ -8229,13 +8291,24 @@
             if (res.ok) blob = await res.blob();
           }
 
+          const safeName = fileName || extractFileName(keyOrUrl) || "virgo_download";
+          const safeMime = mimeType || (blob && blob.type) || "application/octet-stream";
+
           if (!blob) {
+            if (keyOrUrl) {
+              const fetchUrl = keyOrUrl.startsWith("/") ? (BACKEND_BASE + keyOrUrl) : keyOrUrl;
+              const a = document.createElement("a");
+              a.href = fetchUrl;
+              a.download = safeName;
+              a.target = "_blank";
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              return;
+            }
             alert("File not ready yet. Please try again.");
             return;
           }
-
-          const safeName = fileName || extractFileName(keyOrUrl) || "virgo_download";
-          const safeMime = mimeType || blob.type || "application/octet-stream";
 
           if (window.AndroidNative && typeof window.AndroidNative.saveFileToDownloads === "function") {
             const reader = new FileReader();
@@ -12670,7 +12743,9 @@
             }));
           }
         }
-        triggerDeviceNotification(senderId, text, safeMsgId);
+        if (!isVisibleInActiveChat) {
+          triggerDeviceNotification(senderId, text, safeMsgId);
+        }
       }
     }
 
@@ -12783,7 +12858,9 @@
         if (mediaType === "audio") mediaLabel = "Voice note";
         else if (mediaType === "video") mediaLabel = "Video";
         else if (mediaType === "file") mediaLabel = "Document: " + fileName;
-        triggerDeviceNotification(senderId, mediaLabel, safeMsgId);
+        if (!isVisibleInActiveChat) {
+          triggerDeviceNotification(senderId, mediaLabel, safeMsgId);
+        }
       }
     }
 
@@ -13817,6 +13894,26 @@
       triggerDeviceNotification(senderId, "① View Once Media", safeMsgId);
     }
 
+    window.virgoFileStore = window.virgoFileStore || new Map();
+
+    function openFileByMsgId(msgId) {
+      const fileData = window.virgoFileStore && window.virgoFileStore.get(msgId);
+      if (fileData) {
+        VirgoStorage.openFile(fileData.url, fileData.fileName, fileData.mimeType);
+      } else {
+        alert("File information is not available.");
+      }
+    }
+
+    function saveFileByMsgId(msgId) {
+      const fileData = window.virgoFileStore && window.virgoFileStore.get(msgId);
+      if (fileData) {
+        VirgoStorage.saveFileToDevice(fileData.url, fileData.fileName, fileData.mimeType);
+      } else {
+        alert("File information is not available.");
+      }
+    }
+
     function displayMessage(content, direction, msgId, mediaType, timestamp, status, fileName, fileSize, extra = {}) {
       const box = document.getElementById("messages-viewport");
       if (!box) return;
@@ -13874,13 +13971,15 @@
           </div>
         `;
       } else if (mediaType === "image") {
+        window.virgoFileStore = window.virgoFileStore || new Map();
+        window.virgoFileStore.set(msgId, { url: content, fileName: safeName, mimeType: 'image/jpeg' });
         div.innerHTML = `
           ${actionTriggerBtn}
           ${forwardHeader}
           ${quoteHtml}
           <div class="media-container image-wrap">
             <img id="img-${msgId}" src="${content}" onclick="openImageModal(this.src, '${msgId}', '${safeName}')" alt="Photo" loading="lazy">
-            <button class="media-save-floating-btn" onclick="event.stopPropagation(); VirgoStorage.saveFileToDevice('${content}', '${safeName}', 'image/jpeg')" title="Save image to device">
+            <button class="media-save-floating-btn" onclick="event.stopPropagation(); saveFileByMsgId('${msgId}')" title="Save image to device">
               <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
             </button>
           </div>
@@ -13892,6 +13991,8 @@
           </div>
         `;
       } else if (mediaType === "video") {
+        window.virgoFileStore = window.virgoFileStore || new Map();
+        window.virgoFileStore.set(msgId, { url: content, fileName: safeName, mimeType: 'video/mp4' });
         div.innerHTML = `
           ${actionTriggerBtn}
           ${forwardHeader}
@@ -13899,7 +14000,7 @@
           <div class="media-container video-wrap">
             <video id="vid-${msgId}" controls src="${content}" preload="metadata" style="max-width:100%;border-radius:12px;display:block;margin-bottom:4px;"></video>
             <div class="media-save-action-bar">
-              <button class="media-save-pill" onclick="VirgoStorage.saveFileToDevice('${content}', '${safeName}', 'video/mp4')">
+              <button class="media-save-pill" onclick="saveFileByMsgId('${msgId}')">
                 <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                 <span>Save Video</span>
               </button>
@@ -14066,17 +14167,19 @@
         }
       } else if (mediaType === "file") {
         const ext = safeName.includes('.') ? safeName.split('.').pop().toUpperCase() : 'FILE';
+        window.virgoFileStore = window.virgoFileStore || new Map();
+        window.virgoFileStore.set(msgId, { url: content, fileName: safeName, size: formattedSize, mimeType: 'application/octet-stream' });
         div.innerHTML = `
           ${actionTriggerBtn}
           ${forwardHeader}
           ${quoteHtml}
-          <div class="file-card-bubble" onclick="VirgoStorage.saveFileToDevice('${content}', '${safeName}', 'application/octet-stream')">
+          <div class="file-card-bubble" onclick="openFileByMsgId('${msgId}')">
             <div class="file-badge-icon">${ext.slice(0, 4)}</div>
             <div class="file-card-details">
-              <div class="file-card-name" title="${safeName}">${safeName}</div>
-              <div class="file-card-sub">${formattedSize ? formattedSize + ' • ' : ''}Tap to Save / Download</div>
+              <div class="file-card-name" title="${escapeHtml(safeName)}">${escapeHtml(safeName)}</div>
+              <div class="file-card-sub">${formattedSize ? formattedSize + ' • ' : ''}Tap to Open</div>
             </div>
-            <div class="file-card-dl-icon">
+            <div class="file-card-dl-icon" onclick="event.stopPropagation(); saveFileByMsgId('${msgId}')" title="Save to Downloads">
               <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
             </div>
           </div>

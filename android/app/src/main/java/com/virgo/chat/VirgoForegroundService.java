@@ -291,9 +291,9 @@ public class VirgoForegroundService extends Service {
                         NotificationHelper.cancelCallNotification(this);
                         NotificationHelper.postMissedCallNotification(this, from, text);
                     } else {
-                        // Post heads-up notification if app is in background OR user is viewing a different chat
-                        boolean inForegroundWithSameUser = isActivityInForeground && MainActivity.currentOpenChat != null && isSameUserId(MainActivity.currentOpenChat, from);
-                        if (!inForegroundWithSameUser) {
+                        // Background poller only posts OS notifications when the app is in the background!
+                        // When the app is in foreground, WebSocket handles in-app presentation directly.
+                        if (!isActivityInForeground) {
                             NotificationHelper.postMessageNotification(this, msgId, from, text);
                         }
                     }
@@ -305,7 +305,9 @@ public class VirgoForegroundService extends Service {
     }
 
     public void postMessageNotification(String sender, String message) {
-        NotificationHelper.postMessageNotification(this, null, sender, message);
+        if (!isActivityInForeground) {
+            NotificationHelper.postMessageNotification(this, null, sender, message);
+        }
     }
 
     @Override
