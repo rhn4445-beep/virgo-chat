@@ -73,6 +73,27 @@ object VirgoApiClient {
         }
     }
 
+    suspend fun loginWithPhoneEmailJson(userJsonUrl: String): AuthResult = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("user_json_url", userJsonUrl.trim())
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/auth/phone-email-json").post(body).build()
+            httpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) return@withContext AuthResult(false, error = raw.ifBlank { "HTTP ${res.code}" })
+                val json = JSONObject(raw)
+                AuthResult(
+                    ok = true,
+                    userId = json.optString("userId", ""),
+                    token = json.optString("token", "")
+                )
+            }
+        } catch (e: Exception) {
+            AuthResult(false, error = e.message ?: "Phone verification failed")
+        }
+    }
+
     suspend fun loginWithPhoneEmailToken(accessToken: String): AuthResult = withContext(Dispatchers.IO) {
         try {
             val body = JSONObject().apply {

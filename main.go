@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.7.1"
+var serverBuildTime = "v3.7.2"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -464,6 +464,61 @@ func issuePhoneSession(db *sql.DB, fullPhone string) string {
 	         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
 		fullPhone, token, now)
 	return token
+}
+
+func handlePhoneEmailJson(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		var req struct {
+			UserJsonURL string `json:"user_json_url"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid JSON", http.StatusBadRequest)
+			return
+		}
+		u := strings.TrimSpace(req.UserJsonURL)
+		if u == "" || !strings.HasPrefix(u, "https://user.phone.email/") {
+			http.Error(w, "Invalid user_json_url", http.StatusBadRequest)
+			return
+		}
+		client := &http.Client{Timeout: 10 * time.Second}
+		resp, err := client.Get(u)
+		if err != nil {
+			http.Error(w, "Failed to verify phone token", http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		var data struct {
+			CountryCode string `json:"user_country_code"`
+			PhoneNumber string `json:"user_phone_number"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+			http.Error(w, "Invalid verification payload", http.StatusBadGateway)
+			return
+		}
+		fullPhone := strings.TrimSpace(data.CountryCode) + strings.TrimSpace(data.PhoneNumber)
+		if !strings.HasPrefix(fullPhone, "+") && fullPhone != "" {
+			fullPhone = "+" + fullPhone
+		}
+		if fullPhone == "" {
+			http.Error(w, "Phone number not returned", http.StatusBadRequest)
+			return
+		}
+		token := issuePhoneSession(db, fullPhone)
+		log.Printf("📱 Verified Phone.Email JSON login: %s", fullPhone)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"ok":     true,
+			"userId": fullPhone,
+			"token":  token,
+		})
+	}
 }
 
 func handlePhoneEmailToken(db *sql.DB) http.HandlerFunc {
@@ -2119,6 +2174,7 @@ func main() {
 	http.HandleFunc("/api/auth/phone-login", handleAuthPhoneLogin(db))
 	http.HandleFunc("/api/auth/phone-email-callback", handlePhoneEmailCallback(db))
 	http.HandleFunc("/api/auth/phone-email-token", handlePhoneEmailToken(db))
+	http.HandleFunc("/api/auth/phone-email-json", handlePhoneEmailJson(db))
 	http.HandleFunc("/api/auth/login", handleAuthRegisterOrLogin(db))
 	http.HandleFunc("/api/auth/check", handleAuthCheckUser(db))
 	http.HandleFunc("/auth/google", handleGoogleAuth(db))
