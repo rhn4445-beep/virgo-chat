@@ -129,6 +129,7 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     val peer = selectedPeer
+                    val starredMessages by db.messageDao().observeStarred().collectAsState(initial = emptyList())
                     if (peer == null) {
                         val contacts by db.contactDao().observeAll().collectAsState(initial = emptyList())
                         val callLogs by db.callLogDao().observeAll().collectAsState(initial = emptyList())
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
                             connectionState = connState,
                             contacts = contacts,
                             callLogs = callLogs,
+                            starredMessages = starredMessages,
                             savedLockPin = savedLockPin,
                             onSaveLockPin = { pin ->
                                 savedLockPin = pin
@@ -180,6 +182,7 @@ class MainActivity : ComponentActivity() {
                         ChatScreen(
                             peerId = peer,
                             contact = contact,
+                            allContacts = contacts,
                             messages = messages,
                             isPeerTyping = typingPeer.equals(peer, ignoreCase = true),
                             onBack = { selectedPeer = null },
@@ -238,6 +241,21 @@ class MainActivity : ComponentActivity() {
                             },
                             onToggleStar = { m ->
                                 lifecycleScope.launch { db.messageDao().setStarred(m.id, !m.isStarred) }
+                            },
+                            onForwardMessage = { m, targetPeer ->
+                                lifecycleScope.launch {
+                                    if (m.mediaType != null) {
+                                        wsManager.sendMediaMessage(
+                                            toUserId = targetPeer,
+                                            remoteUrl = m.content,
+                                            mediaType = m.mediaType,
+                                            fileName = m.fileName ?: "file",
+                                            fileSize = m.fileSize
+                                        )
+                                    } else {
+                                        wsManager.sendTextMessage(targetPeer, m.content)
+                                    }
+                                }
                             },
                             onEditMessage = { msgId, newText ->
                                 lifecycleScope.launch { wsManager.editMessage(peer, msgId, newText) }

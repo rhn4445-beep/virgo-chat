@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -81,6 +82,7 @@ import java.util.*
 fun ChatScreen(
     peerId: String,
     contact: ContactEntity?,
+    allContacts: List<ContactEntity>,
     messages: List<MessageEntity>,
     isPeerTyping: Boolean,
     onBack: () -> Unit,
@@ -96,6 +98,7 @@ fun ChatScreen(
     onOpenViewOnce: (String) -> Unit,
     onSendReaction: (String, String) -> Unit,
     onToggleStar: (MessageEntity) -> Unit,
+    onForwardMessage: (MessageEntity, String) -> Unit,
     onEditMessage: (String, String) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onSetDisappearMs: (Long) -> Unit,
@@ -110,6 +113,7 @@ fun ChatScreen(
     var lightboxCanSave by remember { mutableStateOf(true) }
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var editTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var forwardTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var actionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var showStickers by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
@@ -607,6 +611,19 @@ fun ChatScreen(
                         Spacer(Modifier.width(10.dp))
                         Text(if (act.isStarred) "Unstar message" else "Star message", color = VirgoText, fontSize = 15.sp)
                     }
+                    if (!act.isDeleted && (act.mediaType == null || act.mediaType == "image" || act.mediaType == "file" || act.mediaType == "audio")) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                forwardTarget = act
+                                actionTarget = null
+                            }.padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = VirgoGold)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Forward message", color = VirgoText, fontSize = 15.sp)
+                        }
+                    }
                     if (act.direction == "sent" && !act.isDeleted) {
                         if (act.mediaType == null) {
                             Row(
@@ -637,6 +654,38 @@ fun ChatScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { actionTarget = null }) { Text("Close", color = VirgoMuted) } }
+        )
+    }
+
+    val fwd = forwardTarget
+    if (fwd != null) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { forwardTarget = null },
+            title = { Text("Forward to...", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                if (allContacts.isEmpty()) {
+                    Text("No contacts available", color = VirgoMuted)
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                        items(allContacts, key = { it.userId }) { c ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onForwardMessage(fwd, c.userId)
+                                        forwardTarget = null
+                                        Toast.makeText(context, "Forwarded to ${c.userId}", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 8.dp)
+                            ) {
+                                Text(c.displayName.ifBlank { c.userId }, color = VirgoText, fontSize = 15.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { forwardTarget = null }) { Text("Cancel", color = VirgoMuted) } }
         )
     }
 

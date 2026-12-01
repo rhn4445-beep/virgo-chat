@@ -3,10 +3,14 @@ package com.virgo.chat.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
@@ -23,10 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.virgo.chat.data.local.MessageEntity
 import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +49,7 @@ import org.json.JSONObject
 fun SettingsScreen(
     myUserId: String,
     connectionState: String,
+    starredMessages: List<MessageEntity>,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -48,15 +57,51 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var displayName by remember { mutableStateOf(myUserId) }
     var aboutText by remember { mutableStateOf("Hey there! I am using Virgo ✦") }
+    var avatarUrl by remember { mutableStateOf("") }
     var editingProfile by remember { mutableStateOf(false) }
+    var showStarred by remember { mutableStateOf(false) }
     var saveMsg by remember { mutableStateOf("") }
     var checkingUpdate by remember { mutableStateOf(false) }
+
+    suspend fun pushProfile(name: String, about: String, avatar: String) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("userId", myUserId)
+                    put("displayName", name)
+                    put("about", about)
+                    put("avatarUrl", avatar)
+                }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+                val req = Request.Builder().url("${VirgoApiClient.BASE_URL}/api/profile").post(body).build()
+                VirgoApiClient.httpClient.newCall(req).execute().close()
+            }
+        }
+    }
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                Toast.makeText(context, "Updating avatar...", Toast.LENGTH_SHORT).show()
+                val res = VirgoApiClient.uploadFile(context, uri)
+                if (res.ok) {
+                    avatarUrl = res.url
+                    pushProfile(displayName, aboutText, avatarUrl)
+                    saveMsg = "Avatar updated ✨"
+                } else {
+                    Toast.makeText(context, "Avatar upload failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(myUserId) {
         val prof = VirgoApiClient.getProfile(myUserId)
         if (prof != null) {
             displayName = prof.optString("displayName", myUserId).ifBlank { myUserId }
             aboutText = prof.optString("about", aboutText).ifBlank { aboutText }
+            var av = prof.optString("avatarUrl", "")
+            if (av.startsWith("/")) av = "${VirgoApiClient.BASE_URL}$av"
+            avatarUrl = av
         }
     }
 
@@ -92,17 +137,27 @@ fun SettingsScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(60.dp)
+                        .size(62.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim))),
+                        .background(Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)))
+                        .clickable { avatarPicker.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
-                        color = VirgoBg,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (avatarUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "Avatar",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                    } else {
+                        Text(
+                            text = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                            color = VirgoBg,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -110,7 +165,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(2.dp))
                     Text(aboutText, color = VirgoMuted, fontSize = 13.sp, maxLines = 1)
                     Spacer(Modifier.height(2.dp))
-                    Text("@$myUserId • $connectionState", color = VirgoGold, fontSize = 11.sp)
+                    Text("@$myUserId • $connectionState • Tap avatar to change", color = VirgoGold, fontSize = 11.sp)
                 }
                 Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = VirgoGold)
             }
@@ -120,7 +175,7 @@ fun SettingsScreen(
             Text(saveMsg, color = VirgoOnlineGreen, fontSize = 13.sp)
         }
 
-        // Info & Update Card
+        // Info & Tools Card
         Surface(
             color = VirgoSurface,
             shape = RoundedCornerShape(20.dp),
@@ -129,6 +184,18 @@ fun SettingsScreen(
                 .border(1.dp, VirgoBorder, RoundedCornerShape(20.dp))
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { showStarred = true },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Star, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Starred Messages", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("${starredMessages.size} starred message(s)", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Storage, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
@@ -170,7 +237,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.3.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.4.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }
@@ -191,6 +258,31 @@ fun SettingsScreen(
             Spacer(Modifier.width(8.dp))
             Text("Log Out", fontWeight = FontWeight.Bold)
         }
+    }
+
+    if (showStarred) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { showStarred = false },
+            title = { Text("★ Starred Messages", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                if (starredMessages.isEmpty()) {
+                    Text("Long-press any message in a chat and tap Star to save it here.", color = VirgoMuted)
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(starredMessages, key = { it.id }) { m ->
+                            Surface(color = VirgoSurfaceElevated, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("${m.senderId} → ${m.chatWith}", color = VirgoGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(m.content.take(140), color = VirgoText, fontSize = 13.5.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStarred = false }) { Text("Close", color = VirgoGold) } }
+        )
     }
 
     if (editingProfile) {
@@ -226,17 +318,7 @@ fun SettingsScreen(
                         displayName = nameDraft.trim().ifBlank { myUserId }
                         aboutText = aboutDraft.trim()
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val body = JSONObject().apply {
-                                        put("userId", myUserId)
-                                        put("displayName", displayName)
-                                        put("about", aboutText)
-                                    }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-                                    val req = Request.Builder().url("${VirgoApiClient.BASE_URL}/api/profile").post(body).build()
-                                    VirgoApiClient.httpClient.newCall(req).execute().close()
-                                }
-                            }
+                            pushProfile(displayName, aboutText, avatarUrl)
                             saveMsg = "Profile saved ✨"
                         }
                     }

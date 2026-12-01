@@ -57,6 +57,7 @@ fun ChatsListScreen(
     connectionState: String,
     contacts: List<ContactEntity>,
     callLogs: List<CallLogEntity>,
+    starredMessages: List<com.virgo.chat.data.local.MessageEntity>,
     savedLockPin: String,
     onSaveLockPin: (String) -> Unit,
     onOpenChat: (String) -> Unit,
@@ -383,6 +384,7 @@ fun ChatsListScreen(
                 SettingsScreen(
                     myUserId = myUserId,
                     connectionState = connectionState,
+                    starredMessages = starredMessages,
                     onLogout = onLogout,
                     modifier = Modifier.padding(padding)
                 )
@@ -550,33 +552,41 @@ fun ChatsListScreen(
     }
 
     if (showNewChatDialog) {
+        var isGroupMode by remember { mutableStateOf(false) }
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { showNewChatDialog = false },
-            title = { Text("Start New Chat", color = VirgoText, fontWeight = FontWeight.Bold) },
+            title = { Text(if (isGroupMode) "Create Group Chat" else "Start New Chat", color = VirgoText, fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = newPeerInput,
-                    onValueChange = { newPeerInput = it },
-                    label = { Text("Username or Email") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !isGroupMode, onClick = { isGroupMode = false }, label = { Text("Direct Chat") })
+                        FilterChip(selected = isGroupMode, onClick = { isGroupMode = true }, label = { Text("Group Chat") })
+                    }
+                    OutlinedTextField(
+                        value = newPeerInput,
+                        onValueChange = { newPeerInput = it },
+                        label = { Text(if (isGroupMode) "Group Name" else "Username or Email") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
                     shape = RoundedCornerShape(12.dp),
                     onClick = {
-                        val clean = newPeerInput.trim().lowercase()
-                        if (clean.isNotBlank()) {
+                        val raw = newPeerInput.trim().lowercase()
+                        if (raw.isNotBlank()) {
+                            val target = if (isGroupMode && !raw.startsWith("group-")) "group-$raw" else raw
                             showNewChatDialog = false
                             newPeerInput = ""
-                            onStartNewChat(clean)
+                            onStartNewChat(target)
                         }
                     }
-                ) { Text("Start Chat", fontWeight = FontWeight.Bold) }
+                ) { Text(if (isGroupMode) "Create Group" else "Start Chat", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showNewChatDialog = false }) { Text("Cancel", color = VirgoMuted) }
