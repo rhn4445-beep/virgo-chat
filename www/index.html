@@ -6152,9 +6152,46 @@
     }
 
     let apkUpdatePrompted = false;
+    const REQUIRED_NATIVE_APK_VERSION = "v2.14.2";
+    function compareSemverStrings(a, b) {
+      const pa = String(a || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
+      const pb = String(b || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const va = pa[i] || 0;
+        const vb = pb[i] || 0;
+        if (va < vb) return -1;
+        if (va > vb) return 1;
+      }
+      return 0;
+    }
+
     function checkNativeApkVersion(serverVersion) {
-      // Automatic popup disabled to prevent duplicate banners
-      return;
+      if (apkUpdatePrompted) return;
+      if (!window.AndroidNative || typeof window.AndroidNative.getApkVersion !== "function") return;
+      const installedVer = window.AndroidNative.getApkVersion() || "v0.0.0";
+      if (compareSemverStrings(installedVer, REQUIRED_NATIVE_APK_VERSION) < 0) {
+        apkUpdatePrompted = true;
+        const banner = document.getElementById("ota-update-banner");
+        if (banner) {
+          const title = banner.querySelector(".update-banner-title");
+          const desc = banner.querySelector(".update-banner-desc");
+          const btn = banner.querySelector(".update-banner-btn");
+          if (title) title.innerText = `New APK Update (${REQUIRED_NATIVE_APK_VERSION})`;
+          if (desc) desc.innerText = `Installed: ${installedVer}. Tap to download & install the new APK.`;
+          if (btn) {
+            btn.innerText = "Update APK";
+            btn.onclick = () => {
+              const apkUrl = `${BACKEND_BASE}/virgo.apk?v=${Date.now()}`;
+              if (window.AndroidNative && typeof window.AndroidNative.downloadAndInstallUpdate === "function") {
+                window.AndroidNative.downloadAndInstallUpdate(apkUrl);
+              } else {
+                window.open(apkUrl, "_blank");
+              }
+            };
+          }
+          banner.style.display = "flex";
+        }
+      }
     }
 
     async function pollForAppUpdates() {

@@ -697,7 +697,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.14.1";
+                            return "v2.14.2";
                         }
 
                         @JavascriptInterface
@@ -897,7 +897,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public void saveFileToDownloads(String fileName, String base64Data, String mimeType) {
-                            runOnUiThread(() -> {
+                            new Thread(() -> {
                                 try {
                                     byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
                                     String safeName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : ("virgo_" + System.currentTimeMillis());
@@ -924,7 +924,8 @@ public class MainActivity extends BridgeActivity {
                                             values.clear();
                                             values.put(MediaStore.Downloads.IS_PENDING, 0);
                                             getContentResolver().update(itemUri, values, null, null);
-                                            Toast.makeText(getApplicationContext(), "Saved to Downloads: " + safeName, Toast.LENGTH_LONG).show();
+                                            final String msg = "Saved to Downloads/Virgo: " + safeName;
+                                            runOnUiThread(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
                                             Log.d(TAG, "File successfully saved via MediaStore: " + itemUri);
                                         } else {
                                             throw new Exception("MediaStore failed to create entry");
@@ -951,14 +952,16 @@ public class MainActivity extends BridgeActivity {
                                             fos.flush();
                                         }
                                         MediaScannerConnection.scanFile(getApplicationContext(), new String[]{destFile.getAbsolutePath()}, new String[]{finalMime}, null);
-                                        Toast.makeText(getApplicationContext(), "Saved to Downloads: " + destFile.getName(), Toast.LENGTH_LONG).show();
+                                        final String msg = "Saved to Downloads/Virgo: " + destFile.getName();
+                                        runOnUiThread(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
                                         Log.d(TAG, "File saved to legacy downloads: " + destFile.getAbsolutePath());
                                     }
                                 } catch (Exception e) {
                                     Log.e(TAG, "Failed saving file to downloads: " + e.getMessage(), e);
-                                    Toast.makeText(getApplicationContext(), "Failed saving file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                    final String errMsg = "Failed saving file: " + e.getMessage();
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), errMsg, Toast.LENGTH_SHORT).show());
                                 }
-                            });
+                            }).start();
                         }
 
                         @JavascriptInterface
