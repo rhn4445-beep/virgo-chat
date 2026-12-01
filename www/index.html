@@ -5909,7 +5909,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = "v2.14.3";
+    let activeClientVersion = "v2.15.0";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -6152,7 +6152,7 @@
     }
 
     let apkUpdatePrompted = false;
-    const REQUIRED_NATIVE_APK_VERSION = "v2.14.3";
+    const REQUIRED_NATIVE_APK_VERSION = "v2.15.0";
     function compareSemverStrings(a, b) {
       const pa = String(a || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
       const pb = String(b || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
@@ -8329,22 +8329,29 @@
       // Save to device Downloads / Files
       async saveFileToDevice(keyOrUrl, fileName, mimeType) {
         try {
+          const safeName = fileName || extractFileName(keyOrUrl) || "virgo_download";
+          const fetchUrl = (keyOrUrl && keyOrUrl.startsWith("/")) ? (BACKEND_BASE + keyOrUrl) : keyOrUrl;
+
           let blob = null;
           const local = await VirgoStorage.getMedia(keyOrUrl);
           if (local && local.blob) {
             blob = local.blob;
+          } else if (fetchUrl && fetchUrl.startsWith("http") && window.AndroidNative && typeof window.AndroidNative.downloadUrlToDownloads === "function") {
+            window.AndroidNative.downloadUrlToDownloads(fetchUrl, safeName, mimeType || "");
+            return;
           } else if (keyOrUrl) {
-            const fetchUrl = keyOrUrl.startsWith("/") ? (BACKEND_BASE + keyOrUrl) : keyOrUrl;
             const res = await fetch(fetchUrl);
             if (res.ok) blob = await res.blob();
           }
 
-          const safeName = fileName || extractFileName(keyOrUrl) || "virgo_download";
           const safeMime = mimeType || (blob && blob.type) || "application/octet-stream";
 
           if (!blob) {
+            if (fetchUrl && fetchUrl.startsWith("http") && window.AndroidNative && typeof window.AndroidNative.downloadUrlToDownloads === "function") {
+              window.AndroidNative.downloadUrlToDownloads(fetchUrl, safeName, safeMime);
+              return;
+            }
             if (keyOrUrl) {
-              const fetchUrl = keyOrUrl.startsWith("/") ? (BACKEND_BASE + keyOrUrl) : keyOrUrl;
               const a = document.createElement("a");
               a.href = fetchUrl;
               a.download = safeName;
@@ -8355,6 +8362,11 @@
               return;
             }
             alert("File not ready yet. Please try again.");
+            return;
+          }
+
+          if (blob.size > 6 * 1024 * 1024 && fetchUrl && fetchUrl.startsWith("http") && window.AndroidNative && typeof window.AndroidNative.downloadUrlToDownloads === "function") {
+            window.AndroidNative.downloadUrlToDownloads(fetchUrl, safeName, safeMime);
             return;
           }
 
@@ -14342,10 +14354,53 @@
       box.scrollTop = box.scrollHeight;
     }
 
+    // CLIENT-SIDE IMAGE COMPRESSION FOR FASTER UPLOADS
+    async function compressImageFileIfNeeded(file) {
+      try {
+        if (!file || file.size <= 1.2 * 1024 * 1024) return file;
+        const mime = (file.type || "").toLowerCase();
+        const name = (file.name || "").toLowerCase();
+        if (mime.includes("gif") || name.endsWith(".gif")) return file;
+        if (!mime.startsWith("image/") && !/\.(jpg|jpeg|png|webp|bmp)$/i.test(name)) return file;
+
+        const imgUrl = URL.createObjectURL(file);
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = imgUrl;
+        });
+        URL.revokeObjectURL(imgUrl);
+
+        const maxDim = 1920;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+          else { w = Math.round(w * maxDim / h); h = maxDim; }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const compressedBlob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.85));
+        if (compressedBlob && compressedBlob.size > 0 && compressedBlob.size < file.size) {
+          const newName = (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg";
+          return new File([compressedBlob], newName, { type: "image/jpeg" });
+        }
+        return file;
+      } catch (e) {
+        return file;
+      }
+    }
+
     // PHOTO, VIDEO & DOCUMENT UPLOAD WITH INSTANT LOCAL CACHING
     async function uploadAndSendMediaFile(file, targetId, isViewOnce = false) {
       if (!file || !targetId) return;
       clearActiveNotifications(targetId);
+      file = await compressImageFileIfNeeded(file);
 
       const msgId = "media-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
       const mime = (file.type || "").toLowerCase();

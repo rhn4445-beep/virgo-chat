@@ -1,11 +1,14 @@
 package com.virgo.chat;
 
 import android.Manifest;
+import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
@@ -21,8 +24,11 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.MediaStore;
 import android.content.ContentValues;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import android.webkit.MimeTypeMap;
+import android.webkit.URLUtil;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
@@ -490,11 +496,36 @@ public class MainActivity extends BridgeActivity {
 
                     android.content.SharedPreferences sp = getSharedPreferences("virgo_prefs", MODE_PRIVATE);
                     String lastVer = sp.getString("last_apk_version", "");
-                    String currentVer = "v2.14.0";
+                    String currentVer = "v2.15.0";
                     if (!currentVer.equals(lastVer)) {
                         webView.clearCache(true);
                         sp.edit().putString("last_apk_version", currentVer).apply();
                     }
+
+                    webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+                        try {
+                            String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                            request.setMimeType(mimetype);
+                            request.addRequestHeader("User-Agent", userAgent);
+                            request.setTitle(fileName);
+                            request.setDescription("Downloading file...");
+                            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                            if (dm != null) {
+                                dm.enqueue(request);
+                                Toast.makeText(getApplicationContext(), "Downloading: " + fileName, Toast.LENGTH_SHORT).show();
+                            }
+                        } catch (Exception e) {
+                            Log.e(TAG, "WebView DownloadListener fallback: " + e.getMessage());
+                            try {
+                                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(i);
+                            } catch (Exception ignored) {}
+                        }
+                    });
 
                     String ua = settings.getUserAgentString();
                     if (ua != null && ua.contains("; wv")) {
@@ -697,7 +728,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.14.3";
+                            return "v2.15.0";
                         }
 
                         @JavascriptInterface
@@ -811,11 +842,67 @@ public class MainActivity extends BridgeActivity {
                         public void downloadAndInstallUpdate(String url) {
                             runOnUiThread(() -> {
                                 try {
+                                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                                    File dlDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                                    if (dm != null && dlDir != null) {
+                                        File apkFile = new File(dlDir, "virgo_update.apk");
+                                        if (apkFile.exists()) apkFile.delete();
+
+                                        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                                        req.setTitle("Virgo Update");
+                                        req.setDescription("Downloading latest Virgo APK...");
+                                        req.setMimeType("application/vnd.android.package-archive");
+                                        req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                                        req.setDestinationUri(Uri.fromFile(apkFile));
+
+                                        final long downloadId = dm.enqueue(req);
+                                        Toast.makeText(getApplicationContext(), "Downloading Virgo update...", Toast.LENGTH_LONG).show();
+
+                                        BroadcastReceiver onComplete = new BroadcastReceiver() {
+                                            @Override
+                                            public void onReceive(Context ctx, Intent intent) {
+                                                long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                                                if (id != downloadId) return;
+                                                try {
+                                                    unregisterReceiver(this);
+                                                } catch (Exception ignored) {}
+                                                try {
+                                                    if (apkFile.exists() && apkFile.length() > 100000) {
+                                                        Uri contentUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apkFile);
+                                                        Intent install = new Intent(Intent.ACTION_VIEW);
+                                                        install.setDataAndType(contentUri, "application/vnd.android.package-archive");
+                                                        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                                        startActivity(install);
+                                                    } else {
+                                                        Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                                                        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                                        startActivity(browserIntent);
+                                                    }
+                                                } catch (Exception ex) {
+                                                    Log.e(TAG, "Failed launching APK installer: " + ex.getMessage(), ex);
+                                                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                                                    browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                                    startActivity(browserIntent);
+                                                }
+                                            }
+                                        };
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            registerReceiver(onComplete, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED);
+                                        } else {
+                                            registerReceiver(onComplete, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+                                        }
+                                        return;
+                                    }
                                     Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                                     browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                                     startActivity(browserIntent);
                                 } catch (Exception e) {
-                                    Log.e(TAG, "Failed opening update url: " + e.getMessage());
+                                    Log.e(TAG, "Failed downloading/opening update url: " + e.getMessage());
+                                    try {
+                                        Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                                        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                        startActivity(browserIntent);
+                                    } catch (Exception ignored) {}
                                 }
                             });
                         }
@@ -896,6 +983,46 @@ public class MainActivity extends BridgeActivity {
                         }
 
                         @JavascriptInterface
+                        public void downloadUrlToDownloads(String fileUrl, String fileName, String mimeType) {
+                            new Thread(() -> {
+                                try {
+                                    if (fileUrl == null || fileUrl.trim().isEmpty()) {
+                                        throw new Exception("Empty URL");
+                                    }
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), "Downloading file...", Toast.LENGTH_SHORT).show());
+                                    URL url = new URL(fileUrl);
+                                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                                    conn.setConnectTimeout(15000);
+                                    conn.setReadTimeout(30000);
+                                    conn.setInstanceFollowRedirects(true);
+                                    conn.connect();
+                                    int code = conn.getResponseCode();
+                                    if (code < 200 || code >= 300) {
+                                        throw new Exception("HTTP " + code);
+                                    }
+                                    String serverMime = conn.getContentType();
+                                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                    try (InputStream is = conn.getInputStream()) {
+                                        byte[] buf = new byte[16384];
+                                        int len;
+                                        while ((len = is.read(buf)) != -1) {
+                                            baos.write(buf, 0, len);
+                                        }
+                                    }
+                                    conn.disconnect();
+                                    String effectiveMime = (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.equals("application/octet-stream"))
+                                        ? mimeType
+                                        : (serverMime != null ? serverMime.split(";")[0].trim() : "application/octet-stream");
+                                    saveBytesToDevice(baos.toByteArray(), fileName, effectiveMime);
+                                } catch (Exception e) {
+                                    Log.e(TAG, "Failed downloading URL: " + e.getMessage(), e);
+                                    final String errMsg = "Failed saving file: " + e.getMessage();
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), errMsg, Toast.LENGTH_LONG).show());
+                                }
+                            }).start();
+                        }
+
+                        @JavascriptInterface
                         public void saveFileToDownloads(String fileName, String base64Data, String mimeType) {
                             new Thread(() -> {
                                 try {
@@ -908,20 +1035,30 @@ public class MainActivity extends BridgeActivity {
                                         cleanB64 = cleanB64.substring(commaIdx + 1);
                                     }
                                     byte[] bytes = Base64.decode(cleanB64, Base64.DEFAULT);
-                                    String rawName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : ("virgo_" + System.currentTimeMillis());
-                                    String safeName = rawName.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
-                                    String finalMime = (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.equals("application/octet-stream"))
-                                        ? mimeType
-                                        : getMimeTypeFromFileName(safeName);
-                                    if (finalMime == null || finalMime.isEmpty()) {
-                                        finalMime = "application/octet-stream";
-                                    }
-                                    if (!safeName.contains(".")) {
-                                        String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(finalMime);
-                                        if (ext != null && !ext.isEmpty()) {
-                                            safeName = safeName + "." + ext;
-                                        }
-                                    }
+                                    saveBytesToDevice(bytes, fileName, mimeType);
+                                } catch (Exception e) {
+                                    Log.e(TAG, "Failed saving file to downloads: " + e.getMessage(), e);
+                                    final String errMsg = "Failed saving file: " + e.getMessage();
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), errMsg, Toast.LENGTH_LONG).show());
+                                }
+                            }).start();
+                        }
+
+                        private void saveBytesToDevice(byte[] bytes, String fileName, String mimeType) throws Exception {
+                            String rawName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : ("virgo_" + System.currentTimeMillis());
+                            String safeName = rawName.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+                            String finalMime = (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.equals("application/octet-stream"))
+                                ? mimeType
+                                : getMimeTypeFromFileName(safeName);
+                            if (finalMime == null || finalMime.isEmpty()) {
+                                finalMime = "application/octet-stream";
+                            }
+                            if (!safeName.contains(".")) {
+                                String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(finalMime);
+                                if (ext != null && !ext.isEmpty()) {
+                                    safeName = safeName + "." + ext;
+                                }
+                            }
 
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                         Uri itemUri = null;
@@ -1019,12 +1156,6 @@ public class MainActivity extends BridgeActivity {
                                     final String msg = "Saved: " + destFile.getName();
                                     runOnUiThread(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
                                     Log.d(TAG, "File saved to: " + destFile.getAbsolutePath());
-                                } catch (Exception e) {
-                                    Log.e(TAG, "Failed saving file to downloads: " + e.getMessage(), e);
-                                    final String errMsg = "Failed saving file: " + e.getMessage();
-                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), errMsg, Toast.LENGTH_LONG).show());
-                                }
-                            }).start();
                         }
 
                         @JavascriptInterface
