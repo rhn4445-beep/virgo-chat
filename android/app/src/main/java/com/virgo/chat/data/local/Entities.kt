@@ -16,7 +16,11 @@ data class MessageEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val status: String = "sent", // "sending", "pending", "sent", "delivered", "read"
     val isDeleted: Boolean = false,
-    val isEdited: Boolean = false
+    val isEdited: Boolean = false,
+    val replyToId: String = "",
+    val replyToText: String = "",
+    val replyToSender: String = "",
+    val reactions: String = "" // comma-separated emojis e.g. "❤️,👍"
 )
 
 @Entity(tableName = "contacts")
@@ -30,4 +34,14 @@ data class ContactEntity(
     val unreadCount: Int = 0,
     val lastMessage: String = "",
     val lastMessageTime: Long = 0L
+)
+
+@Entity(tableName = "call_logs")
+data class CallLogEntity(
+    @PrimaryKey val id: String,
+    val peerId: String,
+    val callType: String, // "audio" or "video"
+    val direction: String, // "outgoing" or "incoming"
+    val status: String, // "completed", "missed", "rejected"
+    val timestamp: Long = System.currentTimeMillis()
 )

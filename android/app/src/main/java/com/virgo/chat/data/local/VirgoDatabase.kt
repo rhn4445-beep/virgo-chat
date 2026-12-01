@@ -24,6 +24,9 @@ interface MessageDao {
     @Query("UPDATE messages SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: String)
 
+    @Query("UPDATE messages SET reactions = :reactions WHERE id = :id")
+    suspend fun updateReactions(id: String, reactions: String)
+
     @Query("UPDATE messages SET status = 'read' WHERE chatWith = :chatWith AND direction = 'sent'")
     suspend fun markAllSentRead(chatWith: String)
 
@@ -52,14 +55,24 @@ interface ContactDao {
     suspend fun updatePresence(userId: String, isOnline: Boolean, lastSeen: Long)
 }
 
+@Dao
+interface CallLogDao {
+    @Query("SELECT * FROM call_logs ORDER BY timestamp DESC")
+    fun observeAll(): Flow<List<CallLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(log: CallLogEntity)
+}
+
 @Database(
-    entities = [MessageEntity::class, ContactEntity::class],
-    version = 1,
+    entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class VirgoDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
     abstract fun contactDao(): ContactDao
+    abstract fun callLogDao(): CallLogDao
 
     companion object {
         @Volatile

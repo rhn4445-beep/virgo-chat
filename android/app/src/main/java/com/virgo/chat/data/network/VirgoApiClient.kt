@@ -1,6 +1,8 @@
 package com.virgo.chat.data.network
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +12,10 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 object VirgoApiClient {
@@ -27,6 +32,7 @@ object VirgoApiClient {
 
     data class AuthResult(val ok: Boolean, val userId: String = "", val token: String = "", val error: String = "")
     data class UploadResult(val ok: Boolean, val url: String = "", val fileName: String = "", val fileSize: Long = 0L, val error: String = "")
+    data class MomentItem(val id: String, val userId: String, val displayName: String, val text: String, val mediaUrl: String, val createdAt: Long)
 
     suspend fun loginWithPin(userId: String, pin: String): AuthResult = withContext(Dispatchers.IO) {
         try {
@@ -100,9 +106,26 @@ object VirgoApiClient {
                     fileName = cursor.getString(nameIdx) ?: fileName
                 }
             }
-            val bytes = cr.openInputStream(uri)?.use { it.readBytes() }
+            val rawBytes = cr.openInputStream(uri)?.use { it.readBytes() }
                 ?: return@withContext UploadResult(false, error = "Cannot read file")
 
+            val (uploadBytes, finalName, finalMime) = compressImageBytesIfNeeded(rawBytes, fileName, mime)
+            uploadBytes(uploadBytes, finalName, finalMime)
+        } catch (e: Exception) {
+            UploadResult(false, error = e.message ?: "Upload failed")
+        }
+    }
+
+    suspend fun uploadLocalFile(file: File, mime: String): UploadResult = withContext(Dispatchers.IO) {
+        try {
+            uploadBytes(file.readBytes(), file.name, mime)
+        } catch (e: Exception) {
+            UploadResult(false, error = e.message ?: "Upload failed")
+        }
+    }
+
+    suspend fun uploadBytes(bytes: ByteArray, fileName: String, mime: String): UploadResult = withContext(Dispatchers.IO) {
+        try {
             val filePart = bytes.toRequestBody(mime.toMediaType())
             val multipart = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
@@ -128,6 +151,42 @@ object VirgoApiClient {
         }
     }
 
+    private fun compressImageBytesIfNeeded(raw: ByteArray, name: String, mime: String): Triple<ByteArray, String, String> {
+        val isImage = mime.startsWith("image/") && !mime.contains("gif")
+        if (!isImage || raw.size <= 450_000) return Triple(raw, name, mime)
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+            val maxDim = 1920
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, opts) ?: return Triple(raw, name, mime)
+            val w = bmp.width
+            val h = bmp.height
+            val scaled = if (w > maxDim || h > maxDim) {
+                val ratio = minOf(maxDim.toFloat() / w, maxDim.toFloat() / h)
+                Bitmap.createScaledBitmap(bmp, (w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1), true)
+            } else bmp
+
+            val baos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+            if (scaled !== bmp) scaled.recycle()
+            bmp.recycle()
+            val out = baos.toByteArray()
+            if (out.isNotEmpty() && out.size < raw.size) {
+                val jpgName = name.substringBeforeLast('.') + ".jpg"
+                Triple(out, jpgName, "image/jpeg")
+            } else {
+                Triple(raw, name, mime)
+            }
+        } catch (_: Exception) {
+            Triple(raw, name, mime)
+        }
+    }
+
     suspend fun getProfile(userId: String): JSONObject? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("$BASE_URL/api/profile?userId=${Uri.encode(userId)}").get().build()
@@ -137,6 +196,35 @@ object VirgoApiClient {
             }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    suspend fun getMomentsFeed(userId: String): List<MomentItem> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$BASE_URL/api/moments/feed?userId=${Uri.encode(userId)}").get().build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val arr = JSONArray(res.body?.string().orEmpty())
+                val list = mutableListOf<MomentItem>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    var mediaUrl = o.optString("mediaUrl", "")
+                    if (mediaUrl.startsWith("/")) mediaUrl = "$BASE_URL$mediaUrl"
+                    list.add(
+                        MomentItem(
+                            id = o.optString("id", "$i"),
+                            userId = o.optString("userId", ""),
+                            displayName = o.optString("displayName", o.optString("userId", "")),
+                            text = o.optString("caption", o.optString("text", "")),
+                            mediaUrl = mediaUrl,
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                list
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

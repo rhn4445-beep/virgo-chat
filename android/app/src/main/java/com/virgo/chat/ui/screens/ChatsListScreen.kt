@@ -9,12 +9,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,11 +23,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.virgo.chat.data.local.CallLogEntity
 import com.virgo.chat.data.local.ContactEntity
+import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -37,14 +42,26 @@ fun ChatsListScreen(
     myUserId: String,
     connectionState: String,
     contacts: List<ContactEntity>,
+    callLogs: List<CallLogEntity>,
     onOpenChat: (String) -> Unit,
     onStartNewChat: (String) -> Unit,
+    onStartCall: (String, String) -> Unit,
     onLogout: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0=Chats, 1=Updates, 2=Calls, 3=Settings
     var searchQuery by remember { mutableStateOf("") }
     var showNewChatDialog by remember { mutableStateOf(false) }
     var newPeerInput by remember { mutableStateOf("") }
+    var moments by remember { mutableStateOf<List<VirgoApiClient.MomentItem>>(emptyList()) }
+    var loadingMoments by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedTab, myUserId) {
+        if (selectedTab == 1) {
+            loadingMoments = true
+            moments = VirgoApiClient.getMomentsFeed(myUserId)
+            loadingMoments = false
+        }
+    }
 
     val filtered = remember(contacts, searchQuery) {
         if (searchQuery.isBlank()) contacts
@@ -88,11 +105,7 @@ fun ChatsListScreen(
                                             )
                                     )
                                     Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = connectionState,
-                                        color = VirgoMuted,
-                                        fontSize = 11.sp
-                                    )
+                                    Text(text = connectionState, color = VirgoMuted, fontSize = 11.sp)
                                 }
                             }
                         }
@@ -105,7 +118,7 @@ fun ChatsListScreen(
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Chat, contentDescription = "Chats") },
+                    icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Chats") },
                     label = { Text("Chats", fontSize = 11.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = VirgoBg,
@@ -171,11 +184,7 @@ fun ChatsListScreen(
     ) { padding ->
         when (selectedTab) {
             0 -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                ) {
+                Column(modifier = Modifier.fillMaxSize().padding(padding)) {
                     TextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -191,9 +200,7 @@ fun ChatsListScreen(
                             focusedTextColor = VirgoText,
                             unfocusedTextColor = VirgoText
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
                     )
 
                     if (filtered.isEmpty()) {
@@ -207,10 +214,7 @@ fun ChatsListScreen(
                             }
                         }
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 88.dp)
-                        ) {
+                        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                             items(filtered, key = { it.userId }) { contact ->
                                 ContactRow(contact = contact, onClick = { onOpenChat(contact.userId) })
                             }
@@ -219,26 +223,81 @@ fun ChatsListScreen(
                 }
             }
             1 -> {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("✨ Moments & Status", color = VirgoGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Coming in Phase 2 of Native Compose", color = VirgoMuted, fontSize = 13.sp)
+                if (loadingMoments) {
+                    Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = VirgoGold)
+                    }
+                } else if (moments.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("✨ Moments & Status", color = VirgoGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            Text("No active stories in the last 24 hours", color = VirgoMuted, fontSize = 13.sp)
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(moments, key = { it.id }) { m ->
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth().border(1.dp, VirgoBorder, RoundedCornerShape(18.dp))
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(m.displayName, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    if (m.mediaUrl.isNotBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        AsyncImage(
+                                            model = m.mediaUrl,
+                                            contentDescription = "Moment",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp))
+                                        )
+                                    }
+                                    if (m.text.isNotBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(m.text, color = VirgoText, fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
             2 -> {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("📞 Voice & Video Calls", color = VirgoGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Native WebRTC Calling coming in Phase 3", color = VirgoMuted, fontSize = 13.sp)
+                if (callLogs.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("📞 Call History", color = VirgoGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(6.dp))
+                            Text("Tap the Call icon inside any chat to start a call", color = VirgoMuted, fontSize = 13.sp)
+                        }
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+                        items(callLogs, key = { it.id }) { log ->
+                            val timeStr = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(log.peerId, color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                    Text("${log.direction} ${log.callType} • $timeStr", color = VirgoMuted, fontSize = 12.sp)
+                                }
+                                IconButton(onClick = { onStartCall(log.peerId, "audio") }) {
+                                    Icon(Icons.Default.Call, contentDescription = "Audio Call", tint = VirgoGold)
+                                }
+                                IconButton(onClick = { onStartCall(log.peerId, "video") }) {
+                                    Icon(Icons.Default.Videocam, contentDescription = "Video Call", tint = VirgoGold)
+                                }
+                            }
+                            HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                        }
                     }
                 }
             }

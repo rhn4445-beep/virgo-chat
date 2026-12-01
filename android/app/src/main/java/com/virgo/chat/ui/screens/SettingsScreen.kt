@@ -1,5 +1,8 @@
 package com.virgo.chat.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,15 +15,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,11 +44,13 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var displayName by remember { mutableStateOf(myUserId) }
     var aboutText by remember { mutableStateOf("Hey there! I am using Virgo ✦") }
     var editingProfile by remember { mutableStateOf(false) }
     var saveMsg by remember { mutableStateOf("") }
+    var checkingUpdate by remember { mutableStateOf(false) }
 
     LaunchedEffect(myUserId) {
         val prof = VirgoApiClient.getProfile(myUserId)
@@ -115,7 +120,7 @@ fun SettingsScreen(
             Text(saveMsg, color = VirgoOnlineGreen, fontSize = 13.sp)
         }
 
-        // Info Cards
+        // Info & Update Card
         Surface(
             color = VirgoSurface,
             shape = RoundedCornerShape(20.dp),
@@ -128,8 +133,35 @@ fun SettingsScreen(
                     Icon(Icons.Default.Storage, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("Native SQLite Storage", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Messages & contacts stored locally in Room DB", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Native SQLite + Media Compression", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Room DB offline vault & automatic photo compression", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !checkingUpdate) {
+                            checkingUpdate = true
+                            scope.launch {
+                                val ver = VirgoApiClient.getServerVersion()
+                                checkingUpdate = false
+                                if (ver.isNullOrBlank()) {
+                                    Toast.makeText(context, "Could not check updates", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Server: $ver • Downloading APK...", Toast.LENGTH_SHORT).show()
+                                    val apkUrl = "${VirgoApiClient.BASE_URL}/virgo.apk?t=${System.currentTimeMillis()}"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Check for APK Updates", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(if (checkingUpdate) "Checking server..." else "Tap to download latest Virgo APK", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
@@ -138,7 +170,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.0.0-beta1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.1.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

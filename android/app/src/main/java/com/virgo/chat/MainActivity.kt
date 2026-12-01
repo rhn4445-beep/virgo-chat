@@ -23,6 +23,7 @@ import com.virgo.chat.ui.screens.ChatsListScreen
 import com.virgo.chat.ui.screens.LoginScreen
 import com.virgo.chat.ui.theme.VirgoTheme
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -44,6 +45,9 @@ class MainActivity : ComponentActivity() {
         db = VirgoDatabase.getInstance(this)
         wsManager = VirgoWebSocketManager(this)
         NotificationHelper.createNotificationChannel(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            VirgoTelecomService.registerPhoneAccount(this)
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -101,11 +105,13 @@ class MainActivity : ComponentActivity() {
                     val peer = selectedPeer
                     if (peer == null) {
                         val contacts by db.contactDao().observeAll().collectAsState(initial = emptyList())
+                        val callLogs by db.callLogDao().observeAll().collectAsState(initial = emptyList())
                         val connState by wsManager.connectionState.collectAsState()
                         ChatsListScreen(
                             myUserId = myUserId,
                             connectionState = connState,
                             contacts = contacts,
+                            callLogs = callLogs,
                             onOpenChat = { selectedPeer = it },
                             onStartNewChat = { newPeer ->
                                 lifecycleScope.launch {
@@ -114,6 +120,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                     selectedPeer = newPeer
                                 }
+                            },
+                            onStartCall = { p, callType ->
+                                wsManager.startOutgoingCall(p, callType)
                             },
                             onLogout = {
                                 prefs.edit().clear().apply()
@@ -132,11 +141,39 @@ class MainActivity : ComponentActivity() {
                             contact = contact,
                             messages = messages,
                             onBack = { selectedPeer = null },
-                            onSendText = { txt ->
-                                lifecycleScope.launch { wsManager.sendTextMessage(peer, txt) }
+                            onSendText = { txt, replyTo ->
+                                lifecycleScope.launch { wsManager.sendTextMessage(peer, txt, replyTo) }
                             },
                             onSendMediaUri = { uri ->
                                 handleMediaUploadAndSend(peer, uri)
+                            },
+                            onSendVoiceFile = { voiceFile ->
+                                lifecycleScope.launch {
+                                    Toast.makeText(this@MainActivity, "Sending voice note...", Toast.LENGTH_SHORT).show()
+                                    val res = VirgoApiClient.uploadLocalFile(voiceFile, "audio/mp4")
+                                    if (res.ok) {
+                                        wsManager.sendMediaMessage(peer, res.url, "audio", res.fileName, res.fileSize)
+                                    } else {
+                                        Toast.makeText(this@MainActivity, "Voice upload failed: ${res.error}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onSendSticker = { stickerFile ->
+                                lifecycleScope.launch {
+                                    val bytes = runCatching { assets.open("stickers/$stickerFile").use { it.readBytes() } }.getOrNull()
+                                    if (bytes != null) {
+                                        val res = VirgoApiClient.uploadBytes(bytes, stickerFile, "image/png")
+                                        if (res.ok) {
+                                            wsManager.sendMediaMessage(peer, res.url, "image", stickerFile, res.fileSize)
+                                        }
+                                    }
+                                }
+                            },
+                            onSendReaction = { msgId, emoji ->
+                                lifecycleScope.launch { wsManager.sendReaction(peer, msgId, emoji) }
+                            },
+                            onStartCall = { callType ->
+                                wsManager.startOutgoingCall(peer, callType)
                             }
                         )
                     }

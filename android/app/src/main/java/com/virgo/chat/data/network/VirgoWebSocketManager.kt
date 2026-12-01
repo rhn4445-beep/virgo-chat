@@ -1,9 +1,14 @@
 package com.virgo.chat.data.network
 
 import android.content.Context
+import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
 import android.util.Log
 import com.virgo.chat.NotificationHelper
+import com.virgo.chat.R
+import com.virgo.chat.VirgoCallActivity
+import com.virgo.chat.data.local.CallLogEntity
 import com.virgo.chat.data.local.ContactEntity
 import com.virgo.chat.data.local.MessageEntity
 import com.virgo.chat.data.local.VirgoDatabase
@@ -125,7 +130,11 @@ class VirgoWebSocketManager(private val context: Context) {
         }
     }
 
-    suspend fun sendTextMessage(toUserId: String, text: String) {
+    suspend fun sendTextMessage(
+        toUserId: String,
+        text: String,
+        replyTo: MessageEntity? = null
+    ) {
         val target = toUserId.trim().lowercase()
         if (target.isBlank() || text.isBlank() || currentUserId.isBlank()) return
         val msgId = "msg-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(5)}"
@@ -139,22 +148,33 @@ class VirgoWebSocketManager(private val context: Context) {
             content = text,
             direction = "sent",
             timestamp = now,
-            status = if (isOnline) "sent" else "pending"
+            status = if (isOnline) "sent" else "pending",
+            replyToId = replyTo?.id ?: "",
+            replyToText = replyTo?.content?.take(80) ?: "",
+            replyToSender = replyTo?.senderId ?: ""
         )
         db.messageDao().upsert(msg)
         updateContactLastMessage(target, text, now, incrementUnread = false)
 
         if (isOnline) {
+            val payload = JSONObject().apply {
+                put("text", text)
+                put("plain", true)
+                if (replyTo != null) {
+                    put("replyTo", JSONObject().apply {
+                        put("id", replyTo.id)
+                        put("text", replyTo.content.take(80))
+                        put("sender", replyTo.senderId)
+                    })
+                }
+            }
             val pkt = JSONObject().apply {
                 put("id", msgId)
                 put("from", currentUserId)
                 put("to", target)
                 put("type", "chat")
                 put("timestamp", now)
-                put("payload", JSONObject().apply {
-                    put("text", text)
-                    put("plain", true)
-                })
+                put("payload", payload)
             }.toString()
             webSocket?.send(pkt)
         }
@@ -189,7 +209,7 @@ class VirgoWebSocketManager(private val context: Context) {
         val preview = when (mediaType) {
             "image" -> "📷 Photo"
             "video" -> "🎥 Video"
-            "audio" -> "🎵 Audio"
+            "audio" -> "🎵 Voice note"
             else -> "📄 $fileName"
         }
         updateContactLastMessage(target, preview, now, incrementUnread = false)
@@ -212,6 +232,85 @@ class VirgoWebSocketManager(private val context: Context) {
         }
     }
 
+    suspend fun sendReaction(peerId: String, msgId: String, emoji: String) {
+        val existing = db.messageDao().getById(msgId) ?: return
+        val current = existing.reactions.split(",").filter { it.isNotBlank() }.toMutableSet()
+        val added = if (current.contains(emoji)) {
+            current.remove(emoji); false
+        } else {
+            current.add(emoji); true
+        }
+        db.messageDao().updateReactions(msgId, current.joinToString(","))
+        webSocket?.send(JSONObject().apply {
+            put("id", "react-${System.currentTimeMillis()}")
+            put("from", currentUserId)
+            put("to", peerId.trim().lowercase())
+            put("type", "reaction")
+            put("payload", JSONObject().apply {
+                put("msgId", msgId)
+                put("emoji", emoji)
+                put("action", if (added) "add" else "remove")
+            })
+        }.toString())
+    }
+
+    fun startOutgoingCall(peerId: String, callType: String = "audio") {
+        val target = peerId.trim().lowercase()
+        if (target.isBlank() || currentUserId.isBlank()) return
+        val callId = "call-${System.currentTimeMillis()}"
+        scope.launch {
+            db.callLogDao().upsert(
+                CallLogEntity(
+                    id = callId,
+                    peerId = target,
+                    callType = callType,
+                    direction = "outgoing",
+                    status = "completed"
+                )
+            )
+        }
+        webSocket?.send(JSONObject().apply {
+            put("id", callId)
+            put("from", currentUserId)
+            put("to", target)
+            put("type", "call_request")
+            put("payload", JSONObject().apply {
+                put("callId", callId)
+                put("callType", callType)
+            })
+        }.toString())
+        launchCallUi(target, callId, callType, isIncoming = false)
+    }
+
+    private fun launchCallUi(peerId: String, callId: String, callType: String, isIncoming: Boolean) {
+        VirgoCallActivity.onAcceptCallback = { peer, cid ->
+            webSocket?.send(JSONObject().apply {
+                put("id", cid)
+                put("from", currentUserId)
+                put("to", peer)
+                put("type", "call_accepted")
+                put("payload", JSONObject().apply { put("callId", cid) })
+            }.toString())
+        }
+        VirgoCallActivity.onEndCallback = { peer, cid ->
+            webSocket?.send(JSONObject().apply {
+                put("id", cid)
+                put("from", currentUserId)
+                put("to", peer)
+                put("type", if (isIncoming) "call_rejected" else "call_ended")
+                put("payload", JSONObject().apply { put("callId", cid) })
+            }.toString())
+        }
+        val intent = Intent(context, VirgoCallActivity::class.java).apply {
+            putExtra("peerId", peerId)
+            putExtra("callId", callId)
+            putExtra("callType", callType)
+            putExtra("isIncoming", isIncoming)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
     fun sendReadReceipt(peerId: String, msgId: String? = null) {
         val ws = webSocket ?: return
         val pkt = JSONObject().apply {
@@ -225,6 +324,14 @@ class VirgoWebSocketManager(private val context: Context) {
             }
         }.toString()
         ws.send(pkt)
+    }
+
+    private fun playChime() {
+        runCatching {
+            val mp = MediaPlayer.create(context, R.raw.virgo_chime) ?: return
+            mp.setOnCompletionListener { it.release() }
+            mp.start()
+        }
     }
 
     private suspend fun flushPendingOutbox() {
@@ -283,6 +390,37 @@ class VirgoWebSocketManager(private val context: Context) {
                         db.messageDao().updateStatus(msgId, "read")
                     }
                 }
+                "reaction" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val targetId = payload.optString("msgId", "")
+                    val emoji = payload.optString("emoji", "")
+                    val action = payload.optString("action", "add")
+                    if (targetId.isNotBlank() && emoji.isNotBlank()) {
+                        val m = db.messageDao().getById(targetId) ?: return
+                        val set = m.reactions.split(",").filter { it.isNotBlank() }.toMutableSet()
+                        if (action == "remove") set.remove(emoji) else set.add(emoji)
+                        db.messageDao().updateReactions(targetId, set.joinToString(","))
+                    }
+                }
+                "call_request" -> {
+                    if (from.isBlank()) return
+                    val payload = env.optJSONObject("payload") ?: JSONObject()
+                    val callId = payload.optString("callId", msgId)
+                    val callType = payload.optString("callType", "audio")
+                    db.callLogDao().upsert(
+                        CallLogEntity(
+                            id = callId,
+                            peerId = from,
+                            callType = callType,
+                            direction = "incoming",
+                            status = "completed"
+                        )
+                    )
+                    launchCallUi(from, callId, callType, isIncoming = true)
+                }
+                "call_ended", "call_rejected" -> {
+                    VirgoCallActivity.activeInstance?.finish()
+                }
                 "presence" -> {
                     val payload = env.optJSONObject("payload") ?: return
                     val isOnline = payload.optString("status") == "online"
@@ -299,9 +437,10 @@ class VirgoWebSocketManager(private val context: Context) {
                     val payload = env.optJSONObject("payload") ?: return
                     val text = payload.optString("text", "")
                         .ifBlank { payload.optString("message", "") }
-                        .ifBlank { if (payload.has("ciphertext")) "🔒 Encrypted message (open in WebView or send plain)" else "" }
+                        .ifBlank { if (payload.has("ciphertext")) "🔒 Encrypted message" else "" }
                     if (text.isBlank()) return
 
+                    val replyObj = payload.optJSONObject("replyTo")
                     db.messageDao().upsert(
                         MessageEntity(
                             id = msgId,
@@ -310,12 +449,16 @@ class VirgoWebSocketManager(private val context: Context) {
                             content = text,
                             direction = "received",
                             timestamp = ts,
-                            status = "received"
+                            status = "received",
+                            replyToId = replyObj?.optString("id", "") ?: "",
+                            replyToText = replyObj?.optString("text", "") ?: "",
+                            replyToSender = replyObj?.optString("sender", "") ?: ""
                         )
                     )
                     val inThisChat = isForeground && activeChatId.equals(from, ignoreCase = true)
                     updateContactLastMessage(from, text, ts, incrementUnread = !inThisChat)
                     if (inThisChat) {
+                        playChime()
                         sendReadReceipt(from, msgId)
                     } else {
                         NotificationHelper.postMessageNotification(context, msgId, from, text)
@@ -355,6 +498,7 @@ class VirgoWebSocketManager(private val context: Context) {
                     val inThisChat = isForeground && activeChatId.equals(from, ignoreCase = true)
                     updateContactLastMessage(from, preview, ts, incrementUnread = !inThisChat)
                     if (inThisChat) {
+                        playChime()
                         sendReadReceipt(from, msgId)
                     } else {
                         NotificationHelper.postMessageNotification(context, msgId, from, preview)
