@@ -1,7 +1,10 @@
 package com.virgo.chat.ui.screens
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Message
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -29,6 +32,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.ui.theme.*
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 private const val PHONE_EMAIL_CLIENT_ID = "11897989926807155147"
@@ -36,9 +40,43 @@ private const val PHONE_EMAIL_CLIENT_ID = "11897989926807155147"
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LoginScreen(onLoginSuccess: (userId: String, token: String) -> Unit) {
+    val scope = rememberCoroutineScope()
     var showPhoneAuthWebView by remember { mutableStateOf(false) }
+    var verifying by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     val deviceId = remember { UUID.randomUUID().toString() }
+
+    fun handleUrlIfAuthComplete(url: String): Boolean {
+        if (url.startsWith("virgo://auth-success")) {
+            val uri = Uri.parse(url)
+            val uid = uri.getQueryParameter("userId").orEmpty()
+            val tok = uri.getQueryParameter("token").orEmpty()
+            showPhoneAuthWebView = false
+            if (uid.isNotBlank()) {
+                onLoginSuccess(uid, tok)
+            } else {
+                errorText = "Verification did not return a phone number"
+            }
+            return true
+        }
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val accessToken = uri.getQueryParameter("access_token")
+        if (!accessToken.isNullOrBlank()) {
+            showPhoneAuthWebView = false
+            verifying = true
+            scope.launch {
+                val res = VirgoApiClient.loginWithPhoneEmailToken(accessToken)
+                verifying = false
+                if (res.ok && res.userId.isNotBlank()) {
+                    onLoginSuccess(res.userId, res.token)
+                } else {
+                    errorText = res.error.ifBlank { "Phone verification failed" }
+                }
+            }
+            return true
+        }
+        return false
+    }
 
     Box(
         modifier = Modifier
@@ -96,19 +134,24 @@ fun LoginScreen(onLoginSuccess: (userId: String, token: String) -> Unit) {
                         errorText = ""
                         showPhoneAuthWebView = true
                     },
+                    enabled = !verifying,
                     colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
                 ) {
-                    Icon(Icons.Default.Phone, contentDescription = null)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Continue with Phone Number",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
+                    if (verifying) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = VirgoBg, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Phone, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Continue with Phone Number",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
                 }
             }
         }
@@ -116,7 +159,7 @@ fun LoginScreen(onLoginSuccess: (userId: String, token: String) -> Unit) {
 
     if (showPhoneAuthWebView) {
         val redirectUrl = "${VirgoApiClient.BASE_URL}/api/auth/phone-email-callback"
-        val authUrl = "https://auth.phone.email/log-in?client_id=$PHONE_EMAIL_CLIENT_ID&redirect_url=${Uri.encode(redirectUrl)}&device=${Uri.encode(deviceId)}"
+        val authUrl = "https://auth.phone.email/log-in?client_id=$PHONE_EMAIL_CLIENT_ID&auth_type=4&device=${Uri.encode(deviceId)}&redirect_url=${Uri.encode(redirectUrl)}"
 
         Dialog(
             onDismissRequest = { showPhoneAuthWebView = false },
@@ -133,25 +176,42 @@ fun LoginScreen(onLoginSuccess: (userId: String, token: String) -> Unit) {
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            settings.javaScriptCanOpenWindowsAutomatically = true
+                            settings.setSupportMultipleWindows(true)
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message?
+                                ): Boolean {
+                                    val temp = WebView(ctx)
+                                    temp.webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
+                                            val u = req?.url?.toString() ?: return false
+                                            if (!handleUrlIfAuthComplete(u)) {
+                                                view?.loadUrl(u)
+                                            }
+                                            return true
+                                        }
+                                    }
+                                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                    transport.webView = temp
+                                    resultMsg.sendToTarget()
+                                    return true
+                                }
+                            }
                             webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                    if (url != null) handleUrlIfAuthComplete(url)
+                                }
+
                                 override fun shouldOverrideUrlLoading(
                                     view: WebView?,
                                     request: WebResourceRequest?
                                 ): Boolean {
                                     val url = request?.url?.toString() ?: return false
-                                    if (url.startsWith("virgo://auth-success")) {
-                                        val uri = Uri.parse(url)
-                                        val uid = uri.getQueryParameter("userId").orEmpty()
-                                        val tok = uri.getQueryParameter("token").orEmpty()
-                                        showPhoneAuthWebView = false
-                                        if (uid.isNotBlank()) {
-                                            onLoginSuccess(uid, tok)
-                                        } else {
-                                            errorText = "Verification did not return a phone number"
-                                        }
-                                        return true
-                                    }
-                                    return false
+                                    return handleUrlIfAuthComplete(url)
                                 }
                             }
                             loadUrl(authUrl)
