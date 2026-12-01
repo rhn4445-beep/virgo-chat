@@ -46,6 +46,10 @@ class VirgoWebSocketManager(private val context: Context) {
     private val _connectionState = MutableStateFlow("Disconnected")
     val connectionState: StateFlow<String> = _connectionState
 
+    private val _typingPeer = MutableStateFlow("")
+    val typingPeer: StateFlow<String> = _typingPeer
+    private var typingClearJob: Job? = null
+
     fun connect(userId: String, token: String) {
         val cleanId = userId.trim().lowercase()
         if (cleanId.isBlank()) return
@@ -373,6 +377,177 @@ class VirgoWebSocketManager(private val context: Context) {
         }.toString())
     }
 
+    fun sendTyping(peerId: String) {
+        webSocket?.send(JSONObject().apply {
+            put("from", currentUserId)
+            put("to", peerId.trim().lowercase())
+            put("type", "typing")
+            put("payload", JSONObject().apply { put("isTyping", true) })
+        }.toString())
+    }
+
+    suspend fun sendPoll(peerId: String, question: String, options: List<String>) {
+        val target = peerId.trim().lowercase()
+        val pollId = "poll-${System.currentTimeMillis()}"
+        val now = System.currentTimeMillis()
+        val optsArr = org.json.JSONArray()
+        options.forEachIndexed { idx, txt ->
+            optsArr.put(JSONObject().apply {
+                put("id", "opt-$idx")
+                put("text", txt)
+                put("votes", org.json.JSONArray())
+            })
+        }
+        val pollJson = JSONObject().apply {
+            put("id", pollId)
+            put("question", question)
+            put("options", optsArr)
+        }
+        db.messageDao().upsert(
+            MessageEntity(
+                id = pollId,
+                chatWith = target,
+                senderId = currentUserId,
+                content = pollJson.toString(),
+                direction = "sent",
+                mediaType = "poll",
+                timestamp = now,
+                status = "sent"
+            )
+        )
+        updateContactLastMessage(target, "📊 $question", now, incrementUnread = false)
+        webSocket?.send(JSONObject().apply {
+            put("id", pollId)
+            put("from", currentUserId)
+            put("to", target)
+            put("type", "poll")
+            put("timestamp", now)
+            put("payload", pollJson)
+        }.toString())
+    }
+
+    suspend fun votePoll(peerId: String, pollId: String, optionId: String) {
+        applyPollVoteLocal(pollId, optionId, currentUserId)
+        webSocket?.send(JSONObject().apply {
+            put("from", currentUserId)
+            put("to", peerId.trim().lowercase())
+            put("type", "poll_vote")
+            put("payload", JSONObject().apply {
+                put("pollId", pollId)
+                put("optionId", optionId)
+                put("voterId", currentUserId)
+            })
+        }.toString())
+    }
+
+    private suspend fun applyPollVoteLocal(pollId: String, optionId: String, voterId: String) {
+        val msg = db.messageDao().getById(pollId) ?: return
+        val json = runCatching { JSONObject(msg.content) }.getOrNull() ?: return
+        val opts = json.optJSONArray("options") ?: return
+        for (i in 0 until opts.length()) {
+            val opt = opts.optJSONObject(i) ?: continue
+            val votes = opt.optJSONArray("votes") ?: org.json.JSONArray()
+            val newVotes = org.json.JSONArray()
+            var already = false
+            for (v in 0 until votes.length()) {
+                val u = votes.optString(v)
+                if (u.equals(voterId, ignoreCase = true)) {
+                    already = true
+                } else {
+                    newVotes.put(u)
+                }
+            }
+            if (opt.optString("id") == optionId && !already) {
+                newVotes.put(voterId)
+            }
+            opt.put("votes", newVotes)
+        }
+        db.messageDao().updateContent(pollId, json.toString())
+    }
+
+    suspend fun sendLocation(peerId: String, lat: Double, lng: Double) {
+        val target = peerId.trim().lowercase()
+        val msgId = "loc-${System.currentTimeMillis()}"
+        val now = System.currentTimeMillis()
+        val locJson = JSONObject().apply {
+            put("msgId", msgId)
+            put("lat", lat)
+            put("lng", lng)
+        }
+        db.messageDao().upsert(
+            MessageEntity(
+                id = msgId,
+                chatWith = target,
+                senderId = currentUserId,
+                content = locJson.toString(),
+                direction = "sent",
+                mediaType = "location",
+                timestamp = now,
+                status = "sent"
+            )
+        )
+        updateContactLastMessage(target, "📍 Location", now, incrementUnread = false)
+        webSocket?.send(JSONObject().apply {
+            put("id", msgId)
+            put("from", currentUserId)
+            put("to", target)
+            put("type", "location")
+            put("timestamp", now)
+            put("payload", locJson)
+        }.toString())
+    }
+
+    suspend fun sendViewOnce(peerId: String, remoteUrl: String, fileName: String, fileSize: Long) {
+        val target = peerId.trim().lowercase()
+        val msgId = "vo-${System.currentTimeMillis()}"
+        val now = System.currentTimeMillis()
+        val voJson = JSONObject().apply {
+            put("msgId", msgId)
+            put("url", remoteUrl)
+            put("innerType", "image")
+            put("opened", false)
+            put("fileName", fileName)
+            put("fileSize", fileSize)
+        }
+        db.messageDao().upsert(
+            MessageEntity(
+                id = msgId,
+                chatWith = target,
+                senderId = currentUserId,
+                content = voJson.toString(),
+                direction = "sent",
+                mediaType = "view_once",
+                fileName = fileName,
+                fileSize = fileSize,
+                timestamp = now,
+                status = "sent"
+            )
+        )
+        updateContactLastMessage(target, "① View Once Photo", now, incrementUnread = false)
+        webSocket?.send(JSONObject().apply {
+            put("id", msgId)
+            put("from", currentUserId)
+            put("to", target)
+            put("type", "view_once")
+            put("timestamp", now)
+            put("payload", voJson)
+        }.toString())
+    }
+
+    suspend fun markViewOnceOpened(peerId: String, msgId: String) {
+        val msg = db.messageDao().getById(msgId) ?: return
+        val json = runCatching { JSONObject(msg.content) }.getOrNull() ?: return
+        json.put("opened", true)
+        json.put("url", "")
+        db.messageDao().updateContent(msgId, json.toString())
+        webSocket?.send(JSONObject().apply {
+            put("from", currentUserId)
+            put("to", peerId.trim().lowercase())
+            put("type", "view_once_opened")
+            put("payload", JSONObject().apply { put("msgId", msgId) })
+        }.toString())
+    }
+
     fun sendReadReceipt(peerId: String, msgId: String? = null) {
         val ws = webSocket ?: return
         val pkt = JSONObject().apply {
@@ -514,6 +689,101 @@ class VirgoWebSocketManager(private val context: Context) {
                     if (targetId.isNotBlank()) {
                         db.messageDao().markDeleted(targetId)
                     }
+                }
+                "typing" -> {
+                    if (from.isNotBlank()) {
+                        _typingPeer.value = from
+                        typingClearJob?.cancel()
+                        typingClearJob = scope.launch {
+                            delay(3_000)
+                            if (_typingPeer.value == from) _typingPeer.value = ""
+                        }
+                    }
+                }
+                "poll" -> {
+                    if (from.isBlank()) return
+                    val payload = env.optJSONObject("payload") ?: return
+                    val pollId = payload.optString("id", msgId)
+                    val q = payload.optString("question", "Poll")
+                    db.messageDao().upsert(
+                        MessageEntity(
+                            id = pollId,
+                            chatWith = from,
+                            senderId = from,
+                            content = payload.toString(),
+                            direction = "received",
+                            mediaType = "poll",
+                            timestamp = ts,
+                            status = "received"
+                        )
+                    )
+                    val inThisChat = isForeground && activeChatId.equals(from, ignoreCase = true)
+                    updateContactLastMessage(from, "📊 $q", ts, incrementUnread = !inThisChat)
+                    if (!inThisChat) NotificationHelper.postMessageNotification(context, pollId, from, "📊 Poll: $q")
+                }
+                "poll_vote" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val pollId = payload.optString("pollId", "")
+                    val optId = payload.optString("optionId", "")
+                    val voter = payload.optString("voterId", from)
+                    if (pollId.isNotBlank() && optId.isNotBlank()) {
+                        applyPollVoteLocal(pollId, optId, voter)
+                    }
+                }
+                "location" -> {
+                    if (from.isBlank()) return
+                    val payload = env.optJSONObject("payload") ?: return
+                    val locId = payload.optString("msgId", msgId)
+                    db.messageDao().upsert(
+                        MessageEntity(
+                            id = locId,
+                            chatWith = from,
+                            senderId = from,
+                            content = payload.toString(),
+                            direction = "received",
+                            mediaType = "location",
+                            timestamp = ts,
+                            status = "received"
+                        )
+                    )
+                    val inThisChat = isForeground && activeChatId.equals(from, ignoreCase = true)
+                    updateContactLastMessage(from, "📍 Location", ts, incrementUnread = !inThisChat)
+                    if (!inThisChat) NotificationHelper.postMessageNotification(context, locId, from, "📍 Shared Location")
+                }
+                "view_once" -> {
+                    if (from.isBlank()) return
+                    val payload = env.optJSONObject("payload") ?: return
+                    val voId = payload.optString("msgId", msgId)
+                    var u = payload.optString("url", "")
+                    if (u.startsWith("/")) u = "${VirgoApiClient.BASE_URL}$u"
+                    payload.put("url", u)
+                    payload.put("opened", false)
+                    db.messageDao().upsert(
+                        MessageEntity(
+                            id = voId,
+                            chatWith = from,
+                            senderId = from,
+                            content = payload.toString(),
+                            direction = "received",
+                            mediaType = "view_once",
+                            fileName = payload.optString("fileName", "photo.jpg"),
+                            fileSize = payload.optLong("fileSize", 0L),
+                            timestamp = ts,
+                            status = "received"
+                        )
+                    )
+                    val inThisChat = isForeground && activeChatId.equals(from, ignoreCase = true)
+                    updateContactLastMessage(from, "① View Once Photo", ts, incrementUnread = !inThisChat)
+                    if (!inThisChat) NotificationHelper.postMessageNotification(context, voId, from, "① View Once Media")
+                }
+                "view_once_opened" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val voId = payload.optString("msgId", "")
+                    val m = db.messageDao().getById(voId) ?: return
+                    val json = runCatching { JSONObject(m.content) }.getOrNull() ?: return
+                    json.put("opened", true)
+                    json.put("url", "")
+                    db.messageDao().updateContent(voId, json.toString())
                 }
                 "call_ended", "call_rejected" -> {
                     VirgoCallActivity.activeInstance?.finish()

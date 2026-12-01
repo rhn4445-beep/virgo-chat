@@ -33,6 +33,15 @@ interface MessageDao {
     @Query("UPDATE messages SET isDeleted = 1, content = 'This message was deleted', mediaType = null WHERE id = :id")
     suspend fun markDeleted(id: String)
 
+    @Query("UPDATE messages SET isStarred = :starred WHERE id = :id")
+    suspend fun setStarred(id: String, starred: Boolean)
+
+    @Query("SELECT * FROM messages WHERE isStarred = 1 ORDER BY timestamp DESC")
+    fun observeStarred(): Flow<List<MessageEntity>>
+
+    @Query("UPDATE messages SET content = :newContent WHERE id = :id")
+    suspend fun updateContent(id: String, newContent: String)
+
     @Query("DELETE FROM messages WHERE chatWith = :chatWith AND timestamp < :cutoffTs")
     suspend fun purgeOlderThan(chatWith: String, cutoffTs: Long)
 
@@ -87,7 +96,7 @@ interface CallLogDao {
 
 @Database(
     entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class VirgoDatabase : RoomDatabase() {

@@ -176,16 +176,28 @@ class MainActivity : ComponentActivity() {
                         val contacts by db.contactDao().observeAll().collectAsState(initial = emptyList())
                         val contact = contacts.find { it.userId == peer }
                         val messages by db.messageDao().observeChatMessages(peer).collectAsState(initial = emptyList())
+                        val typingPeer by wsManager.typingPeer.collectAsState()
                         ChatScreen(
                             peerId = peer,
                             contact = contact,
                             messages = messages,
+                            isPeerTyping = typingPeer.equals(peer, ignoreCase = true),
                             onBack = { selectedPeer = null },
+                            onTyping = { wsManager.sendTyping(peer) },
                             onSendText = { txt, replyTo ->
                                 lifecycleScope.launch { wsManager.sendTextMessage(peer, txt, replyTo) }
                             },
                             onSendMediaUri = { uri ->
                                 handleMediaUploadAndSend(peer, uri)
+                            },
+                            onSendViewOnceUri = { uri ->
+                                lifecycleScope.launch {
+                                    Toast.makeText(this@MainActivity, "Sending View Once...", Toast.LENGTH_SHORT).show()
+                                    val res = VirgoApiClient.uploadFile(this@MainActivity, uri)
+                                    if (res.ok) {
+                                        wsManager.sendViewOnce(peer, res.url, res.fileName, res.fileSize)
+                                    }
+                                }
                             },
                             onSendVoiceFile = { voiceFile ->
                                 lifecycleScope.launch {
@@ -209,8 +221,23 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             },
+                            onSendPoll = { q, opts ->
+                                lifecycleScope.launch { wsManager.sendPoll(peer, q, opts) }
+                            },
+                            onVotePoll = { pollId, optId ->
+                                lifecycleScope.launch { wsManager.votePoll(peer, pollId, optId) }
+                            },
+                            onSendLocation = { lat, lng ->
+                                lifecycleScope.launch { wsManager.sendLocation(peer, lat, lng) }
+                            },
+                            onOpenViewOnce = { msgId ->
+                                lifecycleScope.launch { wsManager.markViewOnceOpened(peer, msgId) }
+                            },
                             onSendReaction = { msgId, emoji ->
                                 lifecycleScope.launch { wsManager.sendReaction(peer, msgId, emoji) }
+                            },
+                            onToggleStar = { m ->
+                                lifecycleScope.launch { db.messageDao().setStarred(m.id, !m.isStarred) }
                             },
                             onEditMessage = { msgId, newText ->
                                 lifecycleScope.launch { wsManager.editMessage(peer, msgId, newText) }
