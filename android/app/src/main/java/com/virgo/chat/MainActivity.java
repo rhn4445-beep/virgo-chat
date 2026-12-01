@@ -697,7 +697,7 @@ public class MainActivity extends BridgeActivity {
 
                         @JavascriptInterface
                         public String getApkVersion() {
-                            return "v2.14.2";
+                            return "v2.14.3";
                         }
 
                         @JavascriptInterface
@@ -899,67 +899,130 @@ public class MainActivity extends BridgeActivity {
                         public void saveFileToDownloads(String fileName, String base64Data, String mimeType) {
                             new Thread(() -> {
                                 try {
-                                    byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-                                    String safeName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : ("virgo_" + System.currentTimeMillis());
+                                    if (base64Data == null || base64Data.trim().isEmpty()) {
+                                        throw new Exception("Empty file data");
+                                    }
+                                    String cleanB64 = base64Data;
+                                    int commaIdx = cleanB64.indexOf(',');
+                                    if (commaIdx >= 0 && cleanB64.substring(0, commaIdx).contains("base64")) {
+                                        cleanB64 = cleanB64.substring(commaIdx + 1);
+                                    }
+                                    byte[] bytes = Base64.decode(cleanB64, Base64.DEFAULT);
+                                    String rawName = (fileName != null && !fileName.trim().isEmpty()) ? fileName.trim() : ("virgo_" + System.currentTimeMillis());
+                                    String safeName = rawName.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
                                     String finalMime = (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.equals("application/octet-stream"))
                                         ? mimeType
                                         : getMimeTypeFromFileName(safeName);
+                                    if (finalMime == null || finalMime.isEmpty()) {
+                                        finalMime = "application/octet-stream";
+                                    }
+                                    if (!safeName.contains(".")) {
+                                        String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(finalMime);
+                                        if (ext != null && !ext.isEmpty()) {
+                                            safeName = safeName + "." + ext;
+                                        }
+                                    }
 
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                        ContentValues values = new ContentValues();
-                                        values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
-                                        values.put(MediaStore.Downloads.MIME_TYPE, finalMime);
-                                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Virgo");
-                                        values.put(MediaStore.Downloads.IS_PENDING, 1);
+                                        Uri itemUri = null;
+                                        Uri collection;
+                                        String relPath;
+                                        if (finalMime.startsWith("image/")) {
+                                            collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                                            relPath = Environment.DIRECTORY_PICTURES + "/Virgo";
+                                        } else if (finalMime.startsWith("video/")) {
+                                            collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+                                            relPath = Environment.DIRECTORY_MOVIES + "/Virgo";
+                                        } else {
+                                            collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                                            relPath = Environment.DIRECTORY_DOWNLOADS + "/Virgo";
+                                        }
 
-                                        Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                                        Uri itemUri = getContentResolver().insert(collection, values);
-                                        if (itemUri != null) {
-                                            try (OutputStream os = getContentResolver().openOutputStream(itemUri)) {
-                                                if (os != null) {
-                                                    os.write(bytes);
-                                                    os.flush();
+                                        String uniqueName = safeName;
+                                        try {
+                                            ContentValues values = new ContentValues();
+                                            values.put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName);
+                                            values.put(MediaStore.MediaColumns.MIME_TYPE, finalMime);
+                                            values.put(MediaStore.MediaColumns.RELATIVE_PATH, relPath);
+                                            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                                            itemUri = getContentResolver().insert(collection, values);
+                                            if (itemUri != null) {
+                                                try (OutputStream os = getContentResolver().openOutputStream(itemUri)) {
+                                                    if (os != null) {
+                                                        os.write(bytes);
+                                                        os.flush();
+                                                    }
+                                                }
+                                                values.clear();
+                                                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                                                getContentResolver().update(itemUri, values, null, null);
+                                            }
+                                        } catch (Exception primaryEx) {
+                                            Log.w(TAG, "Primary MediaStore insert failed, retrying fallback: " + primaryEx.getMessage());
+                                            itemUri = null;
+                                        }
+
+                                        if (itemUri == null) {
+                                            // Fallback: MediaStore.Downloads with unique timestamped name & root Downloads
+                                            uniqueName = System.currentTimeMillis() + "_" + safeName;
+                                            ContentValues fbValues = new ContentValues();
+                                            fbValues.put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName);
+                                            fbValues.put(MediaStore.MediaColumns.MIME_TYPE, finalMime);
+                                            fbValues.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                                            itemUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, fbValues);
+                                            if (itemUri != null) {
+                                                try (OutputStream os = getContentResolver().openOutputStream(itemUri)) {
+                                                    if (os != null) {
+                                                        os.write(bytes);
+                                                        os.flush();
+                                                    }
                                                 }
                                             }
-                                            values.clear();
-                                            values.put(MediaStore.Downloads.IS_PENDING, 0);
-                                            getContentResolver().update(itemUri, values, null, null);
-                                            final String msg = "Saved to Downloads/Virgo: " + safeName;
+                                        }
+
+                                        if (itemUri != null) {
+                                            final String msg = "Saved: " + uniqueName;
                                             runOnUiThread(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
                                             Log.d(TAG, "File successfully saved via MediaStore: " + itemUri);
-                                        } else {
-                                            throw new Exception("MediaStore failed to create entry");
+                                            return;
                                         }
-                                    } else {
-                                        // Legacy Android 9 and below
-                                        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Virgo");
-                                        if (!dir.exists()) dir.mkdirs();
-                                        File destFile = new File(dir, safeName);
-                                        int count = 1;
-                                        while (destFile.exists()) {
-                                            String nameNoExt = safeName;
-                                            String ext = "";
-                                            int dotIdx = safeName.lastIndexOf('.');
-                                            if (dotIdx > 0) {
-                                                nameNoExt = safeName.substring(0, dotIdx);
-                                                ext = safeName.substring(dotIdx);
-                                            }
-                                            destFile = new File(dir, nameNoExt + "_" + count + ext);
-                                            count++;
-                                        }
-                                        try (FileOutputStream fos = new FileOutputStream(destFile)) {
-                                            fos.write(bytes);
-                                            fos.flush();
-                                        }
-                                        MediaScannerConnection.scanFile(getApplicationContext(), new String[]{destFile.getAbsolutePath()}, new String[]{finalMime}, null);
-                                        final String msg = "Saved to Downloads/Virgo: " + destFile.getName();
-                                        runOnUiThread(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
-                                        Log.d(TAG, "File saved to legacy downloads: " + destFile.getAbsolutePath());
                                     }
+
+                                    // Legacy Android 9 and below (or ultimate fallback to app external Downloads dir)
+                                    File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                                    File virgoDir = new File(dir, "Virgo");
+                                    if (!virgoDir.exists() && !virgoDir.mkdirs()) {
+                                        virgoDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                                        if (virgoDir != null && !virgoDir.exists()) virgoDir.mkdirs();
+                                    }
+                                    if (virgoDir == null) {
+                                        virgoDir = getFilesDir();
+                                    }
+                                    File destFile = new File(virgoDir, safeName);
+                                    int count = 1;
+                                    while (destFile.exists()) {
+                                        String nameNoExt = safeName;
+                                        String ext = "";
+                                        int dotIdx = safeName.lastIndexOf('.');
+                                        if (dotIdx > 0) {
+                                            nameNoExt = safeName.substring(0, dotIdx);
+                                            ext = safeName.substring(dotIdx);
+                                        }
+                                        destFile = new File(virgoDir, nameNoExt + "_" + count + ext);
+                                        count++;
+                                    }
+                                    try (FileOutputStream fos = new FileOutputStream(destFile)) {
+                                        fos.write(bytes);
+                                        fos.flush();
+                                    }
+                                    MediaScannerConnection.scanFile(getApplicationContext(), new String[]{destFile.getAbsolutePath()}, new String[]{finalMime}, null);
+                                    final String msg = "Saved: " + destFile.getName();
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
+                                    Log.d(TAG, "File saved to: " + destFile.getAbsolutePath());
                                 } catch (Exception e) {
                                     Log.e(TAG, "Failed saving file to downloads: " + e.getMessage(), e);
                                     final String errMsg = "Failed saving file: " + e.getMessage();
-                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), errMsg, Toast.LENGTH_SHORT).show());
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), errMsg, Toast.LENGTH_LONG).show());
                                 }
                             }).start();
                         }

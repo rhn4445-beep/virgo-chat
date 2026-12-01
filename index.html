@@ -5909,7 +5909,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = "v2.14.2";
+    let activeClientVersion = "v2.14.3";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -6152,7 +6152,7 @@
     }
 
     let apkUpdatePrompted = false;
-    const REQUIRED_NATIVE_APK_VERSION = "v2.14.2";
+    const REQUIRED_NATIVE_APK_VERSION = "v2.14.3";
     function compareSemverStrings(a, b) {
       const pa = String(a || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
       const pb = String(b || "").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
