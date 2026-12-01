@@ -12,7 +12,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.virgo.chat.data.local.ContactEntity
@@ -22,7 +30,7 @@ import com.virgo.chat.data.network.VirgoWebSocketManager
 import com.virgo.chat.ui.screens.ChatScreen
 import com.virgo.chat.ui.screens.ChatsListScreen
 import com.virgo.chat.ui.screens.LoginScreen
-import com.virgo.chat.ui.theme.VirgoTheme
+import com.virgo.chat.ui.theme.*
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -64,12 +72,21 @@ class MainActivity : ComponentActivity() {
         handleDeepLink(intent)
 
         val prefs = getSharedPreferences("virgo_native_auth", MODE_PRIVATE)
+        val installedVer = "v" + (runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "3.1.2")
 
         setContent {
             VirgoTheme {
                 var myUserId by remember { mutableStateOf(prefs.getString("userId", "") ?: "") }
                 var authToken by remember { mutableStateOf(prefs.getString("token", "") ?: "") }
                 var selectedPeer by remember { mutableStateOf<String?>(null) }
+                var availableUpdateVer by remember { mutableStateOf<String?>(null) }
+
+                LaunchedEffect(Unit) {
+                    val serverVer = VirgoApiClient.getServerVersion()
+                    if (!serverVer.isNullOrBlank() && isNewerVersion(serverVer, installedVer)) {
+                        availableUpdateVer = serverVer
+                    }
+                }
 
                 LaunchedEffect(openChatTrigger) {
                     if (openChatTrigger.isNotBlank() && myUserId.isNotBlank()) {
@@ -182,8 +199,59 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+
+                val newVer = availableUpdateVer
+                if (newVer != null) {
+                    AlertDialog(
+                        containerColor = VirgoSurface,
+                        onDismissRequest = { availableUpdateVer = null },
+                        title = {
+                            Text(
+                                text = "✦ New Update Available",
+                                color = VirgoGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = "Virgo $newVer is ready to install.\nInstalled version: $installedVer",
+                                color = VirgoText
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                                shape = RoundedCornerShape(12.dp),
+                                onClick = {
+                                    availableUpdateVer = null
+                                    val apkUrl = "${VirgoApiClient.BASE_URL}/virgo.apk?t=${System.currentTimeMillis()}"
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            ) {
+                                Text("Update Now", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { availableUpdateVer = null }) {
+                                Text("Later", color = VirgoMuted)
+                            }
+                        }
+                    )
+                }
             }
         }
+    }
+
+    private fun isNewerVersion(serverVer: String, installedVer: String): Boolean {
+        val sParts = serverVer.trim().removePrefix("v").split(".").map { it.takeWhile { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+        val iParts = installedVer.trim().removePrefix("v").split(".").map { it.takeWhile { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+        for (idx in 0 until maxOf(sParts.size, iParts.size)) {
+            val s = sParts.getOrElse(idx) { 0 }
+            val i = iParts.getOrElse(idx) { 0 }
+            if (s > i) return true
+            if (s < i) return false
+        }
+        return false
     }
 
     override fun onNewIntent(intent: Intent) {
