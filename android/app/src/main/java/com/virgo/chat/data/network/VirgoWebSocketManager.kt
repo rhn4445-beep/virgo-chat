@@ -12,6 +12,7 @@ import com.virgo.chat.data.local.CallLogEntity
 import com.virgo.chat.data.local.ContactEntity
 import com.virgo.chat.data.local.MessageEntity
 import com.virgo.chat.data.local.VirgoDatabase
+import com.virgo.chat.util.VirgoCrypto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,6 +31,9 @@ import java.util.UUID
 class VirgoWebSocketManager(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val db = VirgoDatabase.getInstance(context)
+    private val crypto = VirgoCrypto(context)
+    private data class PendingEncrypted(val msgId: String, val from: String, val ct: String, val iv: String)
+    private val pendingCiphertextQueue = java.util.Collections.synchronizedList(mutableListOf<PendingEncrypted>())
     private var webSocket: WebSocket? = null
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
@@ -161,9 +165,19 @@ class VirgoWebSocketManager(private val context: Context) {
         updateContactLastMessage(target, text, now, incrementUnread = false)
 
         if (isOnline) {
+            val encrypted = crypto.encrypt(target, text)
+            val myJwk = crypto.exportPublicJwk()
             val payload = JSONObject().apply {
-                put("text", text)
-                put("plain", true)
+                if (encrypted != null) {
+                    put("ciphertext", encrypted.first)
+                    put("iv", encrypted.second)
+                    put("senderJwk", myJwk)
+                } else {
+                    sendKeyExchange(target, isAck = false)
+                    put("text", text)
+                    put("plain", true)
+                    put("senderJwk", myJwk)
+                }
                 if (replyTo != null) {
                     put("replyTo", JSONObject().apply {
                         put("id", replyTo.id)
@@ -548,6 +562,22 @@ class VirgoWebSocketManager(private val context: Context) {
         }.toString())
     }
 
+    fun sendKeyExchange(peerId: String, isAck: Boolean = false) {
+        val target = peerId.trim().lowercase()
+        if (target.isBlank() || currentUserId.isBlank()) return
+        val myJwk = crypto.exportPublicJwk()
+        webSocket?.send(JSONObject().apply {
+            put("id", "key-${System.currentTimeMillis()}")
+            put("from", currentUserId)
+            put("to", target)
+            put("type", if (isAck) "key_exchange_ack" else "key_exchange")
+            put("payload", JSONObject().apply {
+                put("jwk", myJwk)
+                put("senderJwk", myJwk)
+            })
+        }.toString())
+    }
+
     fun sendReadReceipt(peerId: String, msgId: String? = null) {
         val ws = webSocket ?: return
         val pkt = JSONObject().apply {
@@ -799,12 +829,54 @@ class VirgoWebSocketManager(private val context: Context) {
                         }
                     }
                 }
+                "key_exchange", "key_exchange_ack" -> {
+                    if (from.isBlank()) return
+                    val payload = env.optJSONObject("payload") ?: return
+                    val peerJwk = payload.optJSONObject("jwk") ?: payload.optJSONObject("senderJwk")
+                    if (peerJwk != null && crypto.deriveSharedKey(from, peerJwk)) {
+                        if (type == "key_exchange") {
+                            sendKeyExchange(from, isAck = true)
+                        }
+                        val drained = mutableListOf<PendingEncrypted>()
+                        synchronized(pendingCiphertextQueue) {
+                            val it = pendingCiphertextQueue.iterator()
+                            while (it.hasNext()) {
+                                val item = it.next()
+                                if (item.from == from) {
+                                    drained.add(item)
+                                    it.remove()
+                                }
+                            }
+                        }
+                        for (item in drained) {
+                            val plain = crypto.decrypt(from, item.ct, item.iv)
+                            if (!plain.isNullOrBlank()) {
+                                db.messageDao().updateContent(item.msgId, plain)
+                                updateContactLastMessage(from, plain, System.currentTimeMillis(), incrementUnread = false)
+                            }
+                        }
+                    }
+                }
                 "chat" -> {
                     if (from.isBlank()) return
                     val payload = env.optJSONObject("payload") ?: return
-                    val text = payload.optString("text", "")
-                        .ifBlank { payload.optString("message", "") }
-                        .ifBlank { if (payload.has("ciphertext")) "🔒 Encrypted message" else "" }
+                    val senderJwk = payload.optJSONObject("senderJwk")
+                    if (senderJwk != null) {
+                        crypto.deriveSharedKey(from, senderJwk)
+                    }
+                    var text = payload.optString("text", "").ifBlank { payload.optString("message", "") }
+                    if (text.isBlank() && payload.has("ciphertext") && payload.has("iv")) {
+                        val ct = payload.optString("ciphertext", "")
+                        val iv = payload.optString("iv", "")
+                        val decrypted = crypto.decrypt(from, ct, iv)
+                        if (!decrypted.isNullOrBlank()) {
+                            text = decrypted
+                        } else {
+                            pendingCiphertextQueue.add(PendingEncrypted(msgId, from, ct, iv))
+                            sendKeyExchange(from, isAck = false)
+                            text = "🔒 Decrypting message..."
+                        }
+                    }
                     if (text.isBlank()) return
 
                     val replyObj = payload.optJSONObject("replyTo")
