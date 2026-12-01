@@ -4,24 +4,27 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +68,9 @@ fun ChatScreen(
         }
     }
 
+    val peerTitle = contact?.displayName?.ifBlank { peerId } ?: peerId
+    val peerInitial = peerTitle.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
+
     Scaffold(
         containerColor = VirgoBg,
         topBar = {
@@ -76,46 +82,74 @@ fun ChatScreen(
                     }
                 },
                 title = {
-                    Column {
-                        Text(
-                            text = contact?.displayName?.ifBlank { peerId } ?: peerId,
-                            color = VirgoText,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (contact?.isOnline == true) "online" else "offline",
-                            color = if (contact?.isOnline == true) VirgoOnlineGreen else VirgoMuted,
-                            fontSize = 12.sp
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(VirgoSurfaceElevated)
+                                .border(1.dp, VirgoGold.copy(alpha = 0.4f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(peerInitial, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = peerTitle,
+                                color = VirgoText,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (contact?.isOnline == true) "online" else "offline",
+                                color = if (contact?.isOnline == true) VirgoOnlineGreen else VirgoMuted,
+                                fontSize = 11.5.sp
+                            )
+                        }
                     }
                 }
             )
         },
         bottomBar = {
-            Surface(color = VirgoSurface, tonalElevation = 4.dp) {
+            Surface(color = VirgoSurface) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { filePicker.launch("*/*") }) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = VirgoGold)
+                    IconButton(
+                        onClick = { filePicker.launch("*/*") },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(VirgoSurfaceElevated)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Attach", tint = VirgoGold)
                     }
-                    OutlinedTextField(
+                    Spacer(Modifier.width(8.dp))
+                    TextField(
                         value = inputText,
                         onValueChange = { inputText = it },
-                        placeholder = { Text("Message...") },
+                        placeholder = { Text("Message...", color = VirgoMuted, fontSize = 14.sp) },
                         maxLines = 4,
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = VirgoSurfaceElevated,
+                            unfocusedContainerColor = VirgoSurfaceElevated,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = VirgoText,
+                            unfocusedTextColor = VirgoText
+                        ),
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                     IconButton(
                         onClick = {
                             val txt = inputText.trim()
@@ -125,11 +159,11 @@ fun ChatScreen(
                             }
                         },
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(23.dp))
+                            .size(44.dp)
+                            .clip(CircleShape)
                             .background(VirgoGold)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = VirgoBg)
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = VirgoBg, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -172,6 +206,7 @@ fun ChatScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(VirgoBg)
+                    .systemBarsPadding()
             ) {
                 AsyncImage(
                     model = openImg.content,
@@ -187,6 +222,7 @@ fun ChatScreen(
                 ) {
                     Button(
                         colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                        shape = RoundedCornerShape(20.dp),
                         onClick = {
                             scope.launch {
                                 NativeFileHelper.downloadAndSaveToDevice(
@@ -205,7 +241,7 @@ fun ChatScreen(
                     IconButton(
                         onClick = { lightboxMsg = null },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(CircleShape)
                             .background(VirgoSurfaceElevated)
                     ) {
                         Icon(Icons.Default.Close, contentDescription = "Close", tint = VirgoText)
@@ -224,7 +260,7 @@ private fun MessageBubble(
 ) {
     val isSent = msg.direction == "sent"
     val timeStr = remember(msg.timestamp) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.timestamp))
+        SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(msg.timestamp))
     }
 
     Row(
@@ -232,14 +268,25 @@ private fun MessageBubble(
         horizontalArrangement = if (isSent) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            color = if (isSent) VirgoSentBubble else VirgoReceivedBubble,
+            color = if (isSent) Color(0xFF1A2438) else VirgoReceivedBubble,
             shape = RoundedCornerShape(
-                topStart = 16.dp,
-                topEnd = 16.dp,
-                bottomStart = if (isSent) 16.dp else 4.dp,
-                bottomEnd = if (isSent) 4.dp else 16.dp
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isSent) 18.dp else 4.dp,
+                bottomEnd = if (isSent) 4.dp else 18.dp
             ),
-            modifier = Modifier.widthIn(max = 290.dp)
+            modifier = Modifier
+                .widthIn(max = 295.dp)
+                .border(
+                    width = 0.8.dp,
+                    color = if (isSent) VirgoGold.copy(alpha = 0.22f) else VirgoBorder,
+                    shape = RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (isSent) 18.dp else 4.dp,
+                        bottomEnd = if (isSent) 4.dp else 18.dp
+                    )
+                )
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 when (msg.mediaType) {
@@ -261,8 +308,8 @@ private fun MessageBubble(
                                     .align(Alignment.TopEnd)
                                     .padding(6.dp)
                                     .size(32.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(VirgoBg.copy(alpha = 0.7f))
+                                    .clip(CircleShape)
+                                    .background(VirgoBg.copy(alpha = 0.75f))
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = "Save", tint = VirgoGold, modifier = Modifier.size(18.dp))
                             }
@@ -272,13 +319,13 @@ private fun MessageBubble(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(VirgoSurfaceElevated)
                                 .clickable(onClick = onDownloadClick)
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = VirgoGold)
+                            Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = VirgoGold)
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -289,13 +336,13 @@ private fun MessageBubble(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text("Tap to save", color = VirgoMuted, fontSize = 11.sp)
+                                Text("Tap to save to device", color = VirgoMuted, fontSize = 11.sp)
                             }
                             Icon(Icons.Default.Download, contentDescription = "Save", tint = VirgoGold)
                         }
                     }
                     else -> {
-                        Text(text = msg.content, color = VirgoText, fontSize = 15.sp)
+                        Text(text = msg.content, color = VirgoText, fontSize = 15.sp, lineHeight = 20.sp)
                     }
                 }
 

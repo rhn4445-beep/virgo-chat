@@ -1,0 +1,218 @@
+package com.virgo.chat.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.virgo.chat.data.network.VirgoApiClient
+import com.virgo.chat.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+@Composable
+fun SettingsScreen(
+    myUserId: String,
+    connectionState: String,
+    onLogout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    var displayName by remember { mutableStateOf(myUserId) }
+    var aboutText by remember { mutableStateOf("Hey there! I am using Virgo ✦") }
+    var editingProfile by remember { mutableStateOf(false) }
+    var saveMsg by remember { mutableStateOf("") }
+
+    LaunchedEffect(myUserId) {
+        val prof = VirgoApiClient.getProfile(myUserId)
+        if (prof != null) {
+            displayName = prof.optString("displayName", myUserId).ifBlank { myUserId }
+            aboutText = prof.optString("about", aboutText).ifBlank { aboutText }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(VirgoBg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "Settings",
+            color = VirgoText,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        // Profile Card
+        Surface(
+            color = VirgoSurface,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, VirgoBorder, RoundedCornerShape(20.dp))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { editingProfile = true }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                        color = VirgoBg,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(displayName, color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(aboutText, color = VirgoMuted, fontSize = 13.sp, maxLines = 1)
+                    Spacer(Modifier.height(2.dp))
+                    Text("@$myUserId • $connectionState", color = VirgoGold, fontSize = 11.sp)
+                }
+                Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = VirgoGold)
+            }
+        }
+
+        if (saveMsg.isNotBlank()) {
+            Text(saveMsg, color = VirgoOnlineGreen, fontSize = 13.sp)
+        }
+
+        // Info Cards
+        Surface(
+            color = VirgoSurface,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, VirgoBorder, RoundedCornerShape(20.dp))
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Storage, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Native SQLite Storage", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Messages & contacts stored locally in Room DB", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Version 3.0.0-beta1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = onLogout,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = VirgoDangerRed.copy(alpha = 0.15f),
+                contentColor = VirgoDangerRed
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Log Out", fontWeight = FontWeight.Bold)
+        }
+    }
+
+    if (editingProfile) {
+        var nameDraft by remember { mutableStateOf(displayName) }
+        var aboutDraft by remember { mutableStateOf(aboutText) }
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { editingProfile = false },
+            title = { Text("Edit Profile", color = VirgoText) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it },
+                        label = { Text("Display Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = aboutDraft,
+                        onValueChange = { aboutDraft = it },
+                        label = { Text("Bio / About") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                    onClick = {
+                        editingProfile = false
+                        displayName = nameDraft.trim().ifBlank { myUserId }
+                        aboutText = aboutDraft.trim()
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val body = JSONObject().apply {
+                                        put("userId", myUserId)
+                                        put("displayName", displayName)
+                                        put("about", aboutText)
+                                    }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+                                    val req = Request.Builder().url("${VirgoApiClient.BASE_URL}/api/profile").post(body).build()
+                                    VirgoApiClient.httpClient.newCall(req).execute().close()
+                                }
+                            }
+                            saveMsg = "Profile saved ✨"
+                        }
+                    }
+                ) { Text("Save", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingProfile = false }) { Text("Cancel", color = VirgoMuted) }
+            }
+        )
+    }
+}
