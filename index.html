@@ -5909,7 +5909,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
     
-    let activeClientVersion = "v2.14.1";
+    let activeClientVersion = "v2.14.2";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -6251,14 +6251,22 @@
           const msgs = req.result || [];
           for (const m of msgs) {
             if (m.direction === "sent" && m.status === "pending") {
-              updateMessageStatusInDomAndDb(m.id, "sent");
               if (m.mediaType) {
+                if (!m.content || String(m.content).startsWith("blob:")) {
+                  continue;
+                }
+                updateMessageStatusInDomAndDb(m.id, "sent");
                 ws.send(JSON.stringify({
                   id: m.id,
                   from: myId,
                   to: m.chatWith,
                   type: "media",
-                  payload: { url: m.content, mediaType: m.mediaType }
+                  payload: {
+                    url: m.content,
+                    mediaType: m.mediaType,
+                    fileName: m.fileName || extractFileName(m.content),
+                    fileSize: m.fileSize || 0
+                  }
                 }));
               } else {
                 const pubKey = await exportPublicKey();
@@ -8220,7 +8228,10 @@
         try {
           const res = await fetch(fullUrl);
           if (!res.ok) return remoteUrl;
+          const ct = (res.headers.get("content-type") || "").toLowerCase();
+          if (ct.includes("text/html")) return remoteUrl;
           const blob = await res.blob();
+          if (!blob || blob.size === 0) return remoteUrl;
           const localUrl = await VirgoStorage.saveMedia(remoteUrl, blob, {
             msgId: msgId || "",
             fileName: fileName || extractFileName(remoteUrl),
@@ -12341,8 +12352,12 @@
           msgs.sort((a, b) => a.timestamp - b.timestamp);
           for (const m of msgs) {
             let displayContent = m.content;
+            let remoteMediaFallback = "";
             if (m.mediaType) {
               const fullMediaUrl = m.content && m.content.startsWith("/") ? (BACKEND_BASE + m.content) : m.content;
+              if (fullMediaUrl && fullMediaUrl.startsWith("http")) {
+                remoteMediaFallback = fullMediaUrl;
+              }
               const cached = await VirgoStorage.getMedia(fullMediaUrl || m.content || m.id);
               if (cached && cached.url) {
                 displayContent = cached.url;
@@ -12360,7 +12375,7 @@
                 });
               }
             }
-            displayMessage(displayContent, m.direction, m.id, m.mediaType, m.timestamp, m.status, m.fileName, m.fileSize, m);
+            displayMessage(displayContent, m.direction, m.id, m.mediaType, m.timestamp, m.status, m.fileName, m.fileSize, { ...m, remoteUrl: remoteMediaFallback });
           }
           clearActiveNotifications(activeChatId);
         };
@@ -12755,13 +12770,18 @@
       setPeerPresence(senderId, "online");
       const safeMsgId = env.id || ("media-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5));
 
-      let mediaUrl = env.payload.url;
-      if (mediaUrl && mediaUrl.startsWith("/")) {
+      let payload = env.payload || {};
+      if (typeof payload === "string") {
+        try { payload = JSON.parse(payload); } catch (e) { payload = {}; }
+      }
+      let mediaUrl = payload.url || "";
+      if (!mediaUrl) return;
+      if (mediaUrl.startsWith("/")) {
         mediaUrl = BACKEND_BASE + mediaUrl;
       }
-      const mediaType = env.payload.mediaType || "image";
-      const fileName = env.payload.fileName || extractFileName(mediaUrl);
-      const fileSize = env.payload.fileSize || 0;
+      const mediaType = payload.mediaType || "image";
+      const fileName = payload.fileName || extractFileName(mediaUrl);
+      const fileSize = payload.fileSize || 0;
 
       playMessageChime();
 
@@ -12774,8 +12794,12 @@
         // Start background cache to local database
         VirgoStorage.cacheRemoteMedia(mediaUrl, safeMsgId, mediaType, fileName, fileSize).then(localUrl => {
           if (localUrl && localUrl !== mediaUrl) {
+            if (window.virgoFileStore && window.virgoFileStore.has(safeMsgId)) {
+              const prev = window.virgoFileStore.get(safeMsgId);
+              window.virgoFileStore.set(safeMsgId, { ...prev, url: localUrl });
+            }
             const imgEl = document.getElementById(`img-${safeMsgId}`);
-            if (imgEl) imgEl.src = localUrl;
+            if (imgEl && !imgEl.dataset.failedRemote) imgEl.src = localUrl;
             const vidEl = document.getElementById(`vid-${safeMsgId}`);
             if (vidEl) vidEl.src = localUrl;
             const audEl = document.getElementById(`aud-${safeMsgId}`);
@@ -12806,7 +12830,7 @@
       const isVisibleInActiveChat = isSameUser(senderId, activeChatId) && isAppForeground;
 
       if (isVisibleInActiveChat) {
-        displayMessage(displayUrl, "received", safeMsgId, mediaType, env.timestamp, null, fileName, fileSize);
+        displayMessage(displayUrl, "received", safeMsgId, mediaType, env.timestamp, null, fileName, fileSize, { remoteUrl: mediaUrl });
         if (window.AndroidNative && typeof window.AndroidNative.vibrate === "function") {
           window.AndroidNative.vibrate(150);
         }
@@ -12822,7 +12846,7 @@
         }
       } else {
         if (isSameUser(senderId, activeChatId)) {
-          displayMessage(displayUrl, "received", safeMsgId, mediaType, env.timestamp, null, fileName, fileSize);
+          displayMessage(displayUrl, "received", safeMsgId, mediaType, env.timestamp, null, fileName, fileSize, { remoteUrl: mediaUrl });
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               id: safeMsgId,
@@ -13914,6 +13938,33 @@
       }
     }
 
+    function openImageModalByMsgId(msgId, currentSrc) {
+      const fileData = window.virgoFileStore && window.virgoFileStore.get(msgId);
+      const src = currentSrc || (fileData && fileData.url) || "";
+      const fileName = (fileData && fileData.fileName) || extractFileName(src) || "photo.jpg";
+      if (src) openImageModal(src, msgId, fileName);
+    }
+
+    function handleChatImageError(imgEl) {
+      if (!imgEl) return;
+      const remoteSrc = imgEl.getAttribute("data-remote-src");
+      if (remoteSrc && imgEl.src !== remoteSrc && !imgEl.dataset.retriedRemote) {
+        imgEl.dataset.retriedRemote = "1";
+        imgEl.src = remoteSrc;
+        return;
+      }
+      imgEl.dataset.failedRemote = "1";
+      imgEl.style.display = "none";
+      const wrap = imgEl.parentElement;
+      if (wrap && !wrap.querySelector(".img-unavailable-fallback")) {
+        const fb = document.createElement("div");
+        fb.className = "img-unavailable-fallback";
+        fb.style.cssText = "padding:14px 16px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:rgba(255,255,255,0.75);font-size:12.5px;text-align:center;";
+        fb.textContent = "📷 Image unavailable";
+        wrap.appendChild(fb);
+      }
+    }
+
     function displayMessage(content, direction, msgId, mediaType, timestamp, status, fileName, fileSize, extra = {}) {
       const box = document.getElementById("messages-viewport");
       if (!box) return;
@@ -13971,6 +14022,7 @@
           </div>
         `;
       } else if (mediaType === "image") {
+        const remoteFallback = extra.remoteUrl || (String(content || "").startsWith("http") ? content : "");
         window.virgoFileStore = window.virgoFileStore || new Map();
         window.virgoFileStore.set(msgId, { url: content, fileName: safeName, mimeType: 'image/jpeg' });
         div.innerHTML = `
@@ -13978,7 +14030,7 @@
           ${forwardHeader}
           ${quoteHtml}
           <div class="media-container image-wrap">
-            <img id="img-${msgId}" src="${content}" onclick="openImageModal(this.src, '${msgId}', '${safeName}')" alt="Photo" loading="lazy">
+            <img id="img-${msgId}" src="${content}" data-remote-src="${escapeHtml(remoteFallback)}" onclick="openImageModalByMsgId('${msgId}', this.src)" onerror="handleChatImageError(this)" alt="Photo">
             <button class="media-save-floating-btn" onclick="event.stopPropagation(); saveFileByMsgId('${msgId}')" title="Save image to device">
               <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
             </button>
@@ -14259,9 +14311,11 @@
       clearActiveNotifications(targetId);
 
       const msgId = "media-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
-      const isPhoto = file.type.startsWith("image/");
-      const isVideo = file.type.startsWith("video/");
-      const isAudio = file.type.startsWith("audio/");
+      const mime = (file.type || "").toLowerCase();
+      const lowerName = (file.name || "").toLowerCase();
+      const isPhoto = mime.startsWith("image/") || /\.(jpg|jpeg|png|gif|webp|bmp|heic|heif)$/i.test(lowerName);
+      const isVideo = mime.startsWith("video/") || /\.(mp4|webm|mov|mkv|3gp|avi)$/i.test(lowerName);
+      const isAudio = mime.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|aac|opus)$/i.test(lowerName);
       const detectedType = isAudio ? "audio" : (isVideo ? "video" : (isPhoto ? "image" : "file"));
       const mediaType = isViewOnce ? "view_once" : detectedType;
 
@@ -14316,7 +14370,8 @@
             mediaType: mediaType
           });
 
-          // Update message record with remote URL and status sent
+          const wsReady = ws && ws.readyState === WebSocket.OPEN;
+          // Update message record with remote URL and status
           saveMessageToLocal({
             id: msgId,
             chatWith: targetId,
@@ -14326,13 +14381,13 @@
             fileName: file.name,
             fileSize: file.size,
             timestamp: Date.now(),
-            status: "sent"
+            status: wsReady ? "sent" : "pending"
           });
 
-          updateMessageStatusInDomAndDb(msgId, "sent");
+          updateMessageStatusInDomAndDb(msgId, wsReady ? "sent" : "pending");
 
           // Send WebSocket packet
-          if (isOnline) {
+          if (wsReady) {
             if (isViewOnce) {
               ws.send(JSON.stringify({
                 id: msgId,
