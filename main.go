@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.6.0"
+var serverBuildTime = "v3.7.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -423,6 +423,53 @@ func handleAuthPhoneLogin(db *sql.DB) http.HandlerFunc {
 			"userId": phone,
 			"token":  token,
 		})
+	}
+}
+
+func handlePhoneEmailCallback(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userJsonURL := strings.TrimSpace(r.URL.Query().Get("user_json_url"))
+		if userJsonURL == "" || !strings.HasPrefix(userJsonURL, "https://user.phone.email/") {
+			http.Error(w, "Invalid or missing user_json_url", http.StatusBadRequest)
+			return
+		}
+		client := &http.Client{Timeout: 10 * time.Second}
+		resp, err := client.Get(userJsonURL)
+		if err != nil {
+			http.Error(w, "Failed to verify phone token", http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+
+		var data struct {
+			CountryCode string `json:"user_country_code"`
+			PhoneNumber string `json:"user_phone_number"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+			http.Error(w, "Invalid verification payload", http.StatusBadGateway)
+			return
+		}
+		fullPhone := strings.TrimSpace(data.CountryCode) + strings.TrimSpace(data.PhoneNumber)
+		if !strings.HasPrefix(fullPhone, "+") && fullPhone != "" {
+			fullPhone = "+" + fullPhone
+		}
+		if fullPhone == "" {
+			http.Error(w, "Phone number not returned", http.StatusBadRequest)
+			return
+		}
+
+		now := time.Now().UnixMilli()
+		token := generateSecureToken()
+		db.Exec(`INSERT INTO user_credentials (user_id, pin_hash, salt, created_at, last_login)
+		         VALUES (?, '', '', ?, ?)
+		         ON CONFLICT(user_id) DO UPDATE SET last_login = excluded.last_login;`, fullPhone, now, now)
+		db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at) VALUES (?, ?, 'phone_email', ?)
+		         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
+			fullPhone, token, now)
+
+		log.Printf("📱 Verified Phone.Email login: %s", fullPhone)
+		redir := fmt.Sprintf("virgo://auth-success?userId=%s&token=%s", url.QueryEscape(fullPhone), url.QueryEscape(token))
+		http.Redirect(w, r, redir, http.StatusFound)
 	}
 }
 
@@ -1994,6 +2041,7 @@ func main() {
 	http.HandleFunc("/api/auth/send-otp", handleAuthSendOTP(db))
 	http.HandleFunc("/api/auth/verify-otp", handleAuthVerifyOTP(db))
 	http.HandleFunc("/api/auth/phone-login", handleAuthPhoneLogin(db))
+	http.HandleFunc("/api/auth/phone-email-callback", handlePhoneEmailCallback(db))
 	http.HandleFunc("/api/auth/login", handleAuthRegisterOrLogin(db))
 	http.HandleFunc("/api/auth/check", handleAuthCheckUser(db))
 	http.HandleFunc("/auth/google", handleGoogleAuth(db))
