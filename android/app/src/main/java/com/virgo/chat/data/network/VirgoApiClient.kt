@@ -73,6 +73,28 @@ object VirgoApiClient {
         }
     }
 
+    suspend fun loginWithVerifiedPhone(phone: String, firebaseUid: String): AuthResult = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("phone", phone.trim())
+                put("firebaseUid", firebaseUid.trim())
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/auth/phone-login").post(body).build()
+            httpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) return@withContext AuthResult(false, error = raw.ifBlank { "HTTP ${res.code}" })
+                val json = JSONObject(raw)
+                AuthResult(
+                    ok = true,
+                    userId = json.optString("userId", phone.trim()),
+                    token = json.optString("token", "")
+                )
+            }
+        } catch (e: Exception) {
+            AuthResult(false, error = e.message ?: "Phone login failed")
+        }
+    }
+
     suspend fun verifyEmailOtp(email: String, otp: String): AuthResult = withContext(Dispatchers.IO) {
         try {
             val body = JSONObject().apply {

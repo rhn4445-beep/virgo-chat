@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.5.0"
+var serverBuildTime = "v3.6.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -378,6 +378,50 @@ func handleAuthRegisterOrLogin(db *sql.DB) http.HandlerFunc {
 			"userId":  userID,
 			"token":   token,
 			"message": "Welcome back! Authentication verified.",
+		})
+	}
+}
+
+func handleAuthPhoneLogin(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			Phone       string `json:"phone"`
+			FirebaseUID string `json:"firebaseUid"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid JSON", http.StatusBadRequest)
+			return
+		}
+		phone := strings.TrimSpace(req.Phone)
+		if phone == "" || strings.TrimSpace(req.FirebaseUID) == "" {
+			http.Error(w, "phone and firebaseUid required", http.StatusBadRequest)
+			return
+		}
+		now := time.Now().UnixMilli()
+		token := generateSecureToken()
+		db.Exec(`INSERT INTO user_credentials (user_id, pin_hash, salt, created_at, last_login)
+		         VALUES (?, '', '', ?, ?)
+		         ON CONFLICT(user_id) DO UPDATE SET last_login = excluded.last_login;`, phone, now, now)
+		db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at) VALUES (?, ?, 'phone', ?)
+		         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
+			phone, token, now)
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"ok":     true,
+			"userId": phone,
+			"token":  token,
 		})
 	}
 }
@@ -1949,6 +1993,7 @@ func main() {
 
 	http.HandleFunc("/api/auth/send-otp", handleAuthSendOTP(db))
 	http.HandleFunc("/api/auth/verify-otp", handleAuthVerifyOTP(db))
+	http.HandleFunc("/api/auth/phone-login", handleAuthPhoneLogin(db))
 	http.HandleFunc("/api/auth/login", handleAuthRegisterOrLogin(db))
 	http.HandleFunc("/api/auth/check", handleAuthCheckUser(db))
 	http.HandleFunc("/auth/google", handleGoogleAuth(db))
