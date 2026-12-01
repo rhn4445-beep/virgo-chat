@@ -1,6 +1,8 @@
 package com.virgo.chat
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
@@ -8,16 +10,19 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,17 +33,38 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.virgo.chat.data.network.VirgoWebRTCClient
 import com.virgo.chat.ui.theme.*
 import kotlinx.coroutines.delay
+import org.json.JSONObject
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
 
 class VirgoCallActivity : ComponentActivity() {
     companion object {
         var activeInstance: VirgoCallActivity? = null
         var onAcceptCallback: ((String, String) -> Unit)? = null
         var onEndCallback: ((String, String) -> Unit)? = null
+        var onSendOfferCallback: ((String, String, String, String) -> Unit)? = null
+        var onSendAnswerCallback: ((String, String, String) -> Unit)? = null
+        var onSendIceCallback: ((String, String, JSONObject) -> Unit)? = null
     }
 
     private var ringPlayer: MediaPlayer? = null
+    private var rtcClient: VirgoWebRTCClient? = null
+    private var localRenderer: SurfaceViewRenderer? = null
+    private var remoteRenderer: SurfaceViewRenderer? = null
+
+    private var peerId: String = ""
+    private var callId: String = ""
+    private var callType: String = "audio"
+    private var isConnectedState by mutableStateOf(false)
+
+    private val permLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ -> initWebRtcIfNeeded() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,9 +82,9 @@ class VirgoCallActivity : ComponentActivity() {
             )
         }
 
-        val peerId = intent.getStringExtra("peerId") ?: "Unknown"
-        val callId = intent.getStringExtra("callId") ?: ""
-        val callType = intent.getStringExtra("callType") ?: "audio"
+        peerId = intent.getStringExtra("peerId") ?: "Unknown"
+        callId = intent.getStringExtra("callId") ?: ""
+        callType = intent.getStringExtra("callType") ?: "audio"
         val isIncoming = intent.getBooleanExtra("isIncoming", false)
 
         VirgoForegroundService.isCallActive = true
@@ -71,17 +97,19 @@ class VirgoCallActivity : ComponentActivity() {
                     start()
                 }
             }
+        } else {
+            requestCallPermissions()
         }
 
         setContent {
             VirgoTheme {
-                var connected by remember { mutableStateOf(!isIncoming) }
+                var accepted by remember { mutableStateOf(!isIncoming) }
                 var seconds by remember { mutableIntStateOf(0) }
                 var muted by remember { mutableStateOf(false) }
-                var speaker by remember { mutableStateOf(false) }
+                var speaker by remember { mutableStateOf(callType == "video") }
 
-                LaunchedEffect(connected) {
-                    if (connected) {
+                LaunchedEffect(isConnectedState) {
+                    if (isConnectedState) {
                         while (true) {
                             delay(1000)
                             seconds++
@@ -89,12 +117,11 @@ class VirgoCallActivity : ComponentActivity() {
                     }
                 }
 
-                val timerText = remember(seconds, connected, isIncoming) {
-                    if (!connected) {
-                        if (isIncoming) "Incoming ${callType.replaceFirstChar { it.uppercase() }} Call..."
-                        else "Ringing..."
-                    } else {
-                        String.format("%02d:%02d", seconds / 60, seconds % 60)
+                val statusText = remember(seconds, isConnectedState, accepted, isIncoming) {
+                    when {
+                        isConnectedState -> String.format("%02d:%02d", seconds / 60, seconds % 60)
+                        !accepted && isIncoming -> "Incoming ${callType.replaceFirstChar { it.uppercase() }} Call..."
+                        else -> "Connecting..."
                     }
                 }
 
@@ -103,31 +130,63 @@ class VirgoCallActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(Brush.verticalGradient(listOf(Color(0xFF0D1528), VirgoBg)))
                         .systemBarsPadding()
-                        .padding(28.dp)
                 ) {
+                    if (callType == "video") {
+                        AndroidView(
+                            factory = { ctx ->
+                                SurfaceViewRenderer(ctx).apply {
+                                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                    remoteRenderer = this
+                                    rtcClient?.let { init(it.eglContext, null) }
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        AndroidView(
+                            factory = { ctx ->
+                                SurfaceViewRenderer(ctx).apply {
+                                    setMirror(true)
+                                    setZOrderMediaOverlay(true)
+                                    localRenderer = this
+                                    rtcClient?.let {
+                                        init(it.eglContext, null)
+                                        it.localVideoTrack?.addSink(this)
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(16.dp)
+                                .size(110.dp, 155.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    }
+
                     Column(
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(110.dp)
-                                .clip(CircleShape)
-                                .background(VirgoSurfaceElevated)
-                                .border(2.dp, VirgoGold, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = peerId.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
-                                color = VirgoGold,
-                                fontSize = 42.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        if (callType != "video") {
+                            Box(
+                                modifier = Modifier
+                                    .size(110.dp)
+                                    .clip(CircleShape)
+                                    .background(VirgoSurfaceElevated)
+                                    .border(2.dp, VirgoGold, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = peerId.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                                    color = VirgoGold,
+                                    fontSize = 42.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(Modifier.height(20.dp))
                         }
-                        Spacer(Modifier.height(20.dp))
                         Text(peerId, color = VirgoText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text(timerText, color = VirgoGold, fontSize = 15.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(statusText, color = VirgoGold, fontSize = 15.sp)
                     }
 
                     Row(
@@ -138,7 +197,7 @@ class VirgoCallActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (!connected && isIncoming) {
+                        if (!accepted && isIncoming) {
                             FloatingActionButton(
                                 onClick = {
                                     stopRing()
@@ -154,7 +213,8 @@ class VirgoCallActivity : ComponentActivity() {
                             FloatingActionButton(
                                 onClick = {
                                     stopRing()
-                                    connected = true
+                                    accepted = true
+                                    requestCallPermissions()
                                     onAcceptCallback?.invoke(peerId, callId)
                                 },
                                 containerColor = VirgoOnlineGreen,
@@ -165,9 +225,12 @@ class VirgoCallActivity : ComponentActivity() {
                             }
                         } else {
                             IconButton(
-                                onClick = { muted = !muted },
+                                onClick = {
+                                    muted = !muted
+                                    rtcClient?.setMuted(muted)
+                                },
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(54.dp)
                                     .clip(CircleShape)
                                     .background(if (muted) VirgoGold else VirgoSurfaceElevated)
                             ) {
@@ -177,6 +240,14 @@ class VirgoCallActivity : ComponentActivity() {
                                     tint = if (muted) VirgoBg else VirgoText
                                 )
                             }
+                            if (callType == "video") {
+                                IconButton(
+                                    onClick = { rtcClient?.switchCamera() },
+                                    modifier = Modifier.size(54.dp).clip(CircleShape).background(VirgoSurfaceElevated)
+                                ) {
+                                    Icon(Icons.Default.Cameraswitch, contentDescription = "Switch Camera", tint = VirgoText)
+                                }
+                            }
                             FloatingActionButton(
                                 onClick = {
                                     stopRing()
@@ -185,7 +256,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 },
                                 containerColor = VirgoDangerRed,
                                 contentColor = Color.White,
-                                modifier = Modifier.size(68.dp)
+                                modifier = Modifier.size(66.dp)
                             ) {
                                 Icon(Icons.Default.CallEnd, contentDescription = "End Call", modifier = Modifier.size(30.dp))
                             }
@@ -197,17 +268,80 @@ class VirgoCallActivity : ComponentActivity() {
                                     am?.isSpeakerphoneOn = speaker
                                 },
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(54.dp)
                                     .clip(CircleShape)
                                     .background(if (speaker) VirgoGold else VirgoSurfaceElevated)
                             ) {
-                                Icon(Icons.Default.VolumeUp, contentDescription = "Speaker", tint = if (speaker) VirgoBg else VirgoText)
+                                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speaker", tint = if (speaker) VirgoBg else VirgoText)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun requestCallPermissions() {
+        val needed = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (callType == "video") needed.add(Manifest.permission.CAMERA)
+        val missing = needed.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            initWebRtcIfNeeded()
+        } else {
+            permLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun initWebRtcIfNeeded() {
+        if (rtcClient != null) return
+        val client = VirgoWebRTCClient(
+            context = this,
+            isVideo = (callType == "video"),
+            onLocalIceCandidate = { cand -> onSendIceCallback?.invoke(peerId, callId, cand) },
+            onRemoteVideoTrack = { track ->
+                runOnUiThread {
+                    remoteRenderer?.let { r ->
+                        runCatching { r.init(rtcClient!!.eglContext, null) }
+                        track.addSink(r)
+                    }
+                }
+            },
+            onConnected = {
+                runOnUiThread { isConnectedState = true }
+            }
+        )
+        rtcClient = client
+        localRenderer?.let { r -> runCatching { r.init(client.eglContext, null) } }
+        remoteRenderer?.let { r -> runCatching { r.init(client.eglContext, null) } }
+        client.init(localRenderer)
+    }
+
+    fun onCallAcceptedByPeer() {
+        runOnUiThread {
+            initWebRtcIfNeeded()
+            rtcClient?.createOffer { sdp ->
+                onSendOfferCallback?.invoke(peerId, callId, callType, sdp)
+            }
+        }
+    }
+
+    fun onRemoteOffer(sdp: String) {
+        runOnUiThread {
+            initWebRtcIfNeeded()
+            rtcClient?.handleRemoteOffer(sdp) { answerSdp ->
+                onSendAnswerCallback?.invoke(peerId, callId, answerSdp)
+            }
+        }
+    }
+
+    fun onRemoteAnswer(sdp: String) {
+        rtcClient?.handleRemoteAnswer(sdp)
+    }
+
+    fun onRemoteIce(cand: JSONObject) {
+        rtcClient?.addRemoteIceCandidate(cand)
     }
 
     private fun stopRing() {
@@ -220,6 +354,10 @@ class VirgoCallActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stopRing()
+        runCatching { localRenderer?.release() }
+        runCatching { remoteRenderer?.release() }
+        runCatching { rtcClient?.release() }
+        rtcClient = null
         VirgoForegroundService.isCallActive = false
         if (activeInstance === this) activeInstance = null
         super.onDestroy()

@@ -31,12 +31,16 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -75,6 +79,9 @@ fun ChatScreen(
     onSendVoiceFile: (File) -> Unit,
     onSendSticker: (String) -> Unit,
     onSendReaction: (String, String) -> Unit,
+    onEditMessage: (String, String) -> Unit,
+    onDeleteMessage: (String) -> Unit,
+    onSetDisappearMs: (Long) -> Unit,
     onStartCall: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -83,8 +90,10 @@ fun ChatScreen(
     var inputText by remember { mutableStateOf("") }
     var lightboxMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var editTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var actionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var showStickers by remember { mutableStateOf(false) }
+    var showDisappearMenu by remember { mutableStateOf(false) }
 
     var isRecording by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -163,6 +172,37 @@ fun ChatScreen(
                     }
                     IconButton(onClick = { onStartCall("video") }) {
                         Icon(Icons.Default.Videocam, contentDescription = "Video Call", tint = VirgoGold)
+                    }
+                    Box {
+                        IconButton(onClick = { showDisappearMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = VirgoText)
+                        }
+                        DropdownMenu(
+                            expanded = showDisappearMenu,
+                            onDismissRequest = { showDisappearMenu = false },
+                            containerColor = VirgoSurface
+                        ) {
+                            listOf(
+                                0L to "Disappearing: Off",
+                                86_400_000L to "Disappearing: 24 Hours",
+                                604_800_000L to "Disappearing: 7 Days",
+                                7_776_000_000L to "Disappearing: 90 Days"
+                            ).forEach { (ms, label) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label + if ((contact?.disappearMs ?: 0L) == ms) " ✓" else "",
+                                            color = if ((contact?.disappearMs ?: 0L) == ms) VirgoGold else VirgoText
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Default.Timer, contentDescription = null, tint = VirgoGold) },
+                                    onClick = {
+                                        showDisappearMenu = false
+                                        onSetDisappearMs(ms)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -278,10 +318,16 @@ fun ChatScreen(
                             onClick = {
                                 val txt = inputText.trim()
                                 if (txt.isNotBlank()) {
+                                    val editing = editTarget
                                     val repMsg = replyTarget
                                     inputText = ""
+                                    editTarget = null
                                     replyTarget = null
-                                    onSendText(txt, repMsg)
+                                    if (editing != null) {
+                                        onEditMessage(editing.id, txt)
+                                    } else {
+                                        onSendText(txt, repMsg)
+                                    }
                                 }
                             },
                             modifier = Modifier
@@ -398,20 +444,57 @@ fun ChatScreen(
                 }
             },
             text = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            replyTarget = act
-                            actionTarget = null
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                replyTarget = act
+                                actionTarget = null
+                            }
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = VirgoGold)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Reply to message", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    }
+                    if (act.direction == "sent" && !act.isDeleted) {
+                        if (act.mediaType == null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        editTarget = act
+                                        inputText = act.content
+                                        actionTarget = null
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = VirgoGold)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Edit message", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = VirgoGold)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Reply to message", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onDeleteMessage(act.id)
+                                    actionTarget = null
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, tint = VirgoDangerRed)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Delete for everyone", color = VirgoDangerRed, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -665,6 +748,9 @@ private fun MessageBubble(
                     modifier = Modifier.align(Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (msg.isEdited && !msg.isDeleted) {
+                        Text(text = "edited • ", color = VirgoMuted, fontSize = 10.sp)
+                    }
                     Text(text = timeStr, color = VirgoMuted, fontSize = 10.sp)
                     if (isSent) {
                         Spacer(Modifier.width(4.dp))

@@ -228,6 +228,21 @@ object VirgoApiClient {
         }
     }
 
+    suspend fun createMoment(userId: String, mediaUrl: String, mediaType: String, caption: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("userId", userId.trim().lowercase())
+                put("mediaUrl", mediaUrl)
+                put("mediaType", mediaType)
+                put("caption", caption)
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/moments/create").post(body).build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     suspend fun getServerVersion(): String? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("$BASE_URL/api/version?t=${System.currentTimeMillis()}").get().build()

@@ -33,7 +33,11 @@ data class ContactEntity(
     val lastSeen: Long = 0L,
     val unreadCount: Int = 0,
     val lastMessage: String = "",
-    val lastMessageTime: Long = 0L
+    val lastMessageTime: Long = 0L,
+    val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
+    val isLocked: Boolean = false,
+    val disappearMs: Long = 0L
 )
 
 @Entity(tableName = "call_logs")

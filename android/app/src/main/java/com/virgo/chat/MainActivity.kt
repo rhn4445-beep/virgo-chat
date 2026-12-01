@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
             VirgoTheme {
                 var myUserId by remember { mutableStateOf(prefs.getString("userId", "") ?: "") }
                 var authToken by remember { mutableStateOf(prefs.getString("token", "") ?: "") }
+                var savedLockPin by remember { mutableStateOf(prefs.getString("chatLockPin", "") ?: "") }
                 var selectedPeer by remember { mutableStateOf<String?>(null) }
                 var availableUpdateVer by remember { mutableStateOf<String?>(null) }
 
@@ -109,6 +110,10 @@ class MainActivity : ComponentActivity() {
                     wsManager.activeChatId = peer
                     if (peer.isNotBlank()) {
                         db.contactDao().clearUnread(peer)
+                        val c = db.contactDao().getById(peer)
+                        if (c != null && c.disappearMs > 0L) {
+                            db.messageDao().purgeOlderThan(peer, System.currentTimeMillis() - c.disappearMs)
+                        }
                         wsManager.sendReadReceipt(peer)
                         NotificationHelper.cancelNotificationsForSender(this@MainActivity, peer)
                     }
@@ -133,6 +138,11 @@ class MainActivity : ComponentActivity() {
                             connectionState = connState,
                             contacts = contacts,
                             callLogs = callLogs,
+                            savedLockPin = savedLockPin,
+                            onSaveLockPin = { pin ->
+                                savedLockPin = pin
+                                prefs.edit().putString("chatLockPin", pin).apply()
+                            },
                             onOpenChat = { selectedPeer = it },
                             onStartNewChat = { newPeer ->
                                 lifecycleScope.launch {
@@ -141,6 +151,15 @@ class MainActivity : ComponentActivity() {
                                     }
                                     selectedPeer = newPeer
                                 }
+                            },
+                            onTogglePin = { c ->
+                                lifecycleScope.launch { db.contactDao().setPinned(c.userId, !c.isPinned) }
+                            },
+                            onToggleArchive = { c ->
+                                lifecycleScope.launch { db.contactDao().setArchived(c.userId, !c.isArchived) }
+                            },
+                            onToggleLock = { c ->
+                                lifecycleScope.launch { db.contactDao().setLocked(c.userId, !c.isLocked) }
                             },
                             onStartCall = { p, callType ->
                                 wsManager.startOutgoingCall(p, callType)
@@ -192,6 +211,15 @@ class MainActivity : ComponentActivity() {
                             },
                             onSendReaction = { msgId, emoji ->
                                 lifecycleScope.launch { wsManager.sendReaction(peer, msgId, emoji) }
+                            },
+                            onEditMessage = { msgId, newText ->
+                                lifecycleScope.launch { wsManager.editMessage(peer, msgId, newText) }
+                            },
+                            onDeleteMessage = { msgId ->
+                                lifecycleScope.launch { wsManager.deleteMessage(peer, msgId) }
+                            },
+                            onSetDisappearMs = { ms ->
+                                lifecycleScope.launch { db.contactDao().setDisappearMs(peer, ms) }
                             },
                             onStartCall = { callType ->
                                 wsManager.startOutgoingCall(peer, callType)

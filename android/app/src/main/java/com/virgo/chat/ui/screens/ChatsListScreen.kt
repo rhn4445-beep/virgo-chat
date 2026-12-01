@@ -1,17 +1,27 @@
 package com.virgo.chat.ui.screens
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
@@ -24,7 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +46,7 @@ import com.virgo.chat.data.local.CallLogEntity
 import com.virgo.chat.data.local.ContactEntity
 import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.ui.theme.*
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -43,17 +57,38 @@ fun ChatsListScreen(
     connectionState: String,
     contacts: List<ContactEntity>,
     callLogs: List<CallLogEntity>,
+    savedLockPin: String,
+    onSaveLockPin: (String) -> Unit,
     onOpenChat: (String) -> Unit,
     onStartNewChat: (String) -> Unit,
+    onTogglePin: (ContactEntity) -> Unit,
+    onToggleArchive: (ContactEntity) -> Unit,
+    onToggleLock: (ContactEntity) -> Unit,
     onStartCall: (String, String) -> Unit,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) } // 0=Chats, 1=Updates, 2=Calls, 3=Settings
     var searchQuery by remember { mutableStateOf("") }
     var showNewChatDialog by remember { mutableStateOf(false) }
     var newPeerInput by remember { mutableStateOf("") }
+    var showArchived by remember { mutableStateOf(false) }
+
+    var contactActionTarget by remember { mutableStateOf<ContactEntity?>(null) }
+    var unlockTarget by remember { mutableStateOf<ContactEntity?>(null) }
+    var setPinForTarget by remember { mutableStateOf<ContactEntity?>(null) }
+    var pinEntry by remember { mutableStateOf("") }
+
     var moments by remember { mutableStateOf<List<VirgoApiClient.MomentItem>>(emptyList()) }
     var loadingMoments by remember { mutableStateOf(false) }
+    var showPostMoment by remember { mutableStateOf(false) }
+    var momentCaption by remember { mutableStateOf("") }
+    var momentPhotoUri by remember { mutableStateOf<Uri?>(null) }
+
+    val momentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        momentPhotoUri = uri
+    }
 
     LaunchedEffect(selectedTab, myUserId) {
         if (selectedTab == 1) {
@@ -63,11 +98,22 @@ fun ChatsListScreen(
         }
     }
 
-    val filtered = remember(contacts, searchQuery) {
-        if (searchQuery.isBlank()) contacts
-        else contacts.filter {
+    val activeContacts = remember(contacts, searchQuery, showArchived) {
+        val base = if (showArchived) contacts.filter { it.isArchived } else contacts.filter { !it.isArchived }
+        if (searchQuery.isBlank()) base
+        else base.filter {
             it.userId.contains(searchQuery, ignoreCase = true) ||
                 it.displayName.contains(searchQuery, ignoreCase = true)
+        }
+    }
+    val archivedCount = remember(contacts) { contacts.count { it.isArchived } }
+
+    fun tryOpenContact(c: ContactEntity) {
+        if (c.isLocked && savedLockPin.isNotBlank()) {
+            pinEntry = ""
+            unlockTarget = c
+        } else {
+            onOpenChat(c.userId)
         }
     }
 
@@ -179,6 +225,15 @@ fun ChatsListScreen(
                 ) {
                     Icon(Icons.Default.AddComment, contentDescription = "New Chat")
                 }
+            } else if (selectedTab == 1) {
+                FloatingActionButton(
+                    onClick = { showPostMoment = true },
+                    containerColor = VirgoGold,
+                    contentColor = VirgoBg,
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Icon(Icons.Default.Update, contentDescription = "Post Moment")
+                }
             }
         }
     ) { padding ->
@@ -203,20 +258,43 @@ fun ChatsListScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
                     )
 
-                    if (filtered.isEmpty()) {
+                    if (archivedCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showArchived = !showArchived }
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Archive, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = if (showArchived) "← Back to Active Chats" else "Archived ($archivedCount)",
+                                color = VirgoGold,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp
+                            )
+                        }
+                    }
+
+                    if (activeContacts.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("✦", color = VirgoGold, fontSize = 36.sp)
                                 Spacer(Modifier.height(8.dp))
-                                Text("No chats yet", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(if (showArchived) "No archived chats" else "No chats yet", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                 Spacer(Modifier.height(4.dp))
                                 Text("Tap the gold button below to start a chat", color = VirgoMuted, fontSize = 13.sp)
                             }
                         }
                     } else {
                         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                            items(filtered, key = { it.userId }) { contact ->
-                                ContactRow(contact = contact, onClick = { onOpenChat(contact.userId) })
+                            items(activeContacts, key = { it.userId }) { contact ->
+                                ContactRow(
+                                    contact = contact,
+                                    onClick = { tryOpenContact(contact) },
+                                    onLongClick = { contactActionTarget = contact }
+                                )
                             }
                         }
                     }
@@ -232,13 +310,13 @@ fun ChatsListScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("✨ Moments & Status", color = VirgoGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
-                            Text("No active stories in the last 24 hours", color = VirgoMuted, fontSize = 13.sp)
+                            Text("Tap the gold button below to post a 24h story", color = VirgoMuted, fontSize = 13.sp)
                         }
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding),
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(moments, key = { it.id }) { m ->
@@ -312,6 +390,165 @@ fun ChatsListScreen(
         }
     }
 
+    val act = contactActionTarget
+    if (act != null) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { contactActionTarget = null },
+            title = { Text(act.displayName.ifBlank { act.userId }, color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { onTogglePin(act); contactActionTarget = null }) {
+                        Icon(Icons.Default.PushPin, contentDescription = null, tint = VirgoGold)
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (act.isPinned) "Unpin Chat" else "Pin Chat", color = VirgoText)
+                    }
+                    TextButton(onClick = { onToggleArchive(act); contactActionTarget = null }) {
+                        Icon(Icons.Default.Archive, contentDescription = null, tint = VirgoGold)
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (act.isArchived) "Unarchive Chat" else "Archive Chat", color = VirgoText)
+                    }
+                    TextButton(onClick = {
+                        contactActionTarget = null
+                        if (!act.isLocked && savedLockPin.isBlank()) {
+                            pinEntry = ""
+                            setPinForTarget = act
+                        } else {
+                            onToggleLock(act)
+                        }
+                    }) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = VirgoGold)
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (act.isLocked) "Unlock Chat" else "Lock Chat with PIN", color = VirgoText)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { contactActionTarget = null }) { Text("Close", color = VirgoMuted) }
+            }
+        )
+    }
+
+    val unl = unlockTarget
+    if (unl != null) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { unlockTarget = null },
+            title = { Text("🔒 Chat Locked", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = pinEntry,
+                    onValueChange = { if (it.length <= 4) pinEntry = it },
+                    label = { Text("Enter 4-digit PIN") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                    onClick = {
+                        if (pinEntry == savedLockPin) {
+                            unlockTarget = null
+                            onOpenChat(unl.userId)
+                        } else {
+                            Toast.makeText(context, "Incorrect PIN", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) { Text("Unlock", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { unlockTarget = null }) { Text("Cancel", color = VirgoMuted) }
+            }
+        )
+    }
+
+    val setPin = setPinForTarget
+    if (setPin != null) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { setPinForTarget = null },
+            title = { Text("Set 4-Digit Chat Lock PIN", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = pinEntry,
+                    onValueChange = { if (it.length <= 4) pinEntry = it },
+                    label = { Text("4-digit PIN") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                    onClick = {
+                        if (pinEntry.length == 4) {
+                            onSaveLockPin(pinEntry)
+                            onToggleLock(setPin)
+                            setPinForTarget = null
+                        } else {
+                            Toast.makeText(context, "Enter 4 digits", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) { Text("Lock Chat", fontWeight = FontWeight.Bold) }
+            }
+        )
+    }
+
+    if (showPostMoment) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { showPostMoment = false },
+            title = { Text("✨ Post Moment (24h)", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = momentCaption,
+                        onValueChange = { momentCaption = it },
+                        label = { Text("What's on your mind?") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(onClick = { momentPicker.launch("image/*") }) {
+                        Text(if (momentPhotoUri == null) "Attach Photo (Optional)" else "Photo Selected ✓", color = VirgoGold)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                    onClick = {
+                        val cap = momentCaption.trim()
+                        val uri = momentPhotoUri
+                        if (cap.isBlank() && uri == null) return@Button
+                        showPostMoment = false
+                        momentCaption = ""
+                        momentPhotoUri = null
+                        scope.launch {
+                            var mediaUrl = ""
+                            var mType = "text"
+                            if (uri != null) {
+                                val up = VirgoApiClient.uploadFile(context, uri)
+                                if (up.ok) {
+                                    mediaUrl = up.url
+                                    mType = "photo"
+                                }
+                            }
+                            VirgoApiClient.createMoment(myUserId, mediaUrl, mType, cap)
+                            moments = VirgoApiClient.getMomentsFeed(myUserId)
+                        }
+                    }
+                ) { Text("Post", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPostMoment = false }) { Text("Cancel", color = VirgoMuted) }
+            }
+        )
+    }
+
     if (showNewChatDialog) {
         AlertDialog(
             containerColor = VirgoSurface,
@@ -348,8 +585,13 @@ fun ChatsListScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ContactRow(contact: ContactEntity, onClick: () -> Unit) {
+private fun ContactRow(
+    contact: ContactEntity,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val label = contact.displayName.ifBlank { contact.userId }
     val initial = label.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
     val timeStr = remember(contact.lastMessageTime) {
@@ -360,7 +602,7 @@ private fun ContactRow(contact: ContactEntity, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -393,7 +635,7 @@ private fun ContactRow(contact: ContactEntity, onClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = label,
+                    text = (if (contact.isPinned) "📌 " else "") + (if (contact.isLocked) "🔒 " else "") + label,
                     color = VirgoText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
@@ -413,7 +655,7 @@ private fun ContactRow(contact: ContactEntity, onClick: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = contact.lastMessage.ifBlank { "Tap to start chatting" },
+                    text = if (contact.isLocked) "Locked chat" else contact.lastMessage.ifBlank { "Tap to start chatting" },
                     color = VirgoMuted,
                     fontSize = 13.5.sp,
                     maxLines = 1,

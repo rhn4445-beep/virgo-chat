@@ -301,6 +301,43 @@ class VirgoWebSocketManager(private val context: Context) {
                 put("payload", JSONObject().apply { put("callId", cid) })
             }.toString())
         }
+        VirgoCallActivity.onSendOfferCallback = { peer, cid, ctype, sdp ->
+            webSocket?.send(JSONObject().apply {
+                put("id", "offer-${System.currentTimeMillis()}")
+                put("from", currentUserId)
+                put("to", peer)
+                put("type", "webrtc_offer")
+                put("payload", JSONObject().apply {
+                    put("sdp", JSONObject().apply { put("type", "offer"); put("sdp", sdp) })
+                    put("callId", cid)
+                    put("callType", ctype)
+                })
+            }.toString())
+        }
+        VirgoCallActivity.onSendAnswerCallback = { peer, cid, sdp ->
+            webSocket?.send(JSONObject().apply {
+                put("id", "ans-${System.currentTimeMillis()}")
+                put("from", currentUserId)
+                put("to", peer)
+                put("type", "webrtc_answer")
+                put("payload", JSONObject().apply {
+                    put("sdp", JSONObject().apply { put("type", "answer"); put("sdp", sdp) })
+                    put("callId", cid)
+                })
+            }.toString())
+        }
+        VirgoCallActivity.onSendIceCallback = { peer, cid, cand ->
+            webSocket?.send(JSONObject().apply {
+                put("id", "ice-${System.currentTimeMillis()}")
+                put("from", currentUserId)
+                put("to", peer)
+                put("type", "webrtc_candidate")
+                put("payload", JSONObject().apply {
+                    put("candidate", cand)
+                    put("callId", cid)
+                })
+            }.toString())
+        }
         val intent = Intent(context, VirgoCallActivity::class.java).apply {
             putExtra("peerId", peerId)
             putExtra("callId", callId)
@@ -309,6 +346,31 @@ class VirgoWebSocketManager(private val context: Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+    }
+
+    suspend fun editMessage(peerId: String, msgId: String, newText: String) {
+        db.messageDao().updateEdited(msgId, newText)
+        webSocket?.send(JSONObject().apply {
+            put("id", "edit-${System.currentTimeMillis()}")
+            put("from", currentUserId)
+            put("to", peerId.trim().lowercase())
+            put("type", "msg_edit")
+            put("payload", JSONObject().apply {
+                put("msgId", msgId)
+                put("newContent", newText)
+            })
+        }.toString())
+    }
+
+    suspend fun deleteMessage(peerId: String, msgId: String) {
+        db.messageDao().markDeleted(msgId)
+        webSocket?.send(JSONObject().apply {
+            put("id", "del-${System.currentTimeMillis()}")
+            put("from", currentUserId)
+            put("to", peerId.trim().lowercase())
+            put("type", "msg_delete")
+            put("payload", JSONObject().apply { put("msgId", msgId) })
+        }.toString())
     }
 
     fun sendReadReceipt(peerId: String, msgId: String? = null) {
@@ -417,6 +479,41 @@ class VirgoWebSocketManager(private val context: Context) {
                         )
                     )
                     launchCallUi(from, callId, callType, isIncoming = true)
+                }
+                "call_accepted" -> {
+                    VirgoCallActivity.activeInstance?.onCallAcceptedByPeer()
+                }
+                "webrtc_offer" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val sdpObj = payload.optJSONObject("sdp")
+                    val sdp = sdpObj?.optString("sdp", "") ?: payload.optString("sdp", "")
+                    if (sdp.isNotBlank()) VirgoCallActivity.activeInstance?.onRemoteOffer(sdp)
+                }
+                "webrtc_answer" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val sdpObj = payload.optJSONObject("sdp")
+                    val sdp = sdpObj?.optString("sdp", "") ?: payload.optString("sdp", "")
+                    if (sdp.isNotBlank()) VirgoCallActivity.activeInstance?.onRemoteAnswer(sdp)
+                }
+                "webrtc_candidate" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val cand = payload.optJSONObject("candidate") ?: return
+                    VirgoCallActivity.activeInstance?.onRemoteIce(cand)
+                }
+                "msg_edit" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val targetId = payload.optString("msgId", "")
+                    val newText = payload.optString("newContent", "")
+                    if (targetId.isNotBlank() && newText.isNotBlank()) {
+                        db.messageDao().updateEdited(targetId, newText)
+                    }
+                }
+                "msg_delete" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val targetId = payload.optString("msgId", "")
+                    if (targetId.isNotBlank()) {
+                        db.messageDao().markDeleted(targetId)
+                    }
                 }
                 "call_ended", "call_rejected" -> {
                     VirgoCallActivity.activeInstance?.finish()

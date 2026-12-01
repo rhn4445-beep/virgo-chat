@@ -27,6 +27,15 @@ interface MessageDao {
     @Query("UPDATE messages SET reactions = :reactions WHERE id = :id")
     suspend fun updateReactions(id: String, reactions: String)
 
+    @Query("UPDATE messages SET content = :newContent, isEdited = 1 WHERE id = :id")
+    suspend fun updateEdited(id: String, newContent: String)
+
+    @Query("UPDATE messages SET isDeleted = 1, content = 'This message was deleted', mediaType = null WHERE id = :id")
+    suspend fun markDeleted(id: String)
+
+    @Query("DELETE FROM messages WHERE chatWith = :chatWith AND timestamp < :cutoffTs")
+    suspend fun purgeOlderThan(chatWith: String, cutoffTs: Long)
+
     @Query("UPDATE messages SET status = 'read' WHERE chatWith = :chatWith AND direction = 'sent'")
     suspend fun markAllSentRead(chatWith: String)
 
@@ -39,7 +48,7 @@ interface MessageDao {
 
 @Dao
 interface ContactDao {
-    @Query("SELECT * FROM contacts ORDER BY lastMessageTime DESC, userId ASC")
+    @Query("SELECT * FROM contacts ORDER BY isPinned DESC, lastMessageTime DESC, userId ASC")
     fun observeAll(): Flow<List<ContactEntity>>
 
     @Query("SELECT * FROM contacts WHERE userId = :userId LIMIT 1")
@@ -53,6 +62,18 @@ interface ContactDao {
 
     @Query("UPDATE contacts SET isOnline = :isOnline, lastSeen = :lastSeen WHERE userId = :userId")
     suspend fun updatePresence(userId: String, isOnline: Boolean, lastSeen: Long)
+
+    @Query("UPDATE contacts SET isPinned = :pinned WHERE userId = :userId")
+    suspend fun setPinned(userId: String, pinned: Boolean)
+
+    @Query("UPDATE contacts SET isArchived = :archived WHERE userId = :userId")
+    suspend fun setArchived(userId: String, archived: Boolean)
+
+    @Query("UPDATE contacts SET isLocked = :locked WHERE userId = :userId")
+    suspend fun setLocked(userId: String, locked: Boolean)
+
+    @Query("UPDATE contacts SET disappearMs = :ms WHERE userId = :userId")
+    suspend fun setDisappearMs(userId: String, ms: Long)
 }
 
 @Dao
@@ -66,7 +87,7 @@ interface CallLogDao {
 
 @Database(
     entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class VirgoDatabase : RoomDatabase() {
