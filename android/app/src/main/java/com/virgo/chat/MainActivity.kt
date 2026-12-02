@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var db: VirgoDatabase
     private lateinit var wsManager: VirgoWebSocketManager
     private var openChatTrigger by mutableStateOf("")
+    private var pendingCallIntent by mutableStateOf<Triple<String, String, String>?>(null)
     private var contactsReloadTrigger by mutableIntStateOf(0)
 
     private val runtimePermLauncher = registerForActivityResult(
@@ -119,6 +120,14 @@ class MainActivity : ComponentActivity() {
                     if (openChatTrigger.isNotBlank() && myUserId.isNotBlank()) {
                         selectedPeer = openChatTrigger
                         openChatTrigger = ""
+                    }
+                }
+
+                LaunchedEffect(pendingCallIntent, myUserId) {
+                    val call = pendingCallIntent
+                    if (call != null && myUserId.isNotBlank()) {
+                        pendingCallIntent = null
+                        wsManager.handleIncomingCallIntent(call.first, call.second, call.third)
                     }
                 }
 
@@ -414,7 +423,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLink(intent: Intent?) {
-        val chat = intent?.getStringExtra("openChat")?.trim()?.lowercase()
+        if (intent?.getBooleanExtra("incoming_call", false) == true) {
+            NotificationHelper.cancelCallNotification(this)
+            val callerId = intent.getStringExtra("caller_id")
+                ?.trim()
+                ?.ifBlank { intent.getStringExtra("caller")?.trim().orEmpty() }
+                .orEmpty()
+            val callId = intent.getStringExtra("callId")?.trim().orEmpty()
+            val callType = intent.getStringExtra("call_type")?.trim().orEmpty().ifBlank { "audio" }
+            if (callerId.isNotBlank()) {
+                pendingCallIntent = Triple(callerId, callId, callType)
+            }
+        }
+        val chat = (intent?.getStringExtra("openChat") ?: intent?.getStringExtra("open_chat_user"))
+            ?.trim()
+            ?.lowercase()
         if (!chat.isNullOrBlank()) {
             openChatTrigger = chat
         }

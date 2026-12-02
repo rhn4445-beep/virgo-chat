@@ -449,6 +449,10 @@ public class NotificationHelper {
     }
 
     public static synchronized void postCallNotification(Context context, String callId, String caller, String callText) {
+        postCallNotification(context, callId, caller, caller, callText);
+    }
+
+    public static synchronized void postCallNotification(Context context, String callId, String callerDisplay, String callerId, String callText) {
         try {
             if (VirgoForegroundService.isCallActive || MainActivity.isAppInForeground) {
                 Log.d(TAG, "Suppressed native postCallNotification (in foreground or call active)");
@@ -458,13 +462,16 @@ public class NotificationHelper {
             createCallNotificationChannel(context);
 
             final Context appCtx = context.getApplicationContext();
+            String safeCallerId = (callerId != null && !callerId.trim().isEmpty()) ? callerId.trim() : callerDisplay;
+            String safeDisplay = (callerDisplay != null && !callerDisplay.trim().isEmpty()) ? callerDisplay.trim() : safeCallerId;
 
             Intent intent = new Intent(context, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
             intent.putExtra("action", "incoming_call");
             intent.putExtra("incoming_call", true);
-            intent.putExtra("open_chat_user", caller);
-            intent.putExtra("caller", caller);
+            intent.putExtra("open_chat_user", safeCallerId);
+            intent.putExtra("caller", safeDisplay);
+            intent.putExtra("caller_id", safeCallerId);
             intent.putExtra("callId", callId);
             String callType = (callText != null && callText.toLowerCase().contains("video")) ? "video" : "audio";
             intent.putExtra("call_type", callType);
@@ -504,7 +511,7 @@ public class NotificationHelper {
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CALL_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_virgo)
-                .setContentTitle(caller != null ? caller : "Incoming Virgo Call")
+                .setContentTitle(safeDisplay != null ? safeDisplay : "Incoming Virgo Call")
                 .setContentText(callText != null ? callText : "Incoming Call...")
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -532,13 +539,13 @@ public class NotificationHelper {
 
             // Add Answer & Decline Actions
             androidx.core.app.Person incomingCaller = new androidx.core.app.Person.Builder()
-                .setName(caller != null ? caller : "Virgo Caller")
+                .setName(safeDisplay != null ? safeDisplay : "Virgo Caller")
                 .setImportant(true)
                 .build();
 
             Intent declineIntent = new Intent(context, VirgoForegroundService.class);
             declineIntent.setAction("ACTION_DECLINE_CALL");
-            declineIntent.putExtra("caller", caller);
+            declineIntent.putExtra("caller", safeCallerId);
             declineIntent.putExtra("callId", callId);
             PendingIntent declinePendingIntent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? PendingIntent.getForegroundService(context, CALL_NOTIFICATION_ID + 2, declineIntent, piFlags)
@@ -583,7 +590,7 @@ public class NotificationHelper {
                 android.app.Notification callNotif = builder.build();
                 callNotif.flags |= android.app.Notification.FLAG_INSISTENT;
                 notificationManager.notify(CALL_NOTIFICATION_ID, callNotif);
-                Log.d(TAG, "📞 Posted urgent incoming call notification for caller: " + caller);
+                Log.d(TAG, "📞 Posted urgent incoming call notification for caller: " + safeDisplay);
             }
 
             // Attempt direct activity launch so incoming call UI pops directly onto screen

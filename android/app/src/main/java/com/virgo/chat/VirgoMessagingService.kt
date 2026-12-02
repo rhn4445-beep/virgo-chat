@@ -54,7 +54,7 @@ class VirgoMessagingService : FirebaseMessagingService() {
                 }
                 seenCallIds[dedupKey] = now
                 if (!MainActivity.isAppInForeground && !VirgoForegroundService.isCallActive) {
-                    NotificationHelper.postCallNotification(this, callId, displayFrom, text)
+                    NotificationHelper.postCallNotification(this, callId, displayFrom, from, text)
                 }
             }
             type == "call_ended" || type == "call_rejected" || type == "call_accepted" -> {

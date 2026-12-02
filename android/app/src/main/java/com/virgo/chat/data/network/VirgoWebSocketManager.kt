@@ -76,6 +76,10 @@ class VirgoWebSocketManager(private val context: Context) {
                     put("type", "fetch_offline")
                     put("from", cleanId)
                 }.toString())
+                for (pkt in pendingSignalPackets) {
+                    ws.send(pkt)
+                }
+                pendingSignalPackets.clear()
                 startHeartbeat(ws)
                 scope.launch { flushPendingOutbox() }
             }
@@ -300,9 +304,34 @@ class VirgoWebSocketManager(private val context: Context) {
         launchCallUi(target, callId, callType, isIncoming = false)
     }
 
+    private val pendingSignalPackets = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val launchedCallIds = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun sendSignalJson(json: String) {
+        val ws = webSocket
+        if (ws != null && _connectionState.value == "Connected") {
+            ws.send(json)
+        } else {
+            pendingSignalPackets.add(json)
+        }
+    }
+
+    fun handleIncomingCallIntent(peerId: String, callId: String, callType: String) {
+        val cleanPeer = peerId.trim().lowercase()
+        if (cleanPeer.isBlank()) return
+        val cleanCid = callId.ifBlank { "call-${System.currentTimeMillis()}" }
+        launchCallUi(cleanPeer, cleanCid, callType.ifBlank { "audio" }, isIncoming = true)
+    }
+
     private fun launchCallUi(peerId: String, callId: String, callType: String, isIncoming: Boolean) {
+        val now = System.currentTimeMillis()
+        val prevLaunch = launchedCallIds[callId]
+        if (prevLaunch != null && (now - prevLaunch) < 30_000L) {
+            return
+        }
+        launchedCallIds[callId] = now
         VirgoCallActivity.onAcceptCallback = { peer, cid ->
-            webSocket?.send(JSONObject().apply {
+            sendSignalJson(JSONObject().apply {
                 put("id", cid)
                 put("from", currentUserId)
                 put("to", peer)
@@ -311,7 +340,7 @@ class VirgoWebSocketManager(private val context: Context) {
             }.toString())
         }
         VirgoCallActivity.onEndCallback = { peer, cid ->
-            webSocket?.send(JSONObject().apply {
+            sendSignalJson(JSONObject().apply {
                 put("id", cid)
                 put("from", currentUserId)
                 put("to", peer)
@@ -320,7 +349,7 @@ class VirgoWebSocketManager(private val context: Context) {
             }.toString())
         }
         VirgoCallActivity.onSendOfferCallback = { peer, cid, ctype, sdp ->
-            webSocket?.send(JSONObject().apply {
+            sendSignalJson(JSONObject().apply {
                 put("id", "offer-${System.currentTimeMillis()}")
                 put("from", currentUserId)
                 put("to", peer)
@@ -333,7 +362,7 @@ class VirgoWebSocketManager(private val context: Context) {
             }.toString())
         }
         VirgoCallActivity.onSendAnswerCallback = { peer, cid, sdp ->
-            webSocket?.send(JSONObject().apply {
+            sendSignalJson(JSONObject().apply {
                 put("id", "ans-${System.currentTimeMillis()}")
                 put("from", currentUserId)
                 put("to", peer)
@@ -345,7 +374,7 @@ class VirgoWebSocketManager(private val context: Context) {
             }.toString())
         }
         VirgoCallActivity.onSendIceCallback = { peer, cid, cand ->
-            webSocket?.send(JSONObject().apply {
+            sendSignalJson(JSONObject().apply {
                 put("id", "ice-${System.currentTimeMillis()}")
                 put("from", currentUserId)
                 put("to", peer)
