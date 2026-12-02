@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NotificationHelper {
     private static final String TAG = "VirgoNotifHelper";
     public static final String MSG_CHANNEL_ID = "virgo_chat_messages";
-    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls_v4";
+    public static final String CALL_CHANNEL_ID = "virgo_incoming_calls_v5";
     public static final int CALL_NOTIFICATION_ID = 8888;
     private static volatile Ringtone activeCallRingtone = null;
     private static volatile boolean isCallRinging = false;
@@ -425,9 +425,14 @@ public class NotificationHelper {
                 int importance = NotificationManager.IMPORTANCE_HIGH;
                 NotificationChannel channel = new NotificationChannel(CALL_CHANNEL_ID, name, importance);
                 channel.setDescription(description);
-                channel.enableVibration(false);
-                channel.setVibrationPattern(new long[]{0});
-                channel.setSound(null, null);
+                channel.enableVibration(true);
+                channel.setVibrationPattern(new long[]{0, 800, 600, 800});
+                AudioAttributes ringAttr = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+                Uri ringUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                channel.setSound(ringUri, ringAttr);
                 channel.enableLights(true);
                 channel.setLightColor(0xFFF5C542);
                 channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
@@ -503,8 +508,10 @@ public class NotificationHelper {
                 .setContentText(callText != null ? callText : "Incoming Call...")
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setAutoCancel(true)
-                .setSilent(true)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                .setVibrate(new long[]{0, 800, 600, 800})
                 .setColor(0xFFF5C542)
                 .setFullScreenIntent(pendingIntent, true)
                 .setDeleteIntent(deletePendingIntent)
@@ -573,7 +580,9 @@ public class NotificationHelper {
 
             NotificationManager notificationManager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (notificationManager != null) {
-                notificationManager.notify(CALL_NOTIFICATION_ID, builder.build());
+                android.app.Notification callNotif = builder.build();
+                callNotif.flags |= android.app.Notification.FLAG_INSISTENT;
+                notificationManager.notify(CALL_NOTIFICATION_ID, callNotif);
                 Log.d(TAG, "📞 Posted urgent incoming call notification for caller: " + caller);
             }
 
