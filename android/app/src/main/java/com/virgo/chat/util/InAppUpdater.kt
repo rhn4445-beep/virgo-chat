@@ -1,0 +1,120 @@
+package com.virgo.chat.util
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import com.virgo.chat.data.network.VirgoApiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+
+object InAppUpdater {
+    private const val UPDATE_APK_NAME = "virgo_update.apk"
+
+    fun cleanupOldUpdateApk(context: Context) {
+        runCatching {
+            val f = File(context.cacheDir, UPDATE_APK_NAME)
+            if (f.exists()) {
+                f.delete()
+            }
+        }
+    }
+
+    suspend fun downloadAndInstallApk(
+        context: Context,
+        onProgress: (Int) -> Unit,
+        onDone: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    "Allow 'Install unknown apps' for Virgo, then tap Update again",
+                    Toast.LENGTH_LONG
+                ).show()
+                runCatching {
+                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+                onDone()
+            }
+            return
+        }
+
+        val apkFile = File(context.cacheDir, UPDATE_APK_NAME)
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                if (apkFile.exists()) apkFile.delete()
+                val url = "${VirgoApiClient.BASE_URL}/virgo.apk?t=${System.currentTimeMillis()}"
+                val req = Request.Builder().url(url).get().build()
+                VirgoApiClient.httpClient.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) {
+                        error("Download failed (HTTP ${res.code})")
+                    }
+                    val body = res.body ?: error("Empty download response")
+                    val total = body.contentLength()
+                    var downloaded = 0L
+                    var lastPct = -1
+
+                    body.byteStream().use { input ->
+                        FileOutputStream(apkFile).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                output.write(buf, 0, read)
+                                downloaded += read
+                                if (total > 0) {
+                                    val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                    if (pct != lastPct) {
+                                        lastPct = pct
+                                        withContext(Dispatchers.Main) { onProgress(pct) }
+                                    }
+                                }
+                            }
+                            output.flush()
+                        }
+                    }
+                }
+                if (!apkFile.exists() || apkFile.length() < 1_000_000L) {
+                    if (apkFile.exists()) apkFile.delete()
+                    error("Downloaded APK is incomplete")
+                }
+                apkFile
+            }
+        }
+
+        withContext(Dispatchers.Main) {
+            result.onSuccess { file ->
+                onDone()
+                runCatching {
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        file
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(installIntent)
+                }.onFailure { err ->
+                    onError(err.message ?: "Could not open installer")
+                }
+            }.onFailure { err ->
+                onDone()
+                onError(err.message ?: "Update download failed")
+            }
+        }
+    }
+}

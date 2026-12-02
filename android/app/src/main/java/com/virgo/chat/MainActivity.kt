@@ -14,10 +14,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -36,6 +41,7 @@ import com.virgo.chat.ui.screens.LoginScreen
 import com.virgo.chat.ui.theme.*
 import com.virgo.chat.util.DeviceContact
 import com.virgo.chat.util.DeviceContactsHelper
+import com.virgo.chat.util.InAppUpdater
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -66,6 +72,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         db = VirgoDatabase.getInstance(this)
+        InAppUpdater.cleanupOldUpdateApk(this)
         wsManager = VirgoWebSocketManager(this)
         NotificationHelper.createNotificationChannel(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -351,9 +358,11 @@ class MainActivity : ComponentActivity() {
 
                 val newVer = availableUpdateVer
                 if (newVer != null) {
+                    var isDownloadingUpdate by remember { mutableStateOf(false) }
+                    var downloadProgress by remember { mutableIntStateOf(0) }
                     AlertDialog(
                         containerColor = VirgoSurface,
-                        onDismissRequest = { availableUpdateVer = null },
+                        onDismissRequest = { if (!isDownloadingUpdate) availableUpdateVer = null },
                         title = {
                             Text(
                                 text = "✦ New Update Available",
@@ -362,27 +371,58 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         text = {
-                            Text(
-                                text = "Virgo $newVer is ready to install.\nInstalled version: $installedVer",
-                                color = VirgoText
-                            )
+                            Column {
+                                Text(
+                                    text = "Virgo $newVer is ready to install.\nInstalled version: $installedVer",
+                                    color = VirgoText
+                                )
+                                if (isDownloadingUpdate) {
+                                    Spacer(modifier = androidx.compose.ui.Modifier.height(12.dp))
+                                    LinearProgressIndicator(
+                                        progress = { downloadProgress / 100f },
+                                        color = VirgoGold,
+                                        trackColor = VirgoSurfaceElevated,
+                                        modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = androidx.compose.ui.Modifier.height(6.dp))
+                                    Text(
+                                        text = "Downloading update... $downloadProgress%",
+                                        color = VirgoMuted
+                                    )
+                                }
+                            }
                         },
                         confirmButton = {
                             Button(
+                                enabled = !isDownloadingUpdate,
                                 colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
                                 shape = RoundedCornerShape(12.dp),
                                 onClick = {
-                                    availableUpdateVer = null
-                                    val apkUrl = "${VirgoApiClient.BASE_URL}/virgo.apk?t=${System.currentTimeMillis()}"
-                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    isDownloadingUpdate = true
+                                    downloadProgress = 0
+                                    lifecycleScope.launch {
+                                        InAppUpdater.downloadAndInstallApk(
+                                            context = this@MainActivity,
+                                            onProgress = { downloadProgress = it },
+                                            onDone = {
+                                                isDownloadingUpdate = false
+                                                availableUpdateVer = null
+                                            },
+                                            onError = { msg ->
+                                                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                                            }
+                                        )
+                                    }
                                 }
                             ) {
-                                Text("Update Now", fontWeight = FontWeight.Bold)
+                                Text(if (isDownloadingUpdate) "$downloadProgress%" else "Update Now", fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = { availableUpdateVer = null }) {
-                                Text("Later", color = VirgoMuted)
+                            if (!isDownloadingUpdate) {
+                                TextButton(onClick = { availableUpdateVer = null }) {
+                                    Text("Later", color = VirgoMuted)
+                                }
                             }
                         }
                     )
