@@ -11,11 +11,18 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.scale
+import com.virgo.chat.util.DeviceContactsHelper
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
@@ -111,6 +118,24 @@ class VirgoCallActivity : ComponentActivity() {
                 var seconds by remember { mutableIntStateOf(0) }
                 var muted by remember { mutableStateOf(false) }
                 var speaker by remember { mutableStateOf(callType == "video") }
+                var displayPeerName by remember { mutableStateOf(peerId) }
+
+                LaunchedEffect(peerId) {
+                    val contacts = DeviceContactsHelper.loadDeviceContacts(this@VirgoCallActivity)
+                    val map = contacts.associate { it.matchKey to it.name }
+                    displayPeerName = DeviceContactsHelper.resolveDisplayName(peerId, "", map)
+                }
+
+                val pulseTransition = rememberInfiniteTransition(label = "callPulse")
+                val pulseScale by pulseTransition.animateFloat(
+                    initialValue = 1.0f,
+                    targetValue = 1.24f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1200),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "pulseScale"
+                )
 
                 LaunchedEffect(isConnectedState) {
                     if (isConnectedState) {
@@ -167,40 +192,83 @@ class VirgoCallActivity : ComponentActivity() {
                     }
 
                     Column(
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 44.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (callType != "video") {
-                            Box(
-                                modifier = Modifier
-                                    .size(110.dp)
-                                    .clip(CircleShape)
-                                    .background(VirgoSurfaceElevated)
-                                    .border(2.dp, VirgoGold, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = peerId.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
-                                    color = VirgoGold,
-                                    fontSize = 42.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(Modifier.height(20.dp))
+                        Surface(
+                            color = VirgoSurfaceElevated.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.border(1.dp, VirgoBorder, RoundedCornerShape(20.dp))
+                        ) {
+                            Text(
+                                text = if (callType == "video") "✦ VIRGO VIDEO CALL" else "✦ VIRGO VOICE CALL",
+                                color = VirgoGold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.5.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
                         }
-                        Text(peerId, color = VirgoText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
-                        Text(statusText, color = VirgoGold, fontSize = 15.sp)
+                        Spacer(Modifier.height(28.dp))
+                        if (callType != "video") {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (!isConnectedState) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(124.dp)
+                                            .scale(pulseScale)
+                                            .clip(CircleShape)
+                                            .background(VirgoGold.copy(alpha = 0.14f))
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(116.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.radialGradient(listOf(VirgoSurfaceElevated, VirgoSurface)))
+                                        .border(2.5.dp, Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = displayPeerName.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                                        color = VirgoGold,
+                                        fontSize = 44.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(22.dp))
+                        }
+                        Text(displayPeerName, color = VirgoText, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        if (displayPeerName != peerId) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(peerId, color = VirgoMuted, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = statusText,
+                            color = if (isConnectedState) VirgoOnlineGreen else VirgoGold,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
 
-                    Row(
+                    Surface(
+                        color = VirgoSurface.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(36.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 36.dp)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 20.dp, vertical = 28.dp)
+                            .fillMaxWidth()
+                            .border(1.dp, VirgoBorder, RoundedCornerShape(36.dp))
                     ) {
+                        Row(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         if (!accepted && isIncoming) {
                             FloatingActionButton(
                                 onClick = {
@@ -279,6 +347,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speaker", tint = if (speaker) VirgoBg else VirgoText)
                             }
                         }
+                    }
                     }
                 }
             }
