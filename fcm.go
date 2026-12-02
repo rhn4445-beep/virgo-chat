@@ -210,7 +210,7 @@ func (h *Hub) sendFCMPushForEnvelope(targetUser, fromUser, msgID string, raw []b
 		},
 		"data": map[string]string{
 			"id":     msgID,
-			"from":   fromUser,
+			"sender": fromUser,
 			"type":   env.Type,
 			"callId": callID,
 			"text":   text,

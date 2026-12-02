@@ -36,7 +36,7 @@ class VirgoMessagingService : FirebaseMessagingService() {
         if (data.isEmpty()) return
 
         val msgId = data["id"].orEmpty()
-        val from = data["from"].orEmpty().ifBlank { "Virgo Contact" }
+        val from = (data["sender"] ?: data["from"]).orEmpty().ifBlank { "Virgo Contact" }
         val type = data["type"].orEmpty().ifBlank { "chat" }
         val callId = data["callId"].orEmpty().ifBlank { msgId }
         val text = data["text"].orEmpty().ifBlank { "New message" }
