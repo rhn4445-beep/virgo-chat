@@ -1,7 +1,11 @@
 package com.virgo.chat.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
@@ -232,12 +237,48 @@ fun SettingsScreen(
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                val isUnrestricted = remember(context) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                        pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+                    } else true
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                runCatching {
+                                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            }
+                        }
+                ) {
+                    Icon(Icons.Default.BatteryChargingFull, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Background Data & Battery", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(
+                            if (isUnrestricted) "Unrestricted (receives messages & calls when closed)"
+                            else "Tap to allow unrestricted background data",
+                            color = if (isUnrestricted) VirgoOnlineGreen else VirgoGold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.8.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.8.1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

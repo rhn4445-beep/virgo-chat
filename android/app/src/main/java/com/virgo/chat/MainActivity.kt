@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -123,6 +125,18 @@ class MainActivity : ComponentActivity() {
                     if (myUserId.isNotBlank()) {
                         wsManager.connect(myUserId, authToken)
                         startForegroundPoller(myUserId)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !prefs.getBoolean("battery_opt_prompted", false)) {
+                            val pm = getSystemService(POWER_SERVICE) as? PowerManager
+                            if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                                prefs.edit().putBoolean("battery_opt_prompted", true).apply()
+                                runCatching {
+                                    val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                        data = Uri.parse("package:$packageName")
+                                    }
+                                    startActivity(i)
+                                }
+                            }
+                        }
                     } else {
                         wsManager.disconnect()
                     }
@@ -194,6 +208,11 @@ class MainActivity : ComponentActivity() {
                             onLogout = {
                                 prefs.edit().clear().apply()
                                 wsManager.disconnect()
+                                runCatching {
+                                    startService(Intent(this@MainActivity, VirgoForegroundService::class.java).apply {
+                                        action = "ACTION_STOP_SERVICE"
+                                    })
+                                }
                                 myUserId = ""
                                 authToken = ""
                                 selectedPeer = null

@@ -1,5 +1,6 @@
 package com.virgo.chat;
 
+import android.Manifest;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -9,7 +10,9 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.database.Cursor;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
 import android.media.Ringtone;
@@ -22,9 +25,11 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.ContactsContract;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.BufferedReader;
@@ -35,13 +40,14 @@ import java.net.URLEncoder;
 
 public class VirgoForegroundService extends Service {
     private static final String TAG = "VirgoService";
-    private static final String SERVICE_CHANNEL_ID = "virgo_background_sync_v2";
+    private static final String SERVICE_CHANNEL_ID = "virgo_background_sync_v3";
     private static final String MSG_CHANNEL_ID = "virgo_chat_messages";
     private static final int SERVICE_NOTIFICATION_ID = 2001;
 
     public static volatile boolean isActivityInForeground = false;
     public static volatile boolean isCallActive = false;
     private static volatile boolean isPollingRunning = false;
+    private static volatile boolean isStoppingForLogout = false;
 
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
@@ -65,11 +71,12 @@ public class VirgoForegroundService extends Service {
                 if (manager != null) {
                     try {
                         manager.deleteNotificationChannel("virgo_background_channel");
+                        manager.deleteNotificationChannel("virgo_background_sync_v2");
                     } catch (Exception ignored) {}
 
                     CharSequence name = "Virgo Background Service";
-                    String description = "Keeps Virgo connected for real-time messages and notifications";
-                    int importance = NotificationManager.IMPORTANCE_MIN;
+                    String description = "Keeps Virgo connected for real-time messages and calls when closed";
+                    int importance = NotificationManager.IMPORTANCE_LOW;
                     NotificationChannel channel = new NotificationChannel(SERVICE_CHANNEL_ID, name, importance);
                     channel.setDescription(description);
                     channel.setShowBadge(false);
@@ -134,9 +141,9 @@ public class VirgoForegroundService extends Service {
                 .setSmallIcon(R.drawable.ic_stat_virgo)
                 .setColor(0xFFF5C542)
                 .setContentIntent(pendingIntent)
-                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setShowWhen(false)
-                .setOngoing(false);
+                .setOngoing(true);
 
             android.graphics.Bitmap logo = NotificationHelper.getVirgoLogoBitmap(this);
             if (logo != null) {
@@ -174,6 +181,59 @@ public class VirgoForegroundService extends Service {
         }
     }
 
+    private String getLoggedInUserId() {
+        SharedPreferences nativePrefs = getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE);
+        String userId = nativePrefs.getString("userId", "");
+        if (userId != null && !userId.trim().isEmpty()) {
+            return userId.trim();
+        }
+        SharedPreferences legacyPrefs = getSharedPreferences("virgo_prefs", Context.MODE_PRIVATE);
+        String legacyId = legacyPrefs.getString("active_user_id", "");
+        return legacyId != null ? legacyId.trim() : "";
+    }
+
+    private String resolveContactName(String senderId) {
+        if (senderId == null || senderId.trim().isEmpty()) return "Virgo Contact";
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return senderId;
+        }
+        String digits = senderId.replaceAll("[^0-9]", "");
+        if (digits.length() < 10) return senderId;
+        String targetKey = digits.substring(digits.length() - 10);
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                },
+                null,
+                null,
+                null
+            );
+            if (cursor != null) {
+                int nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+                int numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+                while (cursor.moveToNext()) {
+                    String name = nameIdx >= 0 ? cursor.getString(nameIdx) : null;
+                    String num = numIdx >= 0 ? cursor.getString(numIdx) : null;
+                    if (name == null || name.trim().isEmpty() || num == null) continue;
+                    String cDigits = num.replaceAll("[^0-9]", "");
+                    if (cDigits.length() >= 10 && cDigits.substring(cDigits.length() - 10).equals(targetKey)) {
+                        return name.trim();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) {
+                try { cursor.close(); } catch (Exception ignored) {}
+            }
+        }
+        return senderId;
+    }
+
     private synchronized void startPollingLoop() {
         if (isPollingRunning && pollingThread != null && pollingThread.isAlive()) {
             return;
@@ -185,16 +245,15 @@ public class VirgoForegroundService extends Service {
             while (isPollingRunning) {
                 HttpURLConnection conn = null;
                 try {
-                    SharedPreferences prefs = getSharedPreferences("virgo_prefs", Context.MODE_PRIVATE);
-                    String userId = prefs.getString("active_user_id", "");
-                    if (userId == null || userId.trim().isEmpty()) {
+                    String userId = getLoggedInUserId();
+                    if (userId.isEmpty()) {
                         Thread.sleep(1500);
                         continue;
                     }
 
                     acquireLocks();
 
-                    String targetUrl = "https://virgo-chat.onrender.com/api/notifications/poll?userId=" + URLEncoder.encode(userId.trim(), "UTF-8");
+                    String targetUrl = "https://virgo-chat.onrender.com/api/notifications/poll?userId=" + URLEncoder.encode(userId, "UTF-8");
                     URL url = new URL(targetUrl);
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setRequestMethod("GET");
@@ -263,6 +322,7 @@ public class VirgoForegroundService extends Service {
                     String realCallId = m.optString("callId", "");
                     if (realCallId == null || realCallId.isEmpty()) realCallId = msgId;
                     String from = m.optString("from", "Virgo Contact");
+                    String displayFrom = resolveContactName(from);
                     String text = m.optString("text", "New message");
                     String type = m.optString("type", "chat");
 
@@ -279,7 +339,7 @@ public class VirgoForegroundService extends Service {
                         seenCallIds.put(dedupKey, now);
                         // High-priority urgent incoming call (only notify natively if app is not in foreground and not already on a call)
                         if (!isActivityInForeground && !isCallActive) {
-                            NotificationHelper.postCallNotification(this, realCallId, from, text);
+                            NotificationHelper.postCallNotification(this, realCallId, displayFrom, text);
                         }
                     } else if ("call_ended".equals(type) || "call_rejected".equals(type) || "call_accepted".equals(type)) {
                         if (realCallId != null && !realCallId.isEmpty()) {
@@ -289,12 +349,12 @@ public class VirgoForegroundService extends Service {
                     } else if (text != null && (text.contains("Missed Voice Call") || text.contains("Missed Video Call"))) {
                         // High-priority missed call notification
                         NotificationHelper.cancelCallNotification(this);
-                        NotificationHelper.postMissedCallNotification(this, from, text);
+                        NotificationHelper.postMissedCallNotification(this, displayFrom, text);
                     } else {
                         // Background poller only posts OS notifications when the app is in the background!
                         // When the app is in foreground, WebSocket handles in-app presentation directly.
                         if (!isActivityInForeground) {
-                            NotificationHelper.postMessageNotification(this, msgId, from, text);
+                            NotificationHelper.postMessageNotification(this, msgId, displayFrom, text);
                         }
                     }
                 }
@@ -312,38 +372,64 @@ public class VirgoForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ("ACTION_CANCEL_CALL_NOTIF".equals(intent.getAction()) || "ACTION_DECLINE_CALL".equals(intent.getAction()))) {
-            NotificationHelper.cancelCallNotification(this);
-            return START_STICKY;
+        isStoppingForLogout = false;
+        if (intent != null) {
+            String action = intent.getAction();
+            if ("ACTION_STOP_SERVICE".equals(action)) {
+                isStoppingForLogout = true;
+                isPollingRunning = false;
+                stopForeground(true);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            if ("ACTION_CANCEL_CALL_NOTIF".equals(action) || "ACTION_DECLINE_CALL".equals(action)) {
+                NotificationHelper.cancelCallNotification(this);
+                return START_STICKY;
+            }
+            String extraUserId = intent.getStringExtra("userId");
+            if (extraUserId != null && !extraUserId.trim().isEmpty()) {
+                SharedPreferences nativePrefs = getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE);
+                if (nativePrefs.getString("userId", "").trim().isEmpty()) {
+                    nativePrefs.edit().putString("userId", extraUserId.trim()).apply();
+                }
+            }
         }
         acquireLocks();
         startPollingLoop();
         return START_STICKY;
     }
 
-    @Override
-    public void onTaskRemoved(Intent rootIntent) {
-        Log.d(TAG, "Virgo onTaskRemoved - scheduling immediate restart");
+    private void scheduleServiceRestart() {
+        if (isStoppingForLogout || getLoggedInUserId().isEmpty()) {
+            return;
+        }
         try {
             Intent restartServiceIntent = new Intent(getApplicationContext(), VirgoForegroundService.class);
             restartServiceIntent.setPackage(getPackageName());
-            PendingIntent restartPendingIntent = PendingIntent.getService(
-                getApplicationContext(),
-                1,
-                restartServiceIntent,
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_ONE_SHOT
-            );
+            int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                ? PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
+                : PendingIntent.FLAG_ONE_SHOT;
+            PendingIntent restartPendingIntent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? PendingIntent.getForegroundService(getApplicationContext(), 1, restartServiceIntent, piFlags)
+                : PendingIntent.getService(getApplicationContext(), 1, restartServiceIntent, piFlags);
             AlarmManager alarmService = (AlarmManager) getApplicationContext().getSystemService(Context.ALARM_SERVICE);
             if (alarmService != null) {
-                alarmService.set(
-                    AlarmManager.ELAPSED_REALTIME,
-                    SystemClock.elapsedRealtime() + 1000,
-                    restartPendingIntent
-                );
+                long triggerAt = SystemClock.elapsedRealtime() + 1000;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmService.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, restartPendingIntent);
+                } else {
+                    alarmService.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, restartPendingIntent);
+                }
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error in onTaskRemoved restart: " + e.getMessage());
+            Log.e(TAG, "Error scheduling service restart: " + e.getMessage());
         }
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        Log.d(TAG, "Virgo onTaskRemoved - scheduling immediate restart");
+        scheduleServiceRestart();
         super.onTaskRemoved(rootIntent);
     }
 
@@ -363,6 +449,7 @@ public class VirgoForegroundService extends Service {
             }
         } catch (Exception ignored) {}
         Log.d(TAG, "VirgoForegroundService onDestroy");
+        scheduleServiceRestart();
         super.onDestroy();
     }
 

@@ -473,12 +473,10 @@ public class NotificationHelper {
 
             Intent deleteIntent = new Intent(context, VirgoForegroundService.class);
             deleteIntent.setAction("ACTION_CANCEL_CALL_NOTIF");
-            PendingIntent deletePendingIntent = PendingIntent.getService(
-                context,
-                CALL_NOTIFICATION_ID + 1,
-                deleteIntent,
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
-            );
+            int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT;
+            PendingIntent deletePendingIntent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? PendingIntent.getForegroundService(context, CALL_NOTIFICATION_ID + 1, deleteIntent, piFlags)
+                : PendingIntent.getService(context, CALL_NOTIFICATION_ID + 1, deleteIntent, piFlags);
 
             isCallRinging = true;
 
@@ -535,12 +533,9 @@ public class NotificationHelper {
             declineIntent.setAction("ACTION_DECLINE_CALL");
             declineIntent.putExtra("caller", caller);
             declineIntent.putExtra("callId", callId);
-            PendingIntent declinePendingIntent = PendingIntent.getService(
-                context,
-                CALL_NOTIFICATION_ID + 2,
-                declineIntent,
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
-            );
+            PendingIntent declinePendingIntent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? PendingIntent.getForegroundService(context, CALL_NOTIFICATION_ID + 2, declineIntent, piFlags)
+                : PendingIntent.getService(context, CALL_NOTIFICATION_ID + 2, declineIntent, piFlags);
 
             // Use CallStyle on supported Android versions (Android 12+ API 31+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
