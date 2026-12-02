@@ -151,10 +151,6 @@ func getFCMAccessToken() (string, string, error) {
 }
 
 func (h *Hub) sendFCMPushForEnvelope(targetUser, fromUser, msgID string, raw []byte) {
-	if len(h.findClients(targetUser)) > 0 {
-		return
-	}
-
 	var env Envelope
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return
@@ -317,4 +313,22 @@ func handleFCMUnregister(db *sql.DB, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+func handleFCMStatus(db *sql.DB, w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Content-Type", "application/json")
+	_, projectID, err := getFCMAccessToken()
+	var count int
+	_ = db.QueryRow(`SELECT COUNT(*) FROM fcm_tokens;`).Scan(&count)
+	errStr := ""
+	if err != nil {
+		errStr = err.Error()
+	}
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"configured":      err == nil,
+		"projectId":       projectID,
+		"registeredCount": count,
+		"error":           errStr,
+	})
 }

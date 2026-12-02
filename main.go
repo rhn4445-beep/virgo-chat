@@ -1479,6 +1479,8 @@ func (h *Hub) run() {
 				// so reconnect/fetch_offline never re-delivers a call_request already sent via active WS.
 				if env.Type == "chat" || env.Type == "media" || (env.Type == "call_request" && len(recipients) == 0) {
 					h.storePendingMessage(env.ID, sender, target, message)
+				} else if env.Type == "call_request" || env.Type == "call_ended" || env.Type == "call_rejected" || env.Type == "call_accepted" {
+					go h.sendFCMPushForEnvelope(target, sender, env.ID, message)
 				}
 
 				// 2. UNCONDITIONAL BACKGROUND WAKEUP FOR ANDROID NOTIFICATION POLLERS (DEDUPLICATED)
@@ -2249,6 +2251,9 @@ func main() {
 	})
 	http.HandleFunc("/api/fcm/unregister", func(w http.ResponseWriter, r *http.Request) {
 		handleFCMUnregister(db, w, r)
+	})
+	http.HandleFunc("/api/fcm/status", func(w http.ResponseWriter, r *http.Request) {
+		handleFCMStatus(db, w, r)
 	})
 
 	uploadsHandler := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
