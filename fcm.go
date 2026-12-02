@@ -36,6 +36,7 @@ var (
 	fcmAccessToken string
 	fcmTokenExpiry time.Time
 	fcmHTTPClient  = &http.Client{Timeout: 12 * time.Second}
+	lastPushInfo   = "none"
 )
 
 func loadFirebaseServiceAccount() (*firebaseServiceAccount, *rsa.PrivateKey, error) {
@@ -201,21 +202,44 @@ func (h *Hub) sendFCMPushForEnvelope(targetUser, fromUser, msgID string, raw []b
 		}
 	}
 
-	fcmPayload := map[string]interface{}{
-		"message": map[string]interface{}{
-			"token": fcmToken,
-			"android": map[string]interface{}{
-				"priority": "HIGH",
-				"ttl":      "60s",
-			},
-			"data": map[string]string{
-				"id":     msgID,
-				"from":   fromUser,
-				"type":   env.Type,
-				"callId": callID,
-				"text":   text,
-			},
+	msgObj := map[string]interface{}{
+		"token": fcmToken,
+		"android": map[string]interface{}{
+			"priority": "HIGH",
+			"ttl":      "60s",
 		},
+		"data": map[string]string{
+			"id":     msgID,
+			"from":   fromUser,
+			"type":   env.Type,
+			"callId": callID,
+			"text":   text,
+		},
+	}
+
+	if env.Type == "chat" || env.Type == "media" || env.Type == "call_request" {
+		channelID := "virgo_chat_messages"
+		if env.Type == "call_request" {
+			channelID = "virgo_incoming_calls_v4"
+		}
+		msgObj["notification"] = map[string]string{
+			"title": fromUser,
+			"body":  text,
+		}
+		msgObj["android"] = map[string]interface{}{
+			"priority": "HIGH",
+			"ttl":      "60s",
+			"notification": map[string]interface{}{
+				"channel_id":            channelID,
+				"sound":                 "default",
+				"notification_priority": "PRIORITY_MAX",
+				"visibility":            "PUBLIC",
+			},
+		}
+	}
+
+	fcmPayload := map[string]interface{}{
+		"message": msgObj,
 	}
 
 	jsonBytes, err := json.Marshal(fcmPayload)
@@ -241,8 +265,14 @@ func (h *Hub) sendFCMPushForEnvelope(targetUser, fromUser, msgID string, raw []b
 
 	if resp.StatusCode == http.StatusOK {
 		log.Printf("📲 FCM push delivered to %s (type=%s)", targetUser, env.Type)
+		fcmMu.Lock()
+		lastPushInfo = fmt.Sprintf("OK 200 to %s (type=%s) at %s", targetUser, env.Type, time.Now().Format(time.RFC3339))
+		fcmMu.Unlock()
 	} else {
 		log.Printf("⚠️ FCM push failed for %s (status=%d): %s", targetUser, resp.StatusCode, string(respBody))
+		fcmMu.Lock()
+		lastPushInfo = fmt.Sprintf("ERR %d to %s (type=%s): %s", resp.StatusCode, targetUser, env.Type, string(respBody))
+		fcmMu.Unlock()
 		if resp.StatusCode == http.StatusNotFound || strings.Contains(string(respBody), "UNREGISTERED") {
 			_, _ = h.db.Exec(`DELETE FROM fcm_tokens WHERE token = ?;`, fcmToken)
 		}
@@ -325,10 +355,14 @@ func handleFCMStatus(db *sql.DB, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		errStr = err.Error()
 	}
+	fcmMu.Lock()
+	lp := lastPushInfo
+	fcmMu.Unlock()
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"configured":      err == nil,
 		"projectId":       projectID,
 		"registeredCount": count,
+		"lastPush":        lp,
 		"error":           errStr,
 	})
 }
