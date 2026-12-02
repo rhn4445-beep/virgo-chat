@@ -483,6 +483,15 @@ public class NotificationHelper {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
             );
 
+            Intent answerIntent = new Intent(intent);
+            answerIntent.putExtra("auto_accept", true);
+            PendingIntent answerPendingIntent = PendingIntent.getActivity(
+                context,
+                CALL_NOTIFICATION_ID + 3,
+                answerIntent,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT
+            );
+
             Intent deleteIntent = new Intent(context, VirgoForegroundService.class);
             deleteIntent.setAction("ACTION_CANCEL_CALL_NOTIF");
             int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE : PendingIntent.FLAG_UPDATE_CURRENT;
@@ -557,12 +566,12 @@ public class NotificationHelper {
                     NotificationCompat.CallStyle callStyle = NotificationCompat.CallStyle.forIncomingCall(
                         incomingCaller,
                         declinePendingIntent,
-                        pendingIntent
+                        answerPendingIntent
                     );
                     builder.setStyle(callStyle);
                 } catch (Throwable t) {
                     builder.addAction(new NotificationCompat.Action.Builder(
-                        R.drawable.ic_stat_virgo, "Answer", pendingIntent
+                        R.drawable.ic_stat_virgo, "Answer", answerPendingIntent
                     ).build());
                     builder.addAction(new NotificationCompat.Action.Builder(
                         R.drawable.ic_stat_virgo, "Decline", declinePendingIntent
@@ -570,7 +579,7 @@ public class NotificationHelper {
                 }
             } else {
                 builder.addAction(new NotificationCompat.Action.Builder(
-                    R.drawable.ic_stat_virgo, "Answer", pendingIntent
+                    R.drawable.ic_stat_virgo, "Answer", answerPendingIntent
                 ).build());
                 builder.addAction(new NotificationCompat.Action.Builder(
                     R.drawable.ic_stat_virgo, "Decline", declinePendingIntent

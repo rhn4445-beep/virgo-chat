@@ -86,11 +86,12 @@ class VirgoCallActivity : ComponentActivity() {
         callId = intent.getStringExtra("callId") ?: ""
         callType = intent.getStringExtra("callType") ?: "audio"
         val isIncoming = intent.getBooleanExtra("isIncoming", false)
+        val autoAccept = intent.getBooleanExtra("autoAccept", false)
 
         VirgoForegroundService.isCallActive = true
         NotificationHelper.cancelCallNotification(this)
 
-        if (isIncoming) {
+        if (isIncoming && !autoAccept) {
             runCatching {
                 ringPlayer = MediaPlayer.create(this, R.raw.virgo_chime)?.apply {
                     isLooping = true
@@ -99,11 +100,14 @@ class VirgoCallActivity : ComponentActivity() {
             }
         } else {
             requestCallPermissions()
+            if (isIncoming && autoAccept) {
+                onAcceptCallback?.invoke(peerId, callId)
+            }
         }
 
         setContent {
             VirgoTheme {
-                var accepted by remember { mutableStateOf(!isIncoming) }
+                var accepted by remember { mutableStateOf(!isIncoming || autoAccept) }
                 var seconds by remember { mutableIntStateOf(0) }
                 var muted by remember { mutableStateOf(false) }
                 var speaker by remember { mutableStateOf(callType == "video") }

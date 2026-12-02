@@ -316,14 +316,14 @@ class VirgoWebSocketManager(private val context: Context) {
         }
     }
 
-    fun handleIncomingCallIntent(peerId: String, callId: String, callType: String) {
+    fun handleIncomingCallIntent(peerId: String, callId: String, callType: String, autoAccept: Boolean = false) {
         val cleanPeer = peerId.trim().lowercase()
         if (cleanPeer.isBlank()) return
         val cleanCid = callId.ifBlank { "call-${System.currentTimeMillis()}" }
-        launchCallUi(cleanPeer, cleanCid, callType.ifBlank { "audio" }, isIncoming = true)
+        launchCallUi(cleanPeer, cleanCid, callType.ifBlank { "audio" }, isIncoming = true, autoAccept = autoAccept)
     }
 
-    private fun launchCallUi(peerId: String, callId: String, callType: String, isIncoming: Boolean) {
+    private fun launchCallUi(peerId: String, callId: String, callType: String, isIncoming: Boolean, autoAccept: Boolean = false) {
         val now = System.currentTimeMillis()
         val prevLaunch = launchedCallIds[callId]
         if (prevLaunch != null && (now - prevLaunch) < 30_000L) {
@@ -390,6 +390,7 @@ class VirgoWebSocketManager(private val context: Context) {
             putExtra("callId", callId)
             putExtra("callType", callType)
             putExtra("isIncoming", isIncoming)
+            putExtra("autoAccept", autoAccept)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)

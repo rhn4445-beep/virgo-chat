@@ -53,8 +53,9 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var db: VirgoDatabase
     private lateinit var wsManager: VirgoWebSocketManager
+    private data class IncomingCallIntentData(val callerId: String, val callId: String, val callType: String, val autoAccept: Boolean)
     private var openChatTrigger by mutableStateOf("")
-    private var pendingCallIntent by mutableStateOf<Triple<String, String, String>?>(null)
+    private var pendingCallIntent by mutableStateOf<IncomingCallIntentData?>(null)
     private var contactsReloadTrigger by mutableIntStateOf(0)
 
     private val runtimePermLauncher = registerForActivityResult(
@@ -134,7 +135,7 @@ class MainActivity : ComponentActivity() {
                     val call = pendingCallIntent
                     if (call != null && myUserId.isNotBlank()) {
                         pendingCallIntent = null
-                        wsManager.handleIncomingCallIntent(call.first, call.second, call.third)
+                        wsManager.handleIncomingCallIntent(call.callerId, call.callId, call.callType, call.autoAccept)
                     }
                 }
 
@@ -471,8 +472,9 @@ class MainActivity : ComponentActivity() {
                 .orEmpty()
             val callId = intent.getStringExtra("callId")?.trim().orEmpty()
             val callType = intent.getStringExtra("call_type")?.trim().orEmpty().ifBlank { "audio" }
+            val autoAccept = intent.getBooleanExtra("auto_accept", false)
             if (callerId.isNotBlank()) {
-                pendingCallIntent = Triple(callerId, callId, callType)
+                pendingCallIntent = IncomingCallIntentData(callerId, callId, callType, autoAccept)
             }
         }
         val chat = (intent?.getStringExtra("openChat") ?: intent?.getStringExtra("open_chat_user"))
