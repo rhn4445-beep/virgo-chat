@@ -318,4 +318,38 @@ object VirgoApiClient {
             null
         }
     }
+
+    fun registerFcmTokenSync(userId: String, token: String): Boolean {
+        return try {
+            val uid = userId.trim()
+            val tok = token.trim()
+            if (uid.isEmpty() || tok.isEmpty()) return false
+            val body = JSONObject().apply {
+                put("userId", uid)
+                put("token", tok)
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/fcm/register").post(body).build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun registerFcmToken(userId: String, token: String): Boolean = withContext(Dispatchers.IO) {
+        registerFcmTokenSync(userId, token)
+    }
+
+    suspend fun unregisterFcmToken(userId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val uid = userId.trim()
+            if (uid.isEmpty()) return@withContext false
+            val body = JSONObject().apply {
+                put("userId", uid)
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/fcm/unregister").post(body).build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

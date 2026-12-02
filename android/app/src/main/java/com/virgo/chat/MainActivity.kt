@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.firebase.messaging.FirebaseMessaging
 import com.virgo.chat.data.local.ContactEntity
 import com.virgo.chat.data.local.VirgoDatabase
 import com.virgo.chat.data.network.VirgoApiClient
@@ -124,7 +125,22 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(myUserId, authToken) {
                     if (myUserId.isNotBlank()) {
                         wsManager.connect(myUserId, authToken)
-                        startForegroundPoller(myUserId)
+                        // Stop legacy 24/7 foreground service so no permanent notification is shown
+                        runCatching {
+                            startService(Intent(this@MainActivity, VirgoForegroundService::class.java).apply {
+                                action = "ACTION_STOP_SERVICE"
+                            })
+                        }
+                        // Register FCM push token for zero-notification background wakeups
+                        runCatching {
+                            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                                if (!token.isNullOrBlank()) {
+                                    lifecycleScope.launch {
+                                        VirgoApiClient.registerFcmToken(myUserId, token)
+                                    }
+                                }
+                            }
+                        }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !prefs.getBoolean("battery_opt_prompted", false)) {
                             val pm = getSystemService(POWER_SERVICE) as? PowerManager
                             if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
@@ -206,6 +222,8 @@ class MainActivity : ComponentActivity() {
                                 wsManager.startOutgoingCall(p, callType)
                             },
                             onLogout = {
+                                val oldUserId = myUserId
+                                lifecycleScope.launch { VirgoApiClient.unregisterFcmToken(oldUserId) }
                                 prefs.edit().clear().apply()
                                 wsManager.disconnect()
                                 runCatching {

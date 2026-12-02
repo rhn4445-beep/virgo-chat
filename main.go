@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.8.1"
+var serverBuildTime = "v3.9.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1615,6 +1615,8 @@ func (h *Hub) storePendingMessage(msgID, from, to string, raw []byte) {
 		log.Printf("Error storing pending message: %v", err)
 	}
 
+	go h.sendFCMPushForEnvelope(cleanTo, cleanFrom, msgID, raw)
+
 	rawStr := string(raw)
 	if !strings.Contains(rawStr, `"type":"chat"`) && !strings.Contains(rawStr, `"type":"media"`) {
 		return
@@ -1930,6 +1932,11 @@ func initDatabase() (*sql.DB, error) {
 		user_id TEXT PRIMARY KEY,
 		subscription TEXT
 	);
+	CREATE TABLE IF NOT EXISTS fcm_tokens (
+		user_id TEXT PRIMARY KEY,
+		token TEXT,
+		updated_at INTEGER
+	);
 	CREATE TABLE IF NOT EXISTS profiles (
 		user_id TEXT PRIMARY KEY,
 		display_name TEXT,
@@ -2237,6 +2244,12 @@ func main() {
 	})
 
 	http.HandleFunc("/api/notifications/poll", hub.handleNotificationPoll)
+	http.HandleFunc("/api/fcm/register", func(w http.ResponseWriter, r *http.Request) {
+		handleFCMRegister(db, w, r)
+	})
+	http.HandleFunc("/api/fcm/unregister", func(w http.ResponseWriter, r *http.Request) {
+		handleFCMUnregister(db, w, r)
+	})
 
 	uploadsHandler := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	http.HandleFunc("/uploads/", func(w http.ResponseWriter, r *http.Request) {

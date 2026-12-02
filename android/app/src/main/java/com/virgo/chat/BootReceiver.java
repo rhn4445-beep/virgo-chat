@@ -12,23 +12,6 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
-        String action = intent.getAction();
-        Log.d(TAG, "BootReceiver triggered with action: " + action);
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
-            Intent.ACTION_MY_PACKAGE_REPLACED.equals(action) ||
-            "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
-
-            Intent serviceIntent = new Intent(context, VirgoForegroundService.class);
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(serviceIntent);
-                } else {
-                    context.startService(serviceIntent);
-                }
-                Log.d(TAG, "VirgoForegroundService started from boot receiver");
-            } catch (Exception e) {
-                Log.e(TAG, "Failed to start service from boot receiver: " + e.getMessage());
-            }
-        }
+        Log.d(TAG, "BootReceiver triggered (FCM push active, no persistent foreground service needed): " + intent.getAction());
     }
 }
