@@ -31,6 +31,8 @@ import com.virgo.chat.ui.screens.ChatScreen
 import com.virgo.chat.ui.screens.ChatsListScreen
 import com.virgo.chat.ui.screens.LoginScreen
 import com.virgo.chat.ui.theme.*
+import com.virgo.chat.util.DeviceContact
+import com.virgo.chat.util.DeviceContactsHelper
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -43,10 +45,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var db: VirgoDatabase
     private lateinit var wsManager: VirgoWebSocketManager
     private var openChatTrigger by mutableStateOf("")
+    private var contactsReloadTrigger by mutableIntStateOf(0)
 
-    private val notifPermLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    private val runtimePermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (results[Manifest.permission.READ_CONTACTS] == true) {
+            contactsReloadTrigger++
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,12 +68,20 @@ class MainActivity : ComponentActivity() {
             VirgoTelecomService.registerPhoneAccount(this)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        val permsToRequest = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permsToRequest.add(Manifest.permission.READ_CONTACTS)
+        }
+        if (permsToRequest.isNotEmpty()) {
+            runtimePermLauncher.launch(permsToRequest.toTypedArray())
         }
 
         handleDeepLink(intent)
@@ -81,6 +96,14 @@ class MainActivity : ComponentActivity() {
                 var savedLockPin by remember { mutableStateOf(prefs.getString("chatLockPin", "") ?: "") }
                 var selectedPeer by remember { mutableStateOf<String?>(null) }
                 var availableUpdateVer by remember { mutableStateOf<String?>(null) }
+                var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+
+                LaunchedEffect(contactsReloadTrigger, myUserId) {
+                    deviceContacts = DeviceContactsHelper.loadDeviceContacts(this@MainActivity)
+                }
+                val contactNameMap = remember(deviceContacts) {
+                    deviceContacts.associate { it.matchKey to it.name }
+                }
 
                 LaunchedEffect(Unit) {
                     val serverVer = VirgoApiClient.getServerVersion()
@@ -140,6 +163,8 @@ class MainActivity : ComponentActivity() {
                             contacts = contacts,
                             callLogs = callLogs,
                             starredMessages = starredMessages,
+                            deviceContacts = deviceContacts,
+                            contactNameMap = contactNameMap,
                             savedLockPin = savedLockPin,
                             onSaveLockPin = { pin ->
                                 savedLockPin = pin
@@ -182,6 +207,11 @@ class MainActivity : ComponentActivity() {
                         ChatScreen(
                             peerId = peer,
                             contact = contact,
+                            resolvedPeerName = DeviceContactsHelper.resolveDisplayName(
+                                peer,
+                                contact?.displayName.orEmpty(),
+                                contactNameMap
+                            ),
                             allContacts = contacts,
                             messages = messages,
                             isPeerTyping = typingPeer.equals(peer, ignoreCase = true),

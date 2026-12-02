@@ -46,6 +46,8 @@ import com.virgo.chat.data.local.CallLogEntity
 import com.virgo.chat.data.local.ContactEntity
 import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.ui.theme.*
+import com.virgo.chat.util.DeviceContact
+import com.virgo.chat.util.DeviceContactsHelper
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -58,6 +60,8 @@ fun ChatsListScreen(
     contacts: List<ContactEntity>,
     callLogs: List<CallLogEntity>,
     starredMessages: List<com.virgo.chat.data.local.MessageEntity>,
+    deviceContacts: List<DeviceContact>,
+    contactNameMap: Map<String, String>,
     savedLockPin: String,
     onSaveLockPin: (String) -> Unit,
     onOpenChat: (String) -> Unit,
@@ -99,12 +103,14 @@ fun ChatsListScreen(
         }
     }
 
-    val activeContacts = remember(contacts, searchQuery, showArchived) {
+    val activeContacts = remember(contacts, searchQuery, showArchived, contactNameMap) {
         val base = if (showArchived) contacts.filter { it.isArchived } else contacts.filter { !it.isArchived }
         if (searchQuery.isBlank()) base
         else base.filter {
+            val resolved = DeviceContactsHelper.resolveDisplayName(it.userId, it.displayName, contactNameMap)
             it.userId.contains(searchQuery, ignoreCase = true) ||
-                it.displayName.contains(searchQuery, ignoreCase = true)
+                it.displayName.contains(searchQuery, ignoreCase = true) ||
+                resolved.contains(searchQuery, ignoreCase = true)
         }
     }
     val archivedCount = remember(contacts) { contacts.count { it.isArchived } }
@@ -291,8 +297,10 @@ fun ChatsListScreen(
                     } else {
                         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                             items(activeContacts, key = { it.userId }) { contact ->
+                                val resolvedName = DeviceContactsHelper.resolveDisplayName(contact.userId, contact.displayName, contactNameMap)
                                 ContactRow(
                                     contact = contact,
+                                    displayLabel = resolvedName,
                                     onClick = { tryOpenContact(contact) },
                                     onLongClick = { contactActionTarget = contact }
                                 )
@@ -364,8 +372,9 @@ fun ChatsListScreen(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val callPeerName = DeviceContactsHelper.resolveDisplayName(log.peerId, "", contactNameMap)
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(log.peerId, color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                    Text(callPeerName, color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                     Text("${log.direction} ${log.callType} • $timeStr", color = VirgoMuted, fontSize = 12.sp)
                                 }
                                 IconButton(onClick = { onStartCall(log.peerId, "audio") }) {
@@ -553,6 +562,14 @@ fun ChatsListScreen(
 
     if (showNewChatDialog) {
         var isGroupMode by remember { mutableStateOf(false) }
+        val matchingDeviceContacts = remember(deviceContacts, newPeerInput, isGroupMode) {
+            if (isGroupMode) emptyList()
+            else if (newPeerInput.isBlank()) deviceContacts.take(30)
+            else deviceContacts.filter {
+                it.name.contains(newPeerInput, ignoreCase = true) ||
+                    it.phoneE164.contains(newPeerInput, ignoreCase = true)
+            }.take(30)
+        }
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { showNewChatDialog = false },
@@ -566,11 +583,34 @@ fun ChatsListScreen(
                     OutlinedTextField(
                         value = newPeerInput,
                         onValueChange = { newPeerInput = it },
-                        label = { Text(if (isGroupMode) "Group Name" else "Username or Email") },
+                        label = { Text(if (isGroupMode) "Group Name" else "Search name or enter +91...") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (matchingDeviceContacts.isNotEmpty()) {
+                        Text("Phone Contacts", color = VirgoGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                            items(matchingDeviceContacts, key = { it.matchKey }) { dc ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showNewChatDialog = false
+                                            newPeerInput = ""
+                                            onStartNewChat(dc.phoneE164)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(dc.name, color = VirgoText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                                        Text(dc.phoneE164, color = VirgoMuted, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -580,7 +620,9 @@ fun ChatsListScreen(
                     onClick = {
                         val raw = newPeerInput.trim().lowercase()
                         if (raw.isNotBlank()) {
-                            val target = if (isGroupMode && !raw.startsWith("group-")) "group-$raw" else raw
+                            val target = if (isGroupMode && !raw.startsWith("group-")) "group-$raw"
+                            else if (!isGroupMode && raw.all { it.isDigit() || it == '+' || it == ' ' }) DeviceContactsHelper.formatE164(raw)
+                            else raw
                             showNewChatDialog = false
                             newPeerInput = ""
                             onStartNewChat(target)
@@ -599,10 +641,11 @@ fun ChatsListScreen(
 @Composable
 private fun ContactRow(
     contact: ContactEntity,
+    displayLabel: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val label = contact.displayName.ifBlank { contact.userId }
+    val label = displayLabel.ifBlank { contact.userId }
     val initial = label.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
     val timeStr = remember(contact.lastMessageTime) {
         if (contact.lastMessageTime <= 0L) ""

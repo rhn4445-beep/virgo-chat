@@ -82,6 +82,7 @@ import java.util.*
 fun ChatScreen(
     peerId: String,
     contact: ContactEntity?,
+    resolvedPeerName: String = "",
     allContacts: List<ContactEntity>,
     messages: List<MessageEntity>,
     isPeerTyping: Boolean,
@@ -162,7 +163,7 @@ fun ChatScreen(
         onDispose { runCatching { recorder?.release() } }
     }
 
-    val peerTitle = contact?.displayName?.ifBlank { peerId } ?: peerId
+    val peerTitle = resolvedPeerName.ifBlank { contact?.displayName?.ifBlank { peerId } ?: peerId }
     val peerInitial = peerTitle.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
 
     Scaffold(
