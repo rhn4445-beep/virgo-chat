@@ -217,22 +217,15 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .clickable(enabled = !checkingUpdate) {
                             checkingUpdate = true
-                            downloadProgress = 0
                             scope.launch {
                                 val ver = VirgoApiClient.getServerVersion()
+                                checkingUpdate = false
                                 if (ver.isNullOrBlank()) {
-                                    checkingUpdate = false
                                     Toast.makeText(context, "Could not check updates", Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, "Server: $ver • Downloading in app...", Toast.LENGTH_SHORT).show()
-                                    InAppUpdater.downloadAndInstallApk(
-                                        context = context,
-                                        onProgress = { downloadProgress = it },
-                                        onDone = { checkingUpdate = false },
-                                        onError = { msg ->
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                        }
-                                    )
+                                    Toast.makeText(context, "Server: $ver • Opening browser...", Toast.LENGTH_SHORT).show()
+                                    val apkUrl = "${VirgoApiClient.BASE_URL}/virgo.apk?t=${System.currentTimeMillis()}"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                 }
                             }
                         },
@@ -242,15 +235,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Check for APK Updates", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            when {
-                                checkingUpdate && downloadProgress > 0 -> "Downloading update... $downloadProgress%"
-                                checkingUpdate -> "Checking server..."
-                                else -> "Tap to download & install latest Virgo APK"
-                            },
-                            color = VirgoMuted,
-                            fontSize = 12.sp
-                        )
+                        Text(if (checkingUpdate) "Checking server..." else "Tap to download latest Virgo APK", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
@@ -295,7 +280,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.10.1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.11.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

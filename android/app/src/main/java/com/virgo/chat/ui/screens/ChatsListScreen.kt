@@ -295,7 +295,11 @@ fun ChatsListScreen(
                             }
                         }
                     } else {
-                        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 88.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             items(activeContacts, key = { it.userId }) { contact ->
                                 val resolvedName = DeviceContactsHelper.resolveDisplayName(contact.userId, contact.displayName, contactNameMap)
                                 ContactRow(
@@ -652,84 +656,97 @@ private fun ContactRow(
         else SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(contact.lastMessageTime))
     }
 
-    Row(
+    Surface(
+        color = VirgoSurface,
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = if (contact.unreadCount > 0) VirgoGold.copy(alpha = 0.45f) else VirgoBorder,
+                shape = RoundedCornerShape(18.dp)
+            )
+            .clip(RoundedCornerShape(18.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(VirgoSurfaceElevated)
-                    .border(1.5.dp, VirgoGold.copy(alpha = 0.35f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(initial, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            }
-            if (contact.isOnline) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
                     modifier = Modifier
-                        .size(13.dp)
+                        .size(52.dp)
                         .clip(CircleShape)
-                        .background(VirgoBg)
-                        .padding(2.dp)
-                        .clip(CircleShape)
-                        .background(VirgoOnlineGreen)
-                )
-            }
-        }
-
-        Spacer(Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = (if (contact.isPinned) "📌 " else "") + (if (contact.isLocked) "🔒 " else "") + label,
-                    color = VirgoText,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (timeStr.isNotBlank()) {
-                    Text(
-                        text = timeStr,
-                        color = if (contact.unreadCount > 0) VirgoGold else VirgoMuted,
-                        fontSize = 11.sp,
-                        fontWeight = if (contact.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
+                        .background(Brush.radialGradient(listOf(VirgoSurfaceElevated, VirgoBg)))
+                        .border(1.5.dp, Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(initial, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                }
+                if (contact.isOnline) {
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .clip(CircleShape)
+                            .background(VirgoSurface)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(VirgoOnlineGreen)
                     )
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (contact.isLocked) "Locked chat" else contact.lastMessage.ifBlank { "Tap to start chatting" },
-                    color = VirgoMuted,
-                    fontSize = 13.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (contact.unreadCount > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(VirgoGold)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+
+            Spacer(Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = (if (contact.isPinned) "📌 " else "") + (if (contact.isLocked) "🔒 " else "") + label,
+                        color = VirgoText,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (timeStr.isNotBlank()) {
                         Text(
-                            text = contact.unreadCount.toString(),
-                            color = VirgoBg,
+                            text = timeStr,
+                            color = if (contact.unreadCount > 0) VirgoGold else VirgoMuted,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = if (contact.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
                         )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (contact.isLocked) "Locked chat" else contact.lastMessage.ifBlank { "Tap to start chatting" },
+                        color = VirgoMuted,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (contact.unreadCount > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(VirgoGold)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = contact.unreadCount.toString(),
+                                color = VirgoBg,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
