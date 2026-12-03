@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -314,29 +315,161 @@ fun ChatScreen(
                     }
                 }
 
-                if (showStickers && stickerNames.isNotEmpty()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
+                if (showStickers) {
+                    var trayTab by remember { mutableIntStateOf(0) } // 0=Stickers, 1=Emojis
+                    val emojiPack = remember {
+                        listOf(
+                            "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
+                            "🙂", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘",
+                            "😋", "😛", "😜", "🤪", "🤨", "🧐", "🤓", "😎",
+                            "🥳", "😏", "😒", "😞", "😔", "😟", "😕", "🙁",
+                            "🥺", "😢", "😭", "😤", "😠", "😡", "🤬", "🤯",
+                            "😳", "🥵", "🥶", "😱", "😨", "🤗", "🤔", "🫡",
+                            "👍", "👎", "👏", "🙌", "🤝", "🙏", "💪", "✌️",
+                            "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "💖",
+                            "🔥", "✨", "🎉", "💯", "☕", "⚡", "☀️", "🌙"
+                        )
+                    }
+                    Surface(
+                        color = VirgoSurface,
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp)
-                            .background(VirgoBg)
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     ) {
-                        items(stickerNames) { fname ->
-                            AsyncImage(
-                                model = "file:///android_asset/stickers/$fname",
-                                contentDescription = fname,
+                        Column {
+                            Row(
                                 modifier = Modifier
-                                    .size(72.dp)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("Hike Stickers" to 0, "Emoji Pack" to 1).forEach { (title, idx) ->
+                                    val sel = trayTab == idx
+                                    Surface(
+                                        color = if (sel) VirgoGold else Color.Transparent,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .border(0.8.dp, if (sel) VirgoGold else VirgoBorder, RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { trayTab = idx }
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            color = if (sel) Color.White else VirgoMuted,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (trayTab == 0) {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(4),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(210.dp)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(stickerNames) { fname ->
+                                        AsyncImage(
+                                            model = "file:///android_asset/stickers/$fname",
+                                            contentDescription = fname,
+                                            modifier = Modifier
+                                                .size(72.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    showStickers = false
+                                                    onSendSticker(fname)
+                                                }
+                                        )
+                                    }
+                                }
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(8),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(210.dp)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    items(emojiPack) { em ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable { inputText += em }
+                                                .padding(4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(text = em, fontSize = 24.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Hike-style live sticker suggestions as you type
+                val suggestedStickers = remember(inputText, stickerNames) {
+                    val q = inputText.trim().lowercase()
+                    if (q.length < 2) emptyList()
+                    else {
+                        val map = listOf(
+                            listOf("hi", "hey", "hello", "kya", "haal") to "hike_kya_haal.png",
+                            listOf("hi", "hello") to "hello.png",
+                            listOf("bhai", "bro", "dude") to "hike_bhai_bhai.png",
+                            listOf("mast", "awesome", "cool") to "hike_mast.png",
+                            listOf("chai", "tea", "coffee") to "hike_chai_peelo.png",
+                            listOf("jaldi", "fast", "hurry", "come") to "hike_jaldi_aao.png",
+                            listOf("lol", "haha", "hehe", "funny") to "hike_lolwa.png",
+                            listOf("katti", "angry", "mad") to "hike_katti.png",
+                            listOf("bawaal", "fire", "lit") to "hike_bawaal.png",
+                            listOf("party", "celebrate", "congrats") to "hike_party_hard.png",
+                            listOf("gm", "good morning", "morning") to "hike_good_morning.png",
+                            listOf("gn", "good night", "night", "sleep", "so ja") to "hike_so_ja.png",
+                            listOf("miss", "love", "heart") to "hike_miss_you.png",
+                            listOf("sorry", "sry", "maaf") to "hike_sorry.png",
+                            listOf("ok", "okay", "theek", "fine", "done") to "hike_theek_hai.png",
+                            listOf("pakka", "sure", "really") to "hike_pakka.png",
+                            listOf("bye", "tata", "cya") to "hike_bye_bye.png"
+                        )
+                        map.filter { (keys, fname) ->
+                            fname in stickerNames && keys.any { k -> q.contains(k) }
+                        }.map { it.second }.distinct().take(6)
+                    }
+                }
+                if (suggestedStickers.isNotEmpty() && !showStickers) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(suggestedStickers.size) { i ->
+                            val fname = suggestedStickers[i]
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(14.dp))
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable {
-                                        showStickers = false
+                                        inputText = ""
                                         onSendSticker(fname)
                                     }
-                            )
+                            ) {
+                                AsyncImage(
+                                    model = "file:///android_asset/stickers/$fname",
+                                    contentDescription = fname,
+                                    modifier = Modifier.size(54.dp).padding(4.dp)
+                                )
+                            }
                         }
                     }
                 }
