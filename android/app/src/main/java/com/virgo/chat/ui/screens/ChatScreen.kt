@@ -20,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -63,9 +65,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -513,7 +517,31 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 12.dp)
         ) {
-            items(visibleMessages, key = { it.id }) { msg ->
+            items(visibleMessages.size, key = { visibleMessages[it].id }) { idx ->
+                val msg = visibleMessages[idx]
+                val showDateDivider = idx == 0 || !isSameDay(visibleMessages[idx - 1].timestamp, msg.timestamp)
+                if (showDateDivider) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = VirgoSurfaceElevated.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.border(0.6.dp, VirgoBorder, RoundedCornerShape(14.dp))
+                        ) {
+                            Text(
+                                text = formatDateDivider(msg.timestamp),
+                                color = VirgoMuted,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
                 MessageBubble(
                     msg = msg,
                     onImageClick = {
@@ -580,94 +608,147 @@ fun ChatScreen(
 
     val act = actionTarget
     if (act != null) {
-        AlertDialog(
-            containerColor = VirgoSurface,
+        val clipboard = LocalClipboardManager.current
+        val isSentAct = act.direction == "sent"
+        Dialog(
             onDismissRequest = { actionTarget = null },
-            title = {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("❤️", "👍", "😂", "😮", "🔥").forEach { emoji ->
-                        Text(
-                            text = emoji,
-                            fontSize = 26.sp,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
-                                    actionTarget = null
-                                    onSendReaction(act.id, emoji)
-                                }
-                                .padding(6.dp)
-                        )
-                    }
-                }
-            },
-            text = {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                            replyTarget = act
-                            actionTarget = null
-                        }.padding(vertical = 10.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { actionTarget = null }
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = if (isSentAct) Alignment.End else Alignment.Start
+                ) {
+                    // Floating Emoji Reaction Pill (WhatsApp style)
+                    Surface(
+                        color = VirgoSurfaceElevated,
+                        shape = RoundedCornerShape(28.dp),
+                        shadowElevation = 12.dp,
+                        modifier = Modifier.border(1.dp, VirgoBorder, RoundedCornerShape(28.dp))
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = VirgoGold)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Reply to message", color = VirgoText, fontSize = 15.sp)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                            onToggleStar(act)
-                            actionTarget = null
-                        }.padding(vertical = 10.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Star, contentDescription = null, tint = VirgoGold)
-                        Spacer(Modifier.width(10.dp))
-                        Text(if (act.isStarred) "Unstar message" else "Star message", color = VirgoText, fontSize = 15.sp)
-                    }
-                    if (!act.isDeleted && (act.mediaType == null || act.mediaType == "image" || act.mediaType == "file" || act.mediaType == "audio")) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                forwardTarget = act
-                                actionTarget = null
-                            }.padding(vertical = 10.dp, horizontal = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = VirgoGold)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Forward message", color = VirgoText, fontSize = 15.sp)
+                            listOf("👍", "❤️", "😂", "😮", "😢", "🙏").forEach { emoji ->
+                                Text(
+                                    text = emoji,
+                                    fontSize = 24.sp,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            actionTarget = null
+                                            onSendReaction(act.id, emoji)
+                                        }
+                                        .padding(4.dp)
+                                )
+                            }
                         }
                     }
-                    if (act.direction == "sent" && !act.isDeleted) {
-                        if (act.mediaType == null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Highlighted Message Preview Bubble
+                    Surface(
+                        color = if (isSentAct) VirgoSentBubble else VirgoReceivedBubble,
+                        shape = RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (isSentAct) 18.dp else 4.dp,
+                            bottomEnd = if (isSentAct) 4.dp else 18.dp
+                        ),
+                        modifier = Modifier
+                            .widthIn(max = 280.dp)
+                            .border(
+                                1.dp,
+                                VirgoGold.copy(alpha = 0.4f),
+                                RoundedCornerShape(
+                                    topStart = 18.dp,
+                                    topEnd = 18.dp,
+                                    bottomStart = if (isSentAct) 18.dp else 4.dp,
+                                    bottomEnd = if (isSentAct) 4.dp else 18.dp
+                                )
+                            )
+                    ) {
+                        Text(
+                            text = if (act.isDeleted) "This message was deleted" else act.content.take(180),
+                            color = VirgoText,
+                            fontSize = 14.5.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Sleek Rounded Context Menu Card (Text Left, Icon Right)
+                    Surface(
+                        color = VirgoSurfaceElevated,
+                        shape = RoundedCornerShape(16.dp),
+                        shadowElevation = 12.dp,
+                        modifier = Modifier
+                            .width(235.dp)
+                            .border(1.dp, VirgoBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        Column {
+                            ContextMenuActionRow("Reply", Icons.AutoMirrored.Filled.Reply, VirgoText) {
+                                replyTarget = act
+                                actionTarget = null
+                            }
+                            if (!act.isDeleted && (act.mediaType == null || act.mediaType == "image" || act.mediaType == "file" || act.mediaType == "audio")) {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Forward", Icons.AutoMirrored.Filled.Forward, VirgoText) {
+                                    forwardTarget = act
+                                    actionTarget = null
+                                }
+                            }
+                            if (!act.isDeleted && act.mediaType == null) {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Copy", Icons.Default.ContentCopy, VirgoText) {
+                                    clipboard.setText(AnnotatedString(act.content))
+                                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                    actionTarget = null
+                                }
+                            }
+                            HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                            ContextMenuActionRow(
+                                label = if (act.isStarred) "Unstar" else "Star",
+                                icon = Icons.Default.Star,
+                                tint = VirgoGold
+                            ) {
+                                onToggleStar(act)
+                                actionTarget = null
+                            }
+                            if (isSentAct && !act.isDeleted && act.mediaType == null) {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Edit", Icons.Default.Edit, VirgoText) {
                                     editTarget = act
                                     inputText = act.content
                                     actionTarget = null
-                                }.padding(vertical = 10.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = VirgoGold)
-                                Spacer(Modifier.width(10.dp))
-                                Text("Edit message", color = VirgoText, fontSize = 15.sp)
+                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                onDeleteMessage(act.id)
-                                actionTarget = null
-                            }.padding(vertical = 10.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, tint = VirgoDangerRed)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Delete for everyone", color = VirgoDangerRed, fontSize = 15.sp)
+                            if (isSentAct && !act.isDeleted) {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Delete", Icons.Default.Delete, VirgoDangerRed) {
+                                    onDeleteMessage(act.id)
+                                    actionTarget = null
+                                }
+                            }
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { actionTarget = null }) { Text("Close", color = VirgoMuted) } }
-        )
+            }
+        }
     }
 
     val fwd = forwardTarget
@@ -748,6 +829,46 @@ fun ChatScreen(
                 }
             }
         }
+    }
+}
+
+private fun isSameDay(ts1: Long, ts2: Long): Boolean {
+    val c1 = Calendar.getInstance().apply { timeInMillis = ts1 }
+    val c2 = Calendar.getInstance().apply { timeInMillis = ts2 }
+    return c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR) &&
+        c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
+}
+
+private fun formatDateDivider(ts: Long): String {
+    val cal = Calendar.getInstance().apply { timeInMillis = ts }
+    val today = Calendar.getInstance()
+    if (cal.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+        cal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
+    ) return "Today"
+    today.add(Calendar.DAY_OF_YEAR, -1)
+    if (cal.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+        cal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
+    ) return "Yesterday"
+    return SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(ts))
+}
+
+@Composable
+private fun ContextMenuActionRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
 
