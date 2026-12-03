@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -130,10 +131,10 @@ fun SettingsScreen(
         // Profile Card
         Surface(
             color = VirgoSurface,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, VirgoBorder, RoundedCornerShape(20.dp))
+                .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(22.dp))
         ) {
             Row(
                 modifier = Modifier
@@ -185,12 +186,48 @@ fun SettingsScreen(
         // Info & Tools Card
         Surface(
             color = VirgoSurface,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, VirgoBorder, RoundedCornerShape(20.dp))
+                .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(22.dp))
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Appearance (Glass Theme)", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("system" to "Auto", "light" to "Light Glass", "dark" to "Dark Glass").forEach { (modeKey, modeLabel) ->
+                            val selected = virgoThemeMode == modeKey
+                            Surface(
+                                color = if (selected) VirgoGold else Color.Transparent,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, if (selected) VirgoGold else VirgoBorder, RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        virgoThemeMode = modeKey
+                                        context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE)
+                                            .edit()
+                                            .putString("theme_mode", modeKey)
+                                            .apply()
+                                    }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = modeLabel,
+                                        color = if (selected) Color.White else VirgoMuted,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { showStarred = true },
                     verticalAlignment = Alignment.CenterVertically
@@ -295,7 +332,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.13.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.14.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

@@ -141,46 +141,86 @@ fun ChatsListScreen(
         containerColor = VirgoBg,
         topBar = {
             if (selectedTab != 3) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = VirgoSurface),
-                    title = {
+                Surface(
+                    color = VirgoSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(24.dp)),
+                    shape = RoundedCornerShape(24.dp),
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
                                     .background(Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim))),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("✦", color = VirgoBg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text("✦", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             }
                             Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text("VIRGO", color = VirgoGold, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, letterSpacing = 2.sp)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                when (connectionState) {
-                                                    "Connected" -> VirgoOnlineGreen
-                                                    "Connecting..." -> VirgoGold
-                                                    else -> VirgoDangerRed
-                                                }
-                                            )
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(text = connectionState, color = VirgoMuted, fontSize = 11.sp)
-                                }
+                            Text(
+                                text = when (selectedTab) {
+                                    0 -> "Chats"
+                                    1 -> "Updates"
+                                    else -> "Calls"
+                                },
+                                color = VirgoText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp
+                            )
+                        }
+                        Surface(
+                            color = if (virgoIsLightActive) Color.Black.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.07f),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.border(0.6.dp, VirgoBorder, RoundedCornerShape(20.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when (connectionState) {
+                                                "Connected" -> VirgoOnlineGreen
+                                                "Connecting..." -> VirgoGold
+                                                else -> VirgoDangerRed
+                                            }
+                                        )
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(text = connectionState, color = VirgoText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
-                )
+                }
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = VirgoSurface, tonalElevation = 0.dp) {
+            Surface(
+                color = VirgoSurfaceElevated,
+                shape = RoundedCornerShape(30.dp),
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(30.dp))
+            ) {
+                NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
@@ -234,6 +274,7 @@ fun ChatsListScreen(
                     )
                 )
             }
+            }
         },
         floatingActionButton = {
             if (selectedTab == 0) {
@@ -268,14 +309,17 @@ fun ChatsListScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(24.dp),
                         colors = TextFieldDefaults.colors(
-                            focusedContainerColor = VirgoSurfaceElevated,
-                            unfocusedContainerColor = VirgoSurfaceElevated,
+                            focusedContainerColor = VirgoSurface,
+                            unfocusedContainerColor = VirgoSurface,
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent,
                             focusedTextColor = VirgoText,
                             unfocusedTextColor = VirgoText
                         ),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(24.dp))
                     )
 
                     if (archivedCount > 0) {
@@ -745,16 +789,16 @@ private fun ContactRow(
 
         Surface(
             color = VirgoSurface,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .fillMaxWidth()
                 .border(
                     width = 1.dp,
-                    color = if (contact.unreadCount > 0) VirgoGold.copy(alpha = 0.45f) else VirgoBorder,
-                    shape = RoundedCornerShape(18.dp)
+                    brush = if (contact.unreadCount > 0) Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)) else VirgoGlassHighlight,
+                    shape = RoundedCornerShape(20.dp)
                 )
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .pointerInput(contact.userId) {
                     detectHorizontalDragGestures(
                         onDragStart = { triggeredHaptic = false },

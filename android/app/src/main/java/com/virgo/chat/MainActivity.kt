@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
         handleDeepLink(intent)
 
         val prefs = getSharedPreferences("virgo_native_auth", MODE_PRIVATE)
+        virgoThemeMode = prefs.getString("theme_mode", "system") ?: "system"
         val installedVer = "v" + (runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "3.1.2")
 
         setContent {
