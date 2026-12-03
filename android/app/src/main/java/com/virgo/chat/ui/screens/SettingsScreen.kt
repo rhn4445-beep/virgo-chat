@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.virgo.chat.data.local.MessageEntity
 import com.virgo.chat.data.network.VirgoApiClient
@@ -332,7 +333,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.16.3 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.16.4 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }
@@ -356,44 +357,100 @@ fun SettingsScreen(
     }
 
     if (showStarred) {
-        AlertDialog(
-            containerColor = VirgoSurface,
-            onDismissRequest = { showStarred = false },
-            title = { Text("★ Starred Messages", color = VirgoGold, fontWeight = FontWeight.Bold) },
-            text = {
-                if (starredMessages.isEmpty()) {
-                    Text("Long-press any message in a chat and tap Star to save it here.", color = VirgoMuted)
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(starredMessages, key = { it.id }) { m ->
-                            Surface(color = VirgoSurfaceElevated, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text("${m.senderId} → ${m.chatWith}", color = VirgoGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text(m.content.take(140), color = VirgoText, fontSize = 13.5.sp)
+        Dialog(onDismissRequest = { showStarred = false }) {
+            Surface(
+                color = VirgoSurfaceElevated,
+                shape = RoundedCornerShape(26.dp),
+                shadowElevation = 14.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(26.dp))
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(VirgoGold.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Star, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("Starred Messages", color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (starredMessages.isEmpty()) {
+                        Text(
+                            text = "Long-press any message in a chat and tap Star to save it here.",
+                            color = VirgoMuted,
+                            fontSize = 13.5.sp
+                        )
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(starredMessages, key = { it.id }) { m ->
+                                Surface(
+                                    color = VirgoSurface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(0.6.dp, VirgoBorder, RoundedCornerShape(14.dp))
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("${m.senderId} → ${m.chatWith}", color = VirgoGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(m.content.take(140), color = VirgoText, fontSize = 13.5.sp)
+                                    }
                                 }
                             }
                         }
                     }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Button(
+                            onClick = { showStarred = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = Color.White),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Done", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showStarred = false }) { Text("Close", color = VirgoGold) } }
-        )
+            }
+        }
     }
 
     if (editingProfile) {
         var nameDraft by remember { mutableStateOf(displayName) }
         var aboutDraft by remember { mutableStateOf(aboutText) }
-        AlertDialog(
-            containerColor = VirgoSurface,
-            onDismissRequest = { editingProfile = false },
-            title = { Text("Edit Profile", color = VirgoText) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Dialog(onDismissRequest = { editingProfile = false }) {
+            Surface(
+                color = VirgoSurfaceElevated,
+                shape = RoundedCornerShape(26.dp),
+                shadowElevation = 14.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(26.dp))
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(VirgoGold.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("Edit Profile", color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
                     OutlinedTextField(
                         value = nameDraft,
                         onValueChange = { nameDraft = it },
                         label = { Text("Display Name") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -401,27 +458,32 @@ fun SettingsScreen(
                         onValueChange = { aboutDraft = it },
                         label = { Text("Bio / About") },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
-            },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
-                    onClick = {
-                        editingProfile = false
-                        displayName = nameDraft.trim().ifBlank { myUserId }
-                        aboutText = aboutDraft.trim()
-                        scope.launch {
-                            pushProfile(displayName, aboutText, avatarUrl)
-                            saveMsg = "Profile saved ✨"
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { editingProfile = false }) {
+                            Text("Cancel", color = VirgoMuted)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = Color.White),
+                            shape = RoundedCornerShape(14.dp),
+                            onClick = {
+                                editingProfile = false
+                                displayName = nameDraft.trim().ifBlank { myUserId }
+                                aboutText = aboutDraft.trim()
+                                scope.launch {
+                                    pushProfile(displayName, aboutText, avatarUrl)
+                                    saveMsg = "Profile saved ✨"
+                                }
+                            }
+                        ) {
+                            Text("Save", fontWeight = FontWeight.Bold)
                         }
                     }
-                ) { Text("Save", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingProfile = false }) { Text("Cancel", color = VirgoMuted) }
+                }
             }
-        )
+        }
     }
 }

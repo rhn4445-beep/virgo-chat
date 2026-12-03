@@ -177,67 +177,54 @@ fun ChatsListScreen(
             Surface(
                 color = VirgoSurfaceElevated,
                 shape = RoundedCornerShape(30.dp),
-                shadowElevation = 12.dp,
+                shadowElevation = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(30.dp))
             ) {
-                NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Chats") },
-                    label = { Text("Chats", fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = VirgoBg,
-                        selectedTextColor = VirgoGold,
-                        indicatorColor = VirgoGold,
-                        unselectedIconColor = VirgoMuted,
-                        unselectedTextColor = VirgoMuted
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val navItems = listOf(
+                        Triple(0, "Chats", Icons.AutoMirrored.Filled.Chat),
+                        Triple(1, "Updates", Icons.Default.Update),
+                        Triple(2, "Calls", Icons.Default.Call),
+                        Triple(3, "Settings", Icons.Default.Settings)
                     )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Update, contentDescription = "Updates") },
-                    label = { Text("Updates", fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = VirgoBg,
-                        selectedTextColor = VirgoGold,
-                        indicatorColor = VirgoGold,
-                        unselectedIconColor = VirgoMuted,
-                        unselectedTextColor = VirgoMuted
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Call, contentDescription = "Calls") },
-                    label = { Text("Calls", fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = VirgoBg,
-                        selectedTextColor = VirgoGold,
-                        indicatorColor = VirgoGold,
-                        unselectedIconColor = VirgoMuted,
-                        unselectedTextColor = VirgoMuted
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings", fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = VirgoBg,
-                        selectedTextColor = VirgoGold,
-                        indicatorColor = VirgoGold,
-                        unselectedIconColor = VirgoMuted,
-                        unselectedTextColor = VirgoMuted
-                    )
-                )
-            }
+                    navItems.forEach { (idx, label, icon) ->
+                        val sel = selectedTab == idx
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(if (sel) VirgoGold.copy(alpha = 0.2f) else Color.Transparent)
+                                .clickable { selectedTab = idx }
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (sel) VirgoGold else VirgoMuted,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                color = if (sel) VirgoGold else VirgoMuted,
+                                fontSize = 11.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
             }
         },
         floatingActionButton = {

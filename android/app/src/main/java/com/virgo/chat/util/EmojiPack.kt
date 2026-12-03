@@ -6,6 +6,12 @@ data class EmojiCategory(
     val emojis: List<String>
 )
 
+data class EmojiPage(
+    val categoryIndex: Int,
+    val title: String,
+    val emojis: List<String>
+)
+
 object EmojiPack {
     private fun rangeEmojis(startCode: Int, endCode: Int): List<String> {
         val list = ArrayList<String>(endCode - startCode + 1)
@@ -85,6 +91,26 @@ object EmojiPack {
 
     val allEmojis: List<String> by lazy {
         categories.flatMap { it.emojis }.distinct()
+    }
+
+    val pages: List<EmojiPage> by lazy {
+        val out = mutableListOf<EmojiPage>()
+        categories.forEachIndexed { idx, cat ->
+            cat.emojis.chunked(24).forEach { chunk ->
+                out.add(EmojiPage(categoryIndex = idx, title = cat.title, emojis = chunk))
+            }
+        }
+        out
+    }
+
+    val categoryStartPage: List<Int> by lazy {
+        val starts = IntArray(categories.size)
+        var cursor = 0
+        categories.forEachIndexed { idx, cat ->
+            starts[idx] = cursor
+            cursor += (cat.emojis.size + 23) / 24
+        }
+        starts.toList()
     }
 
     private val keywordTags: Map<String, String> = mapOf(
@@ -192,19 +218,37 @@ object EmojiPack {
         "✅" to "check done yes"
     )
 
+    private val categorySynonyms: Map<Int, List<String>> = mapOf(
+        0 to listOf("smiley", "face", "emotion", "happy", "mood", "funny", "lol", "laugh", "sad", "cry", "angry", "feel"),
+        1 to listOf("heart", "love", "hand", "gesture", "finger", "romance", "like", "ok", "clap", "pray"),
+        2 to listOf("animal", "nature", "pet", "weather", "flower", "tree", "sky", "wild", "cute"),
+        3 to listOf("food", "drink", "eat", "snack", "fruit", "sweet", "tea", "coffee", "chai", "meal", "lunch", "dinner"),
+        4 to listOf("activity", "party", "sport", "game", "fun", "celebrate", "music", "award", "win"),
+        5 to listOf("travel", "place", "car", "vehicle", "trip", "flight", "home", "building", "world"),
+        6 to listOf("object", "tech", "phone", "work", "office", "money", "tool", "camera", "time"),
+        7 to listOf("symbol", "sign", "color", "circle", "check", "mark", "alert", "number")
+    )
+
     fun search(query: String): List<String> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return allEmojis
-        val matched = mutableListOf<String>()
-        for (cat in categories) {
-            val catMatch = cat.title.lowercase().contains(q)
+        val tokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val exactMatches = mutableListOf<String>()
+        val relatedMatches = mutableListOf<String>()
+        categories.forEachIndexed { idx, cat ->
+            val catTitle = cat.title.lowercase()
+            val catSyns = categorySynonyms[idx].orEmpty()
+            val catHit = tokens.any { tok -> catTitle.contains(tok) || catSyns.any { it.contains(tok) || tok.contains(it) } }
             for (em in cat.emojis) {
                 val tags = keywordTags[em].orEmpty()
-                if (catMatch || tags.contains(q) || em == q) {
-                    matched.add(em)
+                val tagHit = tokens.any { tok -> tags.contains(tok) || em == tok }
+                if (tagHit) {
+                    exactMatches.add(em)
+                } else if (catHit) {
+                    relatedMatches.add(em)
                 }
             }
         }
-        return matched.distinct()
+        return (exactMatches + relatedMatches).distinct()
     }
 }

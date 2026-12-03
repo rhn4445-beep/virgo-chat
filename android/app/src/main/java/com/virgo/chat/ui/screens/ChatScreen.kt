@@ -320,7 +320,8 @@ fun ChatScreen(
                 }
 
                 if (showStickers) {
-                    val pagerState = rememberPagerState(pageCount = { EmojiPack.categories.size })
+                    val pages = EmojiPack.pages
+                    val pagerState = rememberPagerState(pageCount = { pages.size })
                     var emojiSearch by remember { mutableStateOf("") }
                     val filteredEmojis = remember(emojiSearch) { EmojiPack.search(emojiSearch) }
                     Surface(
@@ -365,62 +366,93 @@ fun ChatScreen(
                             }
 
                             if (emojiSearch.isNotBlank()) {
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(8),
+                                val searchPages = remember(filteredEmojis) { filteredEmojis.chunked(24) }
+                                val searchPager = rememberPagerState(pageCount = { maxOf(1, searchPages.size) })
+                                HorizontalPager(
+                                    state = searchPager,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(225.dp)
-                                        .padding(horizontal = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    items(filteredEmojis) { em ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { inputText += em }
-                                                .padding(4.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(text = em, fontSize = 24.sp)
+                                        .height(175.dp)
+                                ) { sp ->
+                                    val chunk = searchPages.getOrNull(sp).orEmpty()
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalArrangement = Arrangement.SpaceEvenly
+                                    ) {
+                                        if (chunk.isEmpty()) {
+                                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                Text("No matching emojis", color = VirgoMuted, fontSize = 13.sp)
+                                            }
+                                        } else {
+                                            chunk.chunked(8).forEach { rowEmojis ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                                ) {
+                                                    for (i in 0 until 8) {
+                                                        val em = rowEmojis.getOrNull(i)
+                                                        if (em != null) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(38.dp)
+                                                                    .clip(CircleShape)
+                                                                    .clickable { inputText += em },
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Text(text = em, fontSize = 23.sp)
+                                                            }
+                                                        } else {
+                                                            Spacer(Modifier.size(38.dp))
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             } else {
-                                // Side-swipeable HorizontalPager across all 8 WhatsApp emoji categories
+                                // Pure Left/Right swipe HorizontalPager (24 emojis per page, zero vertical scroll)
                                 HorizontalPager(
                                     state = pagerState,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(215.dp)
+                                        .height(170.dp)
                                 ) { page ->
-                                    val cat = EmojiPack.categories[page]
-                                    Column(modifier = Modifier.fillMaxSize()) {
+                                    val pageData = pages[page]
+                                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
                                         Text(
-                                            text = cat.title.uppercase(),
+                                            text = pageData.title.uppercase(),
                                             color = VirgoMuted,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 1.sp,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                         )
-                                        LazyVerticalGrid(
-                                            columns = GridCells.Fixed(8),
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(horizontal = 8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        Column(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.SpaceEvenly
                                         ) {
-                                            items(cat.emojis) { em ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .clickable { inputText += em }
-                                                        .padding(4.dp),
-                                                    contentAlignment = Alignment.Center
+                                            pageData.emojis.chunked(8).forEach { rowEmojis ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly
                                                 ) {
-                                                    Text(text = em, fontSize = 24.sp)
+                                                    for (i in 0 until 8) {
+                                                        val em = rowEmojis.getOrNull(i)
+                                                        if (em != null) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(38.dp)
+                                                                    .clip(CircleShape)
+                                                                    .clickable { inputText += em },
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Text(text = em, fontSize = 23.sp)
+                                                            }
+                                                        } else {
+                                                            Spacer(Modifier.size(38.dp))
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -430,6 +462,7 @@ fun ChatScreen(
                                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
 
                                 // WhatsApp-style bottom category icon bar + Backspace
+                                val activeCatIdx = pages.getOrNull(pagerState.currentPage)?.categoryIndex ?: 0
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -442,13 +475,14 @@ fun ChatScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         EmojiPack.categories.forEachIndexed { idx, cat ->
-                                            val sel = pagerState.currentPage == idx
+                                            val sel = activeCatIdx == idx
                                             Box(
                                                 modifier = Modifier
                                                     .clip(CircleShape)
                                                     .background(if (sel) VirgoGold.copy(alpha = 0.22f) else Color.Transparent)
                                                     .clickable {
-                                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                                        val targetPage = EmojiPack.categoryStartPage.getOrElse(idx) { 0 }
+                                                        scope.launch { pagerState.animateScrollToPage(targetPage) }
                                                     }
                                                     .padding(horizontal = 7.dp, vertical = 5.dp),
                                                 contentAlignment = Alignment.Center
