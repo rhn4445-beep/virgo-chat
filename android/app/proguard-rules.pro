@@ -19,3 +19,14 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
+-keep class com.virgo.chat.data.local.** { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
