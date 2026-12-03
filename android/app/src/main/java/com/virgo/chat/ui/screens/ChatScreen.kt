@@ -611,6 +611,16 @@ fun ChatScreen(
     if (act != null) {
         val clipboard = LocalClipboardManager.current
         val isSentAct = act.direction == "sent"
+        var showAllEmojis by remember(act.id) { mutableStateOf(false) }
+        val allReactionEmojis = remember {
+            listOf(
+                "👍", "❤️", "🥰", "😂", "😮", "😢", "🙏", "🔥",
+                "👏", "😍", "😘", "🤔", "🤩", "🥳", "🤯", "😱",
+                "😡", "💯", "🎉", "✨", "👀", "🤝", "💪", "🙌",
+                "💔", "🥺", "😭", "😅", "🤣", "😊", "😎", "😇",
+                "🤗", "😴", "💀", "👻", "🫡", "🫶", "🤞", "✌️"
+            )
+        }
         Dialog(
             onDismissRequest = { actionTarget = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -618,7 +628,7 @@ fun ChatScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(if (virgoIsLightActive) Color(0xFF0F172A).copy(alpha = 0.26f) else Color(0xFF03050C).copy(alpha = 0.52f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -630,22 +640,22 @@ fun ChatScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = if (isSentAct) Alignment.End else Alignment.Start
                 ) {
-                    // Floating Emoji Reaction Pill (WhatsApp style)
+                    // Floating Glass Emoji Reaction Pill (WhatsApp iOS style)
                     Surface(
-                        color = VirgoSurfaceElevated,
+                        color = VirgoSurface,
                         shape = RoundedCornerShape(28.dp),
-                        shadowElevation = 12.dp,
-                        modifier = Modifier.border(1.dp, VirgoBorder, RoundedCornerShape(28.dp))
+                        shadowElevation = 10.dp,
+                        modifier = Modifier.border(1.dp, VirgoGlassHighlight, RoundedCornerShape(28.dp))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf("👍", "❤️", "😂", "😮", "😢", "🙏").forEach { emoji ->
+                            listOf("👍", "❤️", "🥰", "😂", "😮", "😢").forEach { emoji ->
                                 Text(
                                     text = emoji,
-                                    fontSize = 24.sp,
+                                    fontSize = 23.sp,
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .clickable {
@@ -655,12 +665,63 @@ fun ChatScreen(
                                         .padding(4.dp)
                                 )
                             }
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(if (virgoIsLightActive) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f))
+                                    .clickable { showAllEmojis = !showAllEmojis },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "More emojis",
+                                    tint = VirgoText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (showAllEmojis) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            color = VirgoSurface,
+                            shape = RoundedCornerShape(22.dp),
+                            shadowElevation = 10.dp,
+                            modifier = Modifier
+                                .fillMaxWidth(0.88f)
+                                .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(22.dp))
+                        ) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(8),
+                                modifier = Modifier
+                                    .heightIn(max = 190.dp)
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(allReactionEmojis) { emoji ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                actionTarget = null
+                                                onSendReaction(act.id, emoji)
+                                            }
+                                            .padding(4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = emoji, fontSize = 22.sp)
+                                    }
+                                }
+                            }
                         }
                     }
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Highlighted Message Preview Bubble
+                    // Highlighted Glass Message Preview Bubble
                     Surface(
                         color = if (isSentAct) VirgoSentBubble else VirgoReceivedBubble,
                         shape = RoundedCornerShape(
@@ -673,7 +734,7 @@ fun ChatScreen(
                             .widthIn(max = 280.dp)
                             .border(
                                 1.dp,
-                                VirgoGold.copy(alpha = 0.4f),
+                                VirgoGlassHighlight,
                                 RoundedCornerShape(
                                     topStart = 18.dp,
                                     topEnd = 18.dp,
@@ -692,14 +753,14 @@ fun ChatScreen(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Sleek Rounded Context Menu Card (Text Left, Icon Right)
+                    // Frosted Glass Context Menu Card (Text Left, Icon Right)
                     Surface(
-                        color = VirgoSurfaceElevated,
-                        shape = RoundedCornerShape(16.dp),
-                        shadowElevation = 12.dp,
+                        color = VirgoSurface,
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = 10.dp,
                         modifier = Modifier
                             .width(235.dp)
-                            .border(1.dp, VirgoBorder, RoundedCornerShape(16.dp))
+                            .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(18.dp))
                     ) {
                         Column {
                             ContextMenuActionRow("Reply", Icons.AutoMirrored.Filled.Reply, VirgoText) {
