@@ -137,8 +137,9 @@ fun ChatsListScreen(
         }
     }
 
+    VirgoGlassBackdrop {
     Scaffold(
-        containerColor = VirgoBg,
+        containerColor = Color.Transparent,
         topBar = {
             if (selectedTab != 3) {
                 Surface(
@@ -728,6 +729,7 @@ fun ChatsListScreen(
                 TextButton(onClick = { showNewChatDialog = false }) { Text("Cancel", color = VirgoMuted) }
             }
         )
+    }
     }
 }
 

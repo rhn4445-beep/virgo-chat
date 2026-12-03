@@ -180,8 +180,9 @@ fun ChatScreen(
     val peerTitle = resolvedPeerName.ifBlank { contact?.displayName?.ifBlank { peerId } ?: peerId }
     val peerInitial = peerTitle.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
 
+    VirgoGlassBackdrop {
     Scaffold(
-        containerColor = VirgoBg,
+        containerColor = Color.Transparent,
         topBar = {
             Column {
                 TopAppBar(
@@ -829,6 +830,7 @@ fun ChatScreen(
                 }
             }
         }
+    }
     }
 }
 
