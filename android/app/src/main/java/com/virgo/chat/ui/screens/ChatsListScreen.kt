@@ -141,73 +141,36 @@ fun ChatsListScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            if (selectedTab != 3) {
-                Surface(
-                    color = VirgoSurface,
+            if (selectedTab != 3 && connectionState != "Connected") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                        .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(24.dp)),
-                    shape = RoundedCornerShape(24.dp),
-                    shadowElevation = 6.dp
+                        .padding(top = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Surface(
+                        color = VirgoSurface,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.border(0.6.dp, VirgoBorder, RoundedCornerShape(16.dp))
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("✦", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = when (selectedTab) {
-                                    0 -> "Chats"
-                                    1 -> "Updates"
-                                    else -> "Calls"
-                                },
-                                color = VirgoText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp
+                                    .background(if (connectionState == "Connecting...") VirgoGold else VirgoDangerRed)
                             )
-                        }
-                        Surface(
-                            color = if (virgoIsLightActive) Color.Black.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.07f),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.border(0.6.dp, VirgoBorder, RoundedCornerShape(20.dp))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when (connectionState) {
-                                                "Connected" -> VirgoOnlineGreen
-                                                "Connecting..." -> VirgoGold
-                                                else -> VirgoDangerRed
-                                            }
-                                        )
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(text = connectionState, color = VirgoText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(text = connectionState, color = VirgoText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
+            } else {
+                Spacer(modifier = Modifier.statusBarsPadding())
             }
         },
         bottomBar = {

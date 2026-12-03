@@ -331,7 +331,7 @@ fun ChatScreen(
                             .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     ) {
                         Column {
-                            // Search bar inside Emoji Drawer
+                            // Search bar at top of Emoji Drawer
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -341,7 +341,7 @@ fun ChatScreen(
                                 TextField(
                                     value = emojiSearch,
                                     onValueChange = { emojiSearch = it },
-                                    placeholder = { Text("Search emojis (heart, lol, tea, fire...)", color = VirgoMuted, fontSize = 12.5.sp) },
+                                    placeholder = { Text("Search emojis...", color = VirgoMuted, fontSize = 12.5.sp) },
                                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = VirgoMuted, modifier = Modifier.size(17.dp)) },
                                     trailingIcon = {
                                         if (emojiSearch.isNotEmpty()) {
@@ -360,25 +360,8 @@ fun ChatScreen(
                                         focusedTextColor = VirgoText,
                                         unfocusedTextColor = VirgoText
                                     ),
-                                    modifier = Modifier.weight(1f).heightIn(min = 42.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                IconButton(
-                                    onClick = {
-                                        if (inputText.isNotEmpty()) {
-                                            val lastCodePointStart = inputText.offsetByCodePoints(inputText.length, -1)
-                                            inputText = inputText.substring(0, lastCodePointStart)
-                                        }
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                        contentDescription = "Backspace",
-                                        tint = VirgoMuted,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
                             }
 
                             if (emojiSearch.isNotBlank()) {
@@ -404,39 +387,12 @@ fun ChatScreen(
                                     }
                                 }
                             } else {
-                                // WhatsApp-style top category icon bar
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    EmojiPack.categories.forEachIndexed { idx, cat ->
-                                        val sel = pagerState.currentPage == idx
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(if (sel) VirgoGold.copy(alpha = 0.22f) else Color.Transparent)
-                                                .clickable {
-                                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                                }
-                                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(text = cat.icon, fontSize = 18.sp)
-                                        }
-                                    }
-                                }
-
-                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-
-                                // Side-swipeable HorizontalPager across emoji categories
+                                // Side-swipeable HorizontalPager across all 8 WhatsApp emoji categories
                                 HorizontalPager(
                                     state = pagerState,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(205.dp)
+                                        .height(215.dp)
                                 ) { page ->
                                     val cat = EmojiPack.categories[page]
                                     Column(modifier = Modifier.fillMaxSize()) {
@@ -446,7 +402,7 @@ fun ChatScreen(
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 1.sp,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                                         )
                                         LazyVerticalGrid(
                                             columns = GridCells.Fixed(8),
@@ -468,6 +424,54 @@ fun ChatScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+
+                                // WhatsApp-style bottom category icon bar + Backspace
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        EmojiPack.categories.forEachIndexed { idx, cat ->
+                                            val sel = pagerState.currentPage == idx
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(if (sel) VirgoGold.copy(alpha = 0.22f) else Color.Transparent)
+                                                    .clickable {
+                                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                                    }
+                                                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(text = cat.icon, fontSize = 16.sp)
+                                            }
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (inputText.isNotEmpty()) {
+                                                val lastCodePointStart = inputText.offsetByCodePoints(inputText.length, -1)
+                                                inputText = inputText.substring(0, lastCodePointStart)
+                                            }
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                            contentDescription = "Backspace",
+                                            tint = VirgoMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
                             }
