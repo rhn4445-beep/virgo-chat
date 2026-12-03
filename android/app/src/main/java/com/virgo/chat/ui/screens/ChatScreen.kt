@@ -29,10 +29,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -317,8 +320,7 @@ fun ChatScreen(
                 }
 
                 if (showStickers) {
-                    var selectedCatIdx by remember { mutableIntStateOf(0) }
-                    val currentCat = EmojiPack.categories.getOrElse(selectedCatIdx) { EmojiPack.categories.first() }
+                    val pagerState = rememberPagerState(pageCount = { EmojiPack.categories.size })
                     Surface(
                         color = VirgoSurface,
                         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
@@ -327,57 +329,91 @@ fun ChatScreen(
                             .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     ) {
                         Column {
-                            LazyRow(
+                            // WhatsApp-style top category icon bar + Backspace
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                items(EmojiPack.categories.size) { idx ->
-                                    val cat = EmojiPack.categories[idx]
-                                    val sel = selectedCatIdx == idx
-                                    Surface(
-                                        color = if (sel) VirgoGold else Color.Transparent,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .border(0.8.dp, if (sel) VirgoGold else VirgoBorder, RoundedCornerShape(14.dp))
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable { selectedCatIdx = idx }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    EmojiPack.categories.forEachIndexed { idx, cat ->
+                                        val sel = pagerState.currentPage == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(if (sel) VirgoGold.copy(alpha = 0.22f) else Color.Transparent)
+                                                .clickable {
+                                                    scope.launch { pagerState.animateScrollToPage(idx) }
+                                                }
+                                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Text(text = cat.icon, fontSize = 15.sp)
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = cat.title,
-                                                color = if (sel) Color.White else VirgoMuted,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                            )
+                                            Text(text = cat.icon, fontSize = 18.sp)
                                         }
                                     }
                                 }
+                                IconButton(
+                                    onClick = {
+                                        if (inputText.isNotEmpty()) {
+                                            val lastCodePointStart = inputText.offsetByCodePoints(inputText.length, -1)
+                                            inputText = inputText.substring(0, lastCodePointStart)
+                                        }
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                        contentDescription = "Backspace",
+                                        tint = VirgoMuted,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(8),
+
+                            HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+
+                            // Side-swipeable HorizontalPager across emoji categories
+                            HorizontalPager(
+                                state = pagerState,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(220.dp)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                items(currentCat.emojis) { em ->
-                                    Box(
+                                    .height(235.dp)
+                            ) { page ->
+                                val cat = EmojiPack.categories[page]
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    Text(
+                                        text = cat.title.uppercase(),
+                                        color = VirgoMuted,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 1.sp,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(8),
                                         modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable { inputText += em }
-                                            .padding(4.dp),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxSize()
+                                            .padding(horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(text = em, fontSize = 24.sp)
+                                        items(cat.emojis) { em ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { inputText += em }
+                                                    .padding(4.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(text = em, fontSize = 24.sp)
+                                            }
+                                        }
                                     }
                                 }
                             }
