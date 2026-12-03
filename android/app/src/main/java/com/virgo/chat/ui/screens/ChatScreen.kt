@@ -12,11 +12,14 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -57,12 +60,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
@@ -527,6 +537,8 @@ fun ChatScreen(
                             )
                         }
                     },
+                    onSwipeReply = { if (!msg.isDeleted) replyTarget = msg },
+                    onSwipeForward = { if (!msg.isDeleted) forwardTarget = msg },
                     onLongPress = { actionTarget = msg }
                 )
             }
@@ -761,6 +773,8 @@ private fun MessageBubble(
     onViewOnceClick: (String) -> Unit,
     onVotePoll: (String) -> Unit,
     onDownloadClick: () -> Unit,
+    onSwipeReply: () -> Unit,
+    onSwipeForward: () -> Unit,
     onLongPress: () -> Unit
 ) {
     val context = LocalContext.current
@@ -772,16 +786,78 @@ private fun MessageBubble(
     var isPlaying by remember { mutableStateOf(false) }
     var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 60.dp.toPx() }
+    val maxDragPx = with(density) { 88.dp.toPx() }
+    val offsetX = remember { Animatable(0f) }
+    var triggeredHaptic by remember { mutableStateOf(false) }
+
     DisposableEffect(msg.id) {
         onDispose { runCatching { audioPlayer?.release() } }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isSent) Arrangement.End else Arrangement.Start
-    ) {
-        Surface(
-            color = if (isSent) Color(0xFF1A2438) else VirgoReceivedBubble,
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (offsetX.value != 0f) {
+            val isReplySide = offsetX.value > 0f
+            Box(
+                modifier = Modifier
+                    .align(if (isReplySide) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 12.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(VirgoGold.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isReplySide) Icons.AutoMirrored.Filled.Reply else Icons.AutoMirrored.Filled.Forward,
+                    contentDescription = if (isReplySide) "Reply" else "Forward",
+                    tint = VirgoGold,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .fillMaxWidth()
+                .pointerInput(msg.id, msg.isDeleted) {
+                    if (msg.isDeleted) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { triggeredHaptic = false },
+                        onDragEnd = {
+                            val current = offsetX.value
+                            if (current >= thresholdPx) {
+                                onSwipeReply()
+                            } else if (current <= -thresholdPx) {
+                                onSwipeForward()
+                            }
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 450f))
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 450f))
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (offsetX.value + dragAmount).coerceIn(-maxDragPx, maxDragPx)
+                            if (!triggeredHaptic && abs(next) >= thresholdPx) {
+                                triggeredHaptic = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            scope.launch { offsetX.snapTo(next) }
+                        }
+                    )
+                },
+            horizontalArrangement = if (isSent) Arrangement.End else Arrangement.Start
+        ) {
+            Surface(
+                color = if (isSent) VirgoSentBubble else VirgoReceivedBubble,
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
@@ -1036,5 +1112,6 @@ private fun MessageBubble(
                 }
             }
         }
+    }
     }
 }

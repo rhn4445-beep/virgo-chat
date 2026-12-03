@@ -4,11 +4,14 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
@@ -33,14 +37,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import coil.compose.AsyncImage
 import com.virgo.chat.data.local.CallLogEntity
 import com.virgo.chat.data.local.ContactEntity
@@ -69,6 +80,7 @@ fun ChatsListScreen(
     onTogglePin: (ContactEntity) -> Unit,
     onToggleArchive: (ContactEntity) -> Unit,
     onToggleLock: (ContactEntity) -> Unit,
+    onDeleteChat: (ContactEntity) -> Unit,
     onStartCall: (String, String) -> Unit,
     onLogout: () -> Unit
 ) {
@@ -81,6 +93,7 @@ fun ChatsListScreen(
     var showArchived by remember { mutableStateOf(false) }
 
     var contactActionTarget by remember { mutableStateOf<ContactEntity?>(null) }
+    var deleteConfirmTarget by remember { mutableStateOf<ContactEntity?>(null) }
     var unlockTarget by remember { mutableStateOf<ContactEntity?>(null) }
     var setPinForTarget by remember { mutableStateOf<ContactEntity?>(null) }
     var pinEntry by remember { mutableStateOf("") }
@@ -306,7 +319,9 @@ fun ChatsListScreen(
                                     contact = contact,
                                     displayLabel = resolvedName,
                                     onClick = { tryOpenContact(contact) },
-                                    onLongClick = { contactActionTarget = contact }
+                                    onLongClick = { contactActionTarget = contact },
+                                    onSwipePin = { onTogglePin(contact) },
+                                    onSwipeDelete = { deleteConfirmTarget = contact }
                                 )
                             }
                         }
@@ -436,10 +451,41 @@ fun ChatsListScreen(
                         Spacer(Modifier.width(10.dp))
                         Text(if (act.isLocked) "Unlock Chat" else "Lock Chat with PIN", color = VirgoText)
                     }
+                    TextButton(onClick = {
+                        contactActionTarget = null
+                        deleteConfirmTarget = act
+                    }) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = VirgoDangerRed)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Delete Chat", color = VirgoDangerRed)
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { contactActionTarget = null }) { Text("Close", color = VirgoMuted) }
+            }
+        )
+    }
+
+    val delTarget = deleteConfirmTarget
+    if (delTarget != null) {
+        val delName = DeviceContactsHelper.resolveDisplayName(delTarget.userId, delTarget.displayName, contactNameMap)
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { deleteConfirmTarget = null },
+            title = { Text("Delete Chat?", color = VirgoDangerRed, fontWeight = FontWeight.Bold) },
+            text = { Text("Delete all messages with $delName from this device?", color = VirgoText) },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = VirgoDangerRed, contentColor = Color.White),
+                    onClick = {
+                        deleteConfirmTarget = null
+                        onDeleteChat(delTarget)
+                    }
+                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmTarget = null }) { Text("Cancel", color = VirgoMuted) }
             }
         )
     }
@@ -647,7 +693,9 @@ private fun ContactRow(
     contact: ContactEntity,
     displayLabel: String,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onSwipePin: () -> Unit,
+    onSwipeDelete: () -> Unit
 ) {
     val label = displayLabel.ifBlank { contact.userId }
     val initial = label.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
@@ -656,19 +704,89 @@ private fun ContactRow(
         else SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(contact.lastMessageTime))
     }
 
-    Surface(
-        color = VirgoSurface,
-        shape = RoundedCornerShape(18.dp),
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 72.dp.toPx() }
+    val maxDragPx = with(density) { 108.dp.toPx() }
+    val offsetX = remember { Animatable(0f) }
+    var triggeredHaptic by remember { mutableStateOf(false) }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = if (contact.unreadCount > 0) VirgoGold.copy(alpha = 0.45f) else VirgoBorder,
-                shape = RoundedCornerShape(18.dp)
-            )
             .clip(RoundedCornerShape(18.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
+        if (offsetX.value != 0f) {
+            val isPinSide = offsetX.value > 0f
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(if (isPinSide) VirgoGold.copy(alpha = 0.22f) else VirgoDangerRed.copy(alpha = 0.22f))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = if (isPinSide) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (isPinSide) Icons.Default.PushPin else Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = if (isPinSide) VirgoGold else VirgoDangerRed
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (isPinSide) (if (contact.isPinned) "Unpin" else "Pin") else "Delete",
+                        color = if (isPinSide) VirgoGold else VirgoDangerRed,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        Surface(
+            color = VirgoSurface,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = if (contact.unreadCount > 0) VirgoGold.copy(alpha = 0.45f) else VirgoBorder,
+                    shape = RoundedCornerShape(18.dp)
+                )
+                .clip(RoundedCornerShape(18.dp))
+                .pointerInput(contact.userId) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { triggeredHaptic = false },
+                        onDragEnd = {
+                            val current = offsetX.value
+                            if (current >= thresholdPx) {
+                                onSwipePin()
+                            } else if (current <= -thresholdPx) {
+                                onSwipeDelete()
+                            }
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f))
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f))
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (offsetX.value + dragAmount).coerceIn(-maxDragPx, maxDragPx)
+                            if (!triggeredHaptic && abs(next) >= thresholdPx) {
+                                triggeredHaptic = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            scope.launch { offsetX.snapTo(next) }
+                        }
+                    )
+                }
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -751,5 +869,6 @@ private fun ContactRow(
                 }
             }
         }
+    }
     }
 }

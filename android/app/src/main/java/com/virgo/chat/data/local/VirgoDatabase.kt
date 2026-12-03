@@ -83,6 +83,9 @@ interface ContactDao {
 
     @Query("UPDATE contacts SET disappearMs = :ms WHERE userId = :userId")
     suspend fun setDisappearMs(userId: String, ms: Long)
+
+    @Query("DELETE FROM contacts WHERE userId = :userId")
+    suspend fun deleteById(userId: String)
 }
 
 @Dao

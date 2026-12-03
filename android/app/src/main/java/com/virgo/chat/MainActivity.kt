@@ -235,6 +235,12 @@ class MainActivity : ComponentActivity() {
                             onToggleLock = { c ->
                                 lifecycleScope.launch { db.contactDao().setLocked(c.userId, !c.isLocked) }
                             },
+                            onDeleteChat = { c ->
+                                lifecycleScope.launch {
+                                    db.messageDao().deleteChat(c.userId)
+                                    db.contactDao().deleteById(c.userId)
+                                }
+                            },
                             onStartCall = { p, callType ->
                                 wsManager.startOutgoingCall(p, callType)
                             },
