@@ -159,7 +159,9 @@ fun ChatScreen(
     var showPollDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showContactInfo by remember { mutableStateOf(false) }
-    var peerAbout by remember { mutableStateOf("Hey there! I am using WhatsApp.") }
+    var peerAbout by remember { mutableStateOf("Hey there! I am using Virgo ✦") }
+    var liveOnline by remember(peerId) { mutableStateOf(contact?.isOnline == true) }
+    var liveLastSeen by remember(peerId) { mutableLongStateOf(contact?.lastSeen ?: 0L) }
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var highlightedMsgId by remember { mutableStateOf<String?>(null) }
@@ -187,6 +189,12 @@ fun ChatScreen(
         val prof = VirgoApiClient.getProfile(peerId)
         val ab = prof?.optString("about", "").orEmpty()
         if (ab.isNotBlank()) peerAbout = ab
+        while (true) {
+            val (onl, ls) = VirgoApiClient.getPresence(peerId)
+            liveOnline = onl
+            if (ls > 0L) liveLastSeen = ls
+            kotlinx.coroutines.delay(10_000L)
+        }
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -265,10 +273,21 @@ fun ChatScreen(
                     title = {
                         val peerProfile = VirgoApiClient.profileCache[peerId]
                         val peerAvatarUrl = peerProfile?.avatarUrl.orEmpty()
-                        val lastSeenText = remember(peerProfile?.lastSeen) {
-                            val ts = peerProfile?.lastSeen ?: 0L
-                            if (ts <= 0L) "offline"
-                            else "last seen " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(ts))
+                        val effectiveOnline = liveOnline
+                        val effectiveLastSeen = maxOf(liveLastSeen, contact?.lastSeen ?: 0L)
+                        val lastSeenText = remember(effectiveLastSeen) {
+                            if (effectiveLastSeen <= 0L) "offline"
+                            else {
+                                val cal = Calendar.getInstance().apply { timeInMillis = effectiveLastSeen }
+                                val today = Calendar.getInstance()
+                                val sameDay = cal.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+                                    cal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
+                                if (sameDay) {
+                                    "last seen today at " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(effectiveLastSeen))
+                                } else {
+                                    "last seen " + SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(effectiveLastSeen))
+                                }
+                            }
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -308,10 +327,10 @@ fun ChatScreen(
                                 Text(
                                     text = when {
                                         isPeerTyping -> "typing..."
-                                        contact?.isOnline == true -> "online"
+                                        effectiveOnline -> "online"
                                         else -> lastSeenText
                                     },
-                                    color = if (isPeerTyping || contact?.isOnline == true) VirgoOnlineGreen else VirgoMuted,
+                                    color = if (isPeerTyping || effectiveOnline) VirgoOnlineGreen else VirgoMuted,
                                     fontSize = 11.5.sp
                                 )
                             }

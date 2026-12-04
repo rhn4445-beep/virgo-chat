@@ -499,6 +499,10 @@ class MainActivity : ComponentActivity() {
         isAppInForeground = true
         wsManager.isForeground = true
         VirgoForegroundService.isActivityInForeground = true
+        val uid = getSharedPreferences("virgo_native_auth", MODE_PRIVATE).getString("userId", "").orEmpty()
+        if (uid.isNotBlank()) {
+            lifecycleScope.launch { VirgoApiClient.setPresence(uid, true) }
+        }
     }
 
     override fun onPause() {
@@ -506,6 +510,10 @@ class MainActivity : ComponentActivity() {
         isAppInForeground = false
         wsManager.isForeground = false
         VirgoForegroundService.isActivityInForeground = false
+        val uid = getSharedPreferences("virgo_native_auth", MODE_PRIVATE).getString("userId", "").orEmpty()
+        if (uid.isNotBlank()) {
+            lifecycleScope.launch { VirgoApiClient.setPresence(uid, false) }
+        }
     }
 
     private fun handleDeepLink(intent: Intent?) {

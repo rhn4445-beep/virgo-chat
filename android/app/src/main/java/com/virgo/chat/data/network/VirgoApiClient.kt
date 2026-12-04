@@ -280,6 +280,33 @@ object VirgoApiClient {
         getProfile(userId)
     }
 
+    suspend fun getPresence(userId: String): Pair<Boolean, Long> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$BASE_URL/api/presence?userId=${Uri.encode(userId)}").get().build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext false to 0L
+                val obj = JSONObject(res.body?.string().orEmpty())
+                val isOnline = obj.optString("status", "offline") == "online"
+                val ls = obj.optLong("last_seen", 0L)
+                isOnline to ls
+            }
+        } catch (_: Exception) {
+            false to 0L
+        }
+    }
+
+    suspend fun setPresence(userId: String, online: Boolean) = withContext(Dispatchers.IO) {
+        try {
+            val uid = userId.trim()
+            if (uid.isEmpty()) return@withContext
+            val path = if (online) "/api/presence/online" else "/api/presence/offline"
+            val body = JSONObject().apply { put("userId", uid) }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL$path").post(body).build()
+            httpClient.newCall(req).execute().close()
+        } catch (_: Exception) {
+        }
+    }
+
     suspend fun getMomentsFeed(userId: String): List<MomentItem> = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("$BASE_URL/api/moments/feed?userId=${Uri.encode(userId)}").get().build()

@@ -170,22 +170,21 @@ fun ChatsListScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(VirgoBg)
                         .statusBarsPadding()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = when (selectedTab) {
-                                0 -> "WhatsApp"
+                                0 -> "Virgo"
                                 1 -> "Updates"
                                 else -> "Calls"
                             },
-                            color = if (selectedTab == 0 && virgoIsLightActive) VirgoGold else VirgoText,
+                            color = if (selectedTab == 0) VirgoGold else VirgoText,
                             fontSize = 23.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f)
@@ -232,13 +231,16 @@ fun ChatsListScreen(
             }
         },
         bottomBar = {
-            Column(
+            Surface(
+                color = VirgoSurfaceElevated,
+                shape = RoundedCornerShape(30.dp),
+                shadowElevation = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(VirgoBg)
                     .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(30.dp))
             ) {
-                HorizontalDivider(color = VirgoBorder, thickness = 0.6.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -300,7 +302,7 @@ fun ChatsListScreen(
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = label,
-                                color = if (sel) VirgoText else VirgoMuted,
+                                color = if (sel) VirgoGold else VirgoMuted,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                             )
@@ -1243,11 +1245,19 @@ private fun ContactRow(
             }
         }
 
-        Column(
+        Surface(
+            color = VirgoSurface,
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .fillMaxWidth()
-                .background(VirgoBg)
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+                .border(
+                    width = 1.dp,
+                    brush = if (contact.unreadCount > 0) Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)) else VirgoGlassHighlight,
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .clip(RoundedCornerShape(20.dp))
                 .pointerInput(contact.userId) {
                     detectHorizontalDragGestures(
                         onDragStart = { triggeredHaptic = false },
@@ -1283,7 +1293,7 @@ private fun ContactRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val cachedAv = VirgoApiClient.profileCache[contact.userId]?.avatarUrl.orEmpty()
@@ -1380,11 +1390,6 @@ private fun ContactRow(
                 }
             }
         }
-        HorizontalDivider(
-            color = VirgoBorder,
-            thickness = 0.5.dp,
-            modifier = Modifier.padding(start = 80.dp)
-        )
     }
     }
 }
