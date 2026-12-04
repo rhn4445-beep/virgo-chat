@@ -19,12 +19,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -137,35 +142,70 @@ fun ChatsListScreen(
         }
     }
 
+    val totalUnread = remember(contacts) { contacts.sumOf { it.unreadCount } }
+
     VirgoGlassBackdrop {
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            if (selectedTab != 3 && connectionState != "Connected") {
-                Box(
+            if (selectedTab != 3) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(VirgoBg)
                         .statusBarsPadding()
-                        .padding(top = 6.dp),
-                    contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        color = VirgoSurface,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.border(0.6.dp, VirgoBorder, RoundedCornerShape(16.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Text(
+                            text = when (selectedTab) {
+                                0 -> "WhatsApp"
+                                1 -> "Updates"
+                                else -> "Calls"
+                            },
+                            color = if (selectedTab == 0 && virgoIsLightActive) VirgoGold else VirgoText,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (connectionState != "Connected") {
+                            Surface(
+                                color = VirgoSurfaceElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (connectionState == "Connecting...") VirgoGold else VirgoDangerRed)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(text = connectionState, color = VirgoMuted, fontSize = 10.5.sp)
+                                }
+                            }
+                        }
+                        if (selectedTab == 0) {
+                            IconButton(
+                                onClick = { showPostMoment = true },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = VirgoText, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                        IconButton(
+                            onClick = { selectedTab = 3 },
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (connectionState == "Connecting...") VirgoGold else VirgoDangerRed)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(text = connectionState, color = VirgoText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Icon(Icons.Default.MoreVert, contentDescription = "Settings", tint = VirgoText, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -174,20 +214,17 @@ fun ChatsListScreen(
             }
         },
         bottomBar = {
-            Surface(
-                color = VirgoSurfaceElevated,
-                shape = RoundedCornerShape(30.dp),
-                shadowElevation = 10.dp,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(VirgoBg)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(30.dp))
             ) {
+                HorizontalDivider(color = VirgoBorder, thickness = 0.6.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -202,24 +239,51 @@ fun ChatsListScreen(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(if (sel) VirgoGold.copy(alpha = 0.2f) else Color.Transparent)
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable { selectedTab = idx }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = if (sel) VirgoGold else VirgoMuted,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Spacer(Modifier.height(2.dp))
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(56.dp)
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(if (sel) VirgoGold.copy(alpha = 0.20f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = label,
+                                        tint = if (sel) VirgoGold else VirgoMuted,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                                if (idx == 0 && totalUnread > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = (-4).dp, y = (-2).dp)
+                                            .clip(CircleShape)
+                                            .background(VirgoGoldDim)
+                                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (totalUnread > 99) "99+" else totalUnread.toString(),
+                                            color = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = label,
-                                color = if (sel) VirgoGold else VirgoMuted,
-                                fontSize = 11.sp,
+                                color = if (sel) VirgoText else VirgoMuted,
+                                fontSize = 11.5.sp,
                                 fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
                             )
                         }
@@ -231,20 +295,20 @@ fun ChatsListScreen(
             if (selectedTab == 0) {
                 FloatingActionButton(
                     onClick = { showNewChatDialog = true },
-                    containerColor = VirgoGold,
-                    contentColor = VirgoBg,
-                    shape = RoundedCornerShape(18.dp)
+                    containerColor = VirgoGoldDim,
+                    contentColor = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Default.AddComment, contentDescription = "New Chat")
                 }
             } else if (selectedTab == 1) {
                 FloatingActionButton(
                     onClick = { showPostMoment = true },
-                    containerColor = VirgoGold,
-                    contentColor = VirgoBg,
-                    shape = RoundedCornerShape(18.dp)
+                    containerColor = VirgoGoldDim,
+                    contentColor = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Icon(Icons.Default.Update, contentDescription = "Post Moment")
+                    Icon(Icons.Default.CameraAlt, contentDescription = "Post Status")
                 }
             }
         }
@@ -255,13 +319,13 @@ fun ChatsListScreen(
                     TextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search chats or contacts...", color = VirgoMuted, fontSize = 14.sp) },
+                        placeholder = { Text("Search...", color = VirgoMuted, fontSize = 14.5.sp) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = VirgoMuted) },
                         singleLine = true,
                         shape = RoundedCornerShape(24.dp),
                         colors = TextFieldDefaults.colors(
-                            focusedContainerColor = VirgoSurface,
-                            unfocusedContainerColor = VirgoSurface,
+                            focusedContainerColor = VirgoSurfaceElevated,
+                            unfocusedContainerColor = VirgoSurfaceElevated,
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent,
                             focusedTextColor = VirgoText,
@@ -269,8 +333,7 @@ fun ChatsListScreen(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(24.dp))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
                     )
 
                     if (archivedCount > 0) {
@@ -278,35 +341,38 @@ fun ChatsListScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { showArchived = !showArchived }
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Archive, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
+                            Icon(Icons.Default.Archive, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(18.dp))
                             Text(
-                                text = if (showArchived) "← Back to Active Chats" else "Archived ($archivedCount)",
-                                color = VirgoGold,
+                                text = if (showArchived) "← Back to Active Chats" else "Archived",
+                                color = VirgoText,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp
+                                fontSize = 15.sp,
+                                modifier = Modifier.weight(1f)
                             )
+                            if (!showArchived) {
+                                Text(text = archivedCount.toString(), color = VirgoGold, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
 
                     if (activeContacts.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("✦", color = VirgoGold, fontSize = 36.sp)
+                                Text("💬", fontSize = 36.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(if (showArchived) "No archived chats" else "No chats yet", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                 Spacer(Modifier.height(4.dp))
-                                Text("Tap the gold button below to start a chat", color = VirgoMuted, fontSize = 13.sp)
+                                Text("Tap the green button below to start a chat", color = VirgoMuted, fontSize = 13.sp)
                             }
                         }
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 88.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 88.dp)
                         ) {
                             items(activeContacts, key = { it.userId }) { contact ->
                                 val resolvedName = DeviceContactsHelper.resolveDisplayName(contact.userId, contact.displayName, contactNameMap)
@@ -324,39 +390,125 @@ fun ChatsListScreen(
                 }
             }
             1 -> {
-                if (loadingMoments) {
-                    Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = VirgoGold)
-                    }
-                } else if (moments.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("✨ Moments & Status", color = VirgoGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            Text("Tap the gold button below to post a 24h story", color = VirgoMuted, fontSize = 13.sp)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(bottom = 88.dp)
+                ) {
+                    item {
+                        Text(
+                            text = "Status",
+                            color = VirgoText,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showPostMoment = true }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(VirgoSurfaceElevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = myUserId.firstOrNull()?.uppercaseChar()?.toString() ?: "M",
+                                        color = VirgoGold,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 19.sp
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(VirgoBg)
+                                        .padding(1.5.dp)
+                                        .clip(CircleShape)
+                                        .background(VirgoGoldDim),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "Add Status",
+                                        tint = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text("My status", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text("Tap to add status update", color = VirgoMuted, fontSize = 13.sp)
+                            }
+                        }
+                        if (moments.isNotEmpty()) {
+                            Text(
+                                text = "Recent updates",
+                                color = VirgoMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(padding),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                    if (loadingMoments) {
+                        item {
+                            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = VirgoGold)
+                            }
+                        }
+                    } else if (moments.isEmpty()) {
+                        item {
+                            Box(modifier = Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                                Text("No recent status updates from contacts", color = VirgoMuted, fontSize = 13.5.sp)
+                            }
+                        }
+                    } else {
                         items(moments, key = { it.id }) { m ->
                             Surface(
                                 color = VirgoSurface,
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth().border(1.dp, VirgoBorder, RoundedCornerShape(18.dp))
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .border(0.6.dp, VirgoBorder, RoundedCornerShape(16.dp))
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(m.displayName, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .border(2.dp, VirgoGoldDim, CircleShape)
+                                                .padding(3.dp)
+                                                .clip(CircleShape)
+                                                .background(VirgoSurfaceElevated),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = m.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                                                color = VirgoGold,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp
+                                            )
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(m.displayName, color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                    }
                                     if (m.mediaUrl.isNotBlank()) {
-                                        Spacer(Modifier.height(8.dp))
+                                        Spacer(Modifier.height(10.dp))
                                         AsyncImage(
                                             model = m.mediaUrl,
-                                            contentDescription = "Moment",
+                                            contentDescription = "Status",
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp))
+                                            modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp))
                                         )
                                     }
                                     if (m.text.isNotBlank()) {
@@ -373,7 +525,7 @@ fun ChatsListScreen(
                 if (callLogs.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("📞 Call History", color = VirgoGold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("📞 Recent Calls", color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
                             Text("Tap the Call icon inside any chat to start a call", color = VirgoMuted, fontSize = 13.sp)
                         }
@@ -382,14 +534,39 @@ fun ChatsListScreen(
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
                         items(callLogs, key = { it.id }) { log ->
                             val timeStr = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
+                            val isOutgoing = log.direction.equals("outgoing", ignoreCase = true)
+                            val callPeerName = DeviceContactsHelper.resolveDisplayName(log.peerId, "", contactNameMap)
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val callPeerName = DeviceContactsHelper.resolveDisplayName(log.peerId, "", contactNameMap)
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(VirgoSurfaceElevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = callPeerName.firstOrNull()?.uppercaseChar()?.toString() ?: "C",
+                                        color = VirgoGold,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(callPeerName, color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                    Text("${log.direction} ${log.callType} • $timeStr", color = VirgoMuted, fontSize = 12.sp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = if (isOutgoing) Icons.AutoMirrored.Filled.CallMade else Icons.AutoMirrored.Filled.CallReceived,
+                                            contentDescription = null,
+                                            tint = VirgoGoldDim,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(timeStr, color = VirgoMuted, fontSize = 12.5.sp)
+                                    }
                                 }
                                 IconButton(onClick = { onStartCall(log.peerId, "audio") }) {
                                     Icon(Icons.Default.Call, contentDescription = "Audio Call", tint = VirgoGold)
@@ -398,7 +575,6 @@ fun ChatsListScreen(
                                     Icon(Icons.Default.Videocam, contentDescription = "Video Call", tint = VirgoGold)
                                 }
                             }
-                            HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                         }
                     }
                 }
@@ -709,16 +885,14 @@ private fun ContactRow(
     var triggeredHaptic by remember { mutableStateOf(false) }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+        modifier = Modifier.fillMaxWidth()
     ) {
         if (offsetX.value != 0f) {
             val isPinSide = offsetX.value > 0f
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(if (isPinSide) VirgoGold.copy(alpha = 0.22f) else VirgoDangerRed.copy(alpha = 0.22f))
+                    .background(if (isPinSide) VirgoGold.copy(alpha = 0.16f) else VirgoDangerRed.copy(alpha = 0.16f))
                     .padding(horizontal = 20.dp),
                 contentAlignment = if (isPinSide) Alignment.CenterStart else Alignment.CenterEnd
             ) {
@@ -739,18 +913,11 @@ private fun ContactRow(
             }
         }
 
-        Surface(
-            color = VirgoSurface,
-            shape = RoundedCornerShape(20.dp),
+        Column(
             modifier = Modifier
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    brush = if (contact.unreadCount > 0) Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)) else VirgoGlassHighlight,
-                    shape = RoundedCornerShape(20.dp)
-                )
-                .clip(RoundedCornerShape(20.dp))
+                .background(VirgoBg)
                 .pointerInput(contact.userId) {
                     detectHorizontalDragGestures(
                         onDragStart = { triggeredHaptic = false },
@@ -786,26 +953,30 @@ private fun ContactRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(50.dp)
                         .clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(VirgoSurfaceElevated, VirgoBg)))
-                        .border(1.5.dp, Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)), CircleShape),
+                        .background(if (virgoIsLightActive) Color(0xFFD9FDD3) else Color(0xFF2A3942)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(initial, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                    Text(
+                        text = initial,
+                        color = if (virgoIsLightActive) Color(0xFF008069) else Color(0xFFE9EDEF),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
                 }
                 if (contact.isOnline) {
                     Box(
                         modifier = Modifier
                             .size(13.dp)
                             .clip(CircleShape)
-                            .background(VirgoSurface)
+                            .background(VirgoBg)
                             .padding(2.dp)
                             .clip(CircleShape)
                             .background(VirgoOnlineGreen)
@@ -821,7 +992,7 @@ private fun ContactRow(
                         text = (if (contact.isPinned) "📌 " else "") + (if (contact.isLocked) "🔒 " else "") + label,
                         color = VirgoText,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.5.sp,
+                        fontSize = 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -829,18 +1000,18 @@ private fun ContactRow(
                     if (timeStr.isNotBlank()) {
                         Text(
                             text = timeStr,
-                            color = if (contact.unreadCount > 0) VirgoGold else VirgoMuted,
-                            fontSize = 11.sp,
+                            color = if (contact.unreadCount > 0) VirgoGoldDim else VirgoMuted,
+                            fontSize = 11.5.sp,
                             fontWeight = if (contact.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (contact.isLocked) "Locked chat" else contact.lastMessage.ifBlank { "Tap to start chatting" },
                         color = VirgoMuted,
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -849,14 +1020,15 @@ private fun ContactRow(
                         Spacer(Modifier.width(8.dp))
                         Box(
                             modifier = Modifier
+                                .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                                 .clip(CircleShape)
-                                .background(VirgoGold)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .background(VirgoGoldDim)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = contact.unreadCount.toString(),
-                                color = VirgoBg,
+                                color = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -865,6 +1037,11 @@ private fun ContactRow(
                 }
             }
         }
+        HorizontalDivider(
+            color = VirgoBorder,
+            thickness = 0.5.dp,
+            modifier = Modifier.padding(start = 80.dp)
+        )
     }
     }
 }

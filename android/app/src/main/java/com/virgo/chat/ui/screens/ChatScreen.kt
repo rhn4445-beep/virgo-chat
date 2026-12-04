@@ -187,7 +187,7 @@ fun ChatScreen(
     val peerTitle = resolvedPeerName.ifBlank { contact?.displayName?.ifBlank { peerId } ?: peerId }
     val peerInitial = peerTitle.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
 
-    VirgoGlassBackdrop {
+    VirgoWhatsAppWallpaper {
     Scaffold(
         modifier = if (actionTarget != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp) else Modifier,
         containerColor = Color.Transparent,
@@ -239,10 +239,10 @@ fun ChatScreen(
                             Icon(Icons.Default.Search, contentDescription = "Search", tint = VirgoText)
                         }
                         IconButton(onClick = { onStartCall("audio") }) {
-                            Icon(Icons.Default.Call, contentDescription = "Audio Call", tint = VirgoGold)
+                            Icon(Icons.Default.Call, contentDescription = "Audio Call", tint = VirgoText)
                         }
                         IconButton(onClick = { onStartCall("video") }) {
-                            Icon(Icons.Default.Videocam, contentDescription = "Video Call", tint = VirgoGold)
+                            Icon(Icons.Default.Videocam, contentDescription = "Video Call", tint = VirgoText)
                         }
                         Box {
                             IconButton(onClick = { showMoreMenu = true }) {
@@ -519,93 +519,98 @@ fun ChatScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Box {
-                        IconButton(
-                            onClick = { showAttachMenu = true },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(VirgoSurfaceElevated)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Attach", tint = VirgoGold)
-                        }
-                        DropdownMenu(
-                            expanded = showAttachMenu,
-                            onDismissRequest = { showAttachMenu = false },
-                            containerColor = VirgoSurface
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Photo / Video / File", color = VirgoText) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = VirgoGold) },
-                                onClick = { showAttachMenu = false; filePicker.launch("*/*") }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("View Once Photo", color = VirgoText) },
-                                leadingIcon = { Icon(Icons.Default.Visibility, contentDescription = null, tint = VirgoGold) },
-                                onClick = { showAttachMenu = false; viewOncePicker.launch("image/*") }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Create Poll", color = VirgoText) },
-                                leadingIcon = { Icon(Icons.Default.Poll, contentDescription = null, tint = VirgoGold) },
-                                onClick = { showAttachMenu = false; showPollDialog = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Share Location", color = VirgoText) },
-                                leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = VirgoGold) },
-                                onClick = {
-                                    showAttachMenu = false
-                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                                        shareCurrentLocation(context, onSendLocation)
-                                    } else {
-                                        locPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    IconButton(
-                        onClick = { showStickers = !showStickers },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (showStickers) VirgoGold else VirgoSurfaceElevated)
-                    ) {
-                        Icon(
-                            Icons.Default.EmojiEmotions,
-                            contentDescription = "Stickers",
-                            tint = if (showStickers) VirgoBg else VirgoGold
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    TextField(
-                        value = inputText,
-                        onValueChange = {
-                            inputText = it
-                            if (it.isNotEmpty()) onTyping()
-                        },
-                        placeholder = {
-                            Text(
-                                if (isRecording) "Recording voice note..." else "Message...",
-                                color = if (isRecording) VirgoDangerRed else VirgoMuted,
-                                fontSize = 14.sp
-                            )
-                        },
-                        maxLines = 4,
+                    Surface(
+                        color = VirgoSurface,
                         shape = RoundedCornerShape(24.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = VirgoSurfaceElevated,
-                            unfocusedContainerColor = VirgoSurfaceElevated,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            focusedTextColor = VirgoText,
-                            unfocusedTextColor = VirgoText
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(0.5.dp, VirgoBorder, RoundedCornerShape(24.dp))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        ) {
+                            IconButton(
+                                onClick = { showStickers = !showStickers },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.EmojiEmotions,
+                                    contentDescription = "Emojis",
+                                    tint = if (showStickers) VirgoGold else VirgoMuted
+                                )
+                            }
+                            TextField(
+                                value = inputText,
+                                onValueChange = {
+                                    inputText = it
+                                    if (it.isNotEmpty()) onTyping()
+                                },
+                                placeholder = {
+                                    Text(
+                                        if (isRecording) "Recording voice note..." else "Message",
+                                        color = if (isRecording) VirgoDangerRed else VirgoMuted,
+                                        fontSize = 15.sp
+                                    )
+                                },
+                                maxLines = 4,
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    focusedTextColor = VirgoText,
+                                    unfocusedTextColor = VirgoText
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box {
+                                IconButton(
+                                    onClick = { showAttachMenu = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Attach", tint = VirgoMuted)
+                                }
+                                DropdownMenu(
+                                    expanded = showAttachMenu,
+                                    onDismissRequest = { showAttachMenu = false },
+                                    containerColor = VirgoSurface
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Photo / Video / File", color = VirgoText) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = VirgoGold) },
+                                        onClick = { showAttachMenu = false; filePicker.launch("*/*") }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("View Once Photo", color = VirgoText) },
+                                        leadingIcon = { Icon(Icons.Default.Visibility, contentDescription = null, tint = VirgoGold) },
+                                        onClick = { showAttachMenu = false; viewOncePicker.launch("image/*") }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Create Poll", color = VirgoText) },
+                                        leadingIcon = { Icon(Icons.Default.Poll, contentDescription = null, tint = VirgoGold) },
+                                        onClick = { showAttachMenu = false; showPollDialog = true }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Share Location", color = VirgoText) },
+                                        leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = VirgoGold) },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                                                shareCurrentLocation(context, onSendLocation)
+                                            } else {
+                                                locPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Spacer(Modifier.width(6.dp))
                     if (inputText.isNotBlank()) {
                         IconButton(
@@ -625,11 +630,16 @@ fun ChatScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(46.dp)
                                 .clip(CircleShape)
-                                .background(VirgoGold)
+                                .background(VirgoGoldDim)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = VirgoBg, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Send",
+                                tint = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     } else {
                         IconButton(
@@ -669,14 +679,14 @@ fun ChatScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(46.dp)
                                 .clip(CircleShape)
-                                .background(if (isRecording) VirgoDangerRed else VirgoGold)
+                                .background(if (isRecording) VirgoDangerRed else VirgoGoldDim)
                         ) {
                             Icon(
                                 imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
                                 contentDescription = "Voice Note",
-                                tint = if (isRecording) Color.White else VirgoBg
+                                tint = if (isRecording || virgoIsLightActive) Color.White else Color(0xFF0B141A)
                             )
                         }
                     }
@@ -1450,7 +1460,7 @@ private fun MessageBubble(
                     if (isSent) {
                         Spacer(Modifier.width(4.dp))
                         val (tick, tint) = when (msg.status) {
-                            "read" -> "✓✓" to VirgoGold
+                            "read" -> "✓✓" to VirgoReadBlue
                             "delivered" -> "✓✓" to VirgoMuted
                             "pending" -> "⏱" to VirgoMuted
                             else -> "✓" to VirgoMuted
