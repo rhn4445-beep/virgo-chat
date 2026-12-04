@@ -21,6 +21,9 @@ import androidx.compose.ui.graphics.Color
 // "system", "light", or "dark"
 var virgoThemeMode by mutableStateOf("system")
 var virgoIsLightActive by mutableStateOf(false)
+// "doodle", "ocean", "emerald", "sand", or "custom"
+var virgoWallpaperMode by mutableStateOf("doodle")
+var virgoWallpaperCustomUri by mutableStateOf("")
 
 val VirgoBg: Color
     get() = if (virgoIsLightActive) Color(0xFFFFFFFF) else Color(0xFF0B141A)
@@ -126,42 +129,64 @@ fun VirgoWhatsAppWallpaper(
     content: @Composable BoxScope.() -> Unit
 ) {
     val light = virgoIsLightActive
+    val wpMode = virgoWallpaperMode
+    val customUri = virgoWallpaperCustomUri
+    val bgColor = when (wpMode) {
+        "ocean" -> if (light) Color(0xFFD6E6F2) else Color(0xFF0A1929)
+        "emerald" -> if (light) Color(0xFFD5F0E3) else Color(0xFF071D18)
+        "sand" -> if (light) Color(0xFFF3E5D0) else Color(0xFF1E1915)
+        else -> VirgoChatWallpaperBg
+    }
     val patternColor = if (light) Color(0xFF8C7E6A).copy(alpha = 0.08f) else Color.White.copy(alpha = 0.04f)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(VirgoChatWallpaperBg)
+            .background(bgColor)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val step = 110f
-            val cols = (size.width / step).toInt() + 2
-            val rows = (size.height / step).toInt() + 2
-            for (r in 0..rows) {
-                for (c in 0..cols) {
-                    val cx = c * step + if (r % 2 == 0) 0f else step * 0.5f
-                    val cy = r * step
-                    when ((r * 3 + c) % 4) {
-                        0 -> drawCircle(
-                            color = patternColor,
-                            radius = 12f,
-                            center = Offset(cx, cy),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
-                        )
-                        1 -> drawRect(
-                            color = patternColor,
-                            topLeft = Offset(cx - 10f, cy - 8f),
-                            size = androidx.compose.ui.geometry.Size(20f, 16f),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
-                        )
-                        2 -> {
-                            drawLine(patternColor, Offset(cx - 9f, cy), Offset(cx + 9f, cy), strokeWidth = 2.2f)
-                            drawLine(patternColor, Offset(cx, cy - 9f), Offset(cx, cy + 9f), strokeWidth = 2.2f)
+        if (wpMode == "custom" && customUri.isNotBlank()) {
+            coil.compose.AsyncImage(
+                model = customUri,
+                contentDescription = "Chat Wallpaper",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (light) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.35f))
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val step = 110f
+                val cols = (size.width / step).toInt() + 2
+                val rows = (size.height / step).toInt() + 2
+                for (r in 0..rows) {
+                    for (c in 0..cols) {
+                        val cx = c * step + if (r % 2 == 0) 0f else step * 0.5f
+                        val cy = r * step
+                        when ((r * 3 + c) % 4) {
+                            0 -> drawCircle(
+                                color = patternColor,
+                                radius = 12f,
+                                center = Offset(cx, cy),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
+                            )
+                            1 -> drawRect(
+                                color = patternColor,
+                                topLeft = Offset(cx - 10f, cy - 8f),
+                                size = androidx.compose.ui.geometry.Size(20f, 16f),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
+                            )
+                            2 -> {
+                                drawLine(patternColor, Offset(cx - 9f, cy), Offset(cx + 9f, cy), strokeWidth = 2.2f)
+                                drawLine(patternColor, Offset(cx, cy - 9f), Offset(cx, cy + 9f), strokeWidth = 2.2f)
+                            }
+                            else -> drawCircle(
+                                color = patternColor,
+                                radius = 5f,
+                                center = Offset(cx, cy)
+                            )
                         }
-                        else -> drawCircle(
-                            color = patternColor,
-                            radius = 5f,
-                            center = Offset(cx, cy)
-                        )
                     }
                 }
             }

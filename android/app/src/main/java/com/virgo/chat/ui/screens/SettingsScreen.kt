@@ -87,6 +87,22 @@ fun SettingsScreen(
         }
     }
 
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            virgoWallpaperCustomUri = uri.toString()
+            virgoWallpaperMode = "custom"
+            context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE)
+                .edit()
+                .putString("wallpaper_mode", "custom")
+                .putString("wallpaper_custom_uri", uri.toString())
+                .apply()
+            saveMsg = "Custom chat wallpaper set ✨"
+        }
+    }
+
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -229,6 +245,51 @@ fun SettingsScreen(
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Chat Wallpaper", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("doodle" to "Doodle", "ocean" to "Ocean", "emerald" to "Emerald", "sand" to "Sand").forEach { (wKey, wLabel) ->
+                            val selected = virgoWallpaperMode == wKey
+                            Surface(
+                                color = if (selected) VirgoGold else Color.Transparent,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, if (selected) VirgoGold else VirgoBorder, RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        virgoWallpaperMode = wKey
+                                        context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE)
+                                            .edit()
+                                            .putString("wallpaper_mode", wKey)
+                                            .apply()
+                                    }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = wLabel,
+                                        color = if (selected) Color.White else VirgoMuted,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { wallpaperPicker.launch(arrayOf("image/*")) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (virgoWallpaperMode == "custom") "Custom Photo Wallpaper Active ✓ (Change)" else "Choose Custom Photo Wallpaper",
+                            color = VirgoGold,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { showStarred = true },
                     verticalAlignment = Alignment.CenterVertically
@@ -333,7 +394,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.18.1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.19.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

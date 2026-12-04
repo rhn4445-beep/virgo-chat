@@ -224,10 +224,26 @@ public class NotificationHelper {
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setSound(soundUri)
                 .setVibrate(new long[]{0, 250, 150, 250})
-                .setColor(0xFFF5C542)
+                .setColor(0xFF008069)
                 .setAutoCancel(true)
                 .addExtras(extras)
                 .setContentIntent(pendingIntent);
+
+            androidx.core.app.RemoteInput remoteInput = new androidx.core.app.RemoteInput.Builder("key_text_reply")
+                .setLabel("Reply...")
+                .build();
+            Intent replyIntent = new Intent(context, VirgoReplyReceiver.class);
+            replyIntent.putExtra("reply_peer", rawSender);
+            replyIntent.putExtra("notif_id", notifId);
+            replyIntent.putExtra("notif_tag", senderTag);
+            int replyFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE
+                : PendingIntent.FLAG_UPDATE_CURRENT;
+            PendingIntent replyPendingIntent = PendingIntent.getBroadcast(context, notifId + 1000, replyIntent, replyFlags);
+            NotificationCompat.Action replyAction = new NotificationCompat.Action.Builder(
+                R.drawable.ic_stat_virgo, "Reply", replyPendingIntent
+            ).addRemoteInput(remoteInput).build();
+            builder.addAction(replyAction);
 
             // Display official Virgo celestial lotus logo
             Bitmap appLogo = getVirgoLogoBitmap(context);

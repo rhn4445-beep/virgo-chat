@@ -9,7 +9,9 @@ import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
+import android.widget.MediaController
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -49,6 +51,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -87,6 +91,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import com.virgo.chat.data.network.VirgoApiClient
 import androidx.compose.ui.text.style.TextOverflow
@@ -157,11 +162,26 @@ fun ChatScreen(
     var peerAbout by remember { mutableStateOf("Hey there! I am using WhatsApp.") }
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var highlightedMsgId by remember { mutableStateOf<String?>(null) }
+    var videoPlaybackUrl by remember { mutableStateOf<String?>(null) }
+    var recordingSeconds by remember { mutableIntStateOf(0) }
 
     var isRecording by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recFile by remember { mutableStateOf<File?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    LaunchedEffect(isRecording) {
+        if (isRecording) {
+            recordingSeconds = 0
+            while (isRecording) {
+                kotlinx.coroutines.delay(1000L)
+                recordingSeconds += 1
+            }
+        } else {
+            recordingSeconds = 0
+        }
+    }
 
     LaunchedEffect(peerId) {
         val prof = VirgoApiClient.getProfile(peerId)
@@ -243,6 +263,13 @@ fun ChatScreen(
                         }
                     },
                     title = {
+                        val peerProfile = VirgoApiClient.profileCache[peerId]
+                        val peerAvatarUrl = peerProfile?.avatarUrl.orEmpty()
+                        val lastSeenText = remember(peerProfile?.lastSeen) {
+                            val ts = peerProfile?.lastSeen ?: 0L
+                            if (ts <= 0L) "offline"
+                            else "last seen " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(ts))
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -257,7 +284,16 @@ fun ChatScreen(
                                     .border(1.dp, VirgoGold.copy(alpha = 0.4f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(peerInitial, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                if (peerAvatarUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = peerAvatarUrl,
+                                        contentDescription = peerTitle,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    )
+                                } else {
+                                    Text(peerInitial, color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                }
                             }
                             Spacer(Modifier.width(10.dp))
                             Column {
@@ -273,7 +309,7 @@ fun ChatScreen(
                                     text = when {
                                         isPeerTyping -> "typing..."
                                         contact?.isOnline == true -> "online"
-                                        else -> "offline"
+                                        else -> lastSeenText
                                     },
                                     color = if (isPeerTyping || contact?.isOnline == true) VirgoOnlineGreen else VirgoMuted,
                                     fontSize = 11.5.sp
@@ -599,7 +635,7 @@ fun ChatScreen(
                                 },
                                 placeholder = {
                                     Text(
-                                        if (isRecording) "Recording voice note..." else "Message",
+                                        if (isRecording) "Recording voice note (${recordingSeconds}s)..." else "Message",
                                         color = if (isRecording) VirgoDangerRed else VirgoMuted,
                                         fontSize = 15.sp
                                     )
@@ -718,11 +754,18 @@ fun ChatScreen(
             }
         }
     ) { padding ->
+        val showScrollToBottom by remember {
+            derivedStateOf { listState.canScrollForward }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 12.dp)
@@ -754,10 +797,29 @@ fun ChatScreen(
                 }
                 MessageBubble(
                     msg = msg,
+                    isHighlighted = highlightedMsgId == msg.id,
+                    onReplyQuoteClick = {
+                        val targetIdx = visibleMessages.indexOfFirst { m ->
+                            (msg.replyToId.isNotBlank() && m.id == msg.replyToId) ||
+                                (msg.replyToText.isNotBlank() && m.content == msg.replyToText)
+                        }
+                        if (targetIdx >= 0) {
+                            val targetId = visibleMessages[targetIdx].id
+                            scope.launch {
+                                listState.animateScrollToItem(targetIdx)
+                                highlightedMsgId = targetId
+                                kotlinx.coroutines.delay(1600L)
+                                if (highlightedMsgId == targetId) highlightedMsgId = null
+                            }
+                        }
+                    },
                     onImageClick = {
                         lightboxUrl = msg.content
                         lightboxName = msg.fileName ?: "photo_${msg.id}.jpg"
                         lightboxCanSave = true
+                    },
+                    onVideoClick = {
+                        videoPlaybackUrl = msg.content
                     },
                     onViewOnceClick = { url ->
                         lightboxUrl = url
@@ -780,6 +842,25 @@ fun ChatScreen(
                     onLongPress = { actionTarget = msg }
                 )
             }
+        }
+        if (showScrollToBottom) {
+            SmallFloatingActionButton(
+                onClick = {
+                    if (visibleMessages.isNotEmpty()) {
+                        scope.launch { listState.animateScrollToItem(visibleMessages.size - 1) }
+                    }
+                },
+                containerColor = VirgoSurface,
+                contentColor = VirgoMuted,
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 12.dp)
+                    .border(0.6.dp, VirgoBorder, CircleShape)
+            ) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Scroll to bottom")
+            }
+        }
         }
     }
 
@@ -1277,6 +1358,39 @@ fun ChatScreen(
         )
     }
 
+    val vidUrl = videoPlaybackUrl
+    if (vidUrl != null) {
+        Dialog(
+            onDismissRequest = { videoPlaybackUrl = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
+                AndroidView(
+                    factory = { ctx ->
+                        VideoView(ctx).apply {
+                            setVideoURI(Uri.parse(vidUrl))
+                            val mc = MediaController(ctx)
+                            mc.setAnchorView(this)
+                            setMediaController(mc)
+                            setOnPreparedListener { start() }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().align(Alignment.Center)
+                )
+                IconButton(
+                    onClick = { videoPlaybackUrl = null },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f))
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close Video", tint = Color.White)
+                }
+            }
+        }
+    }
+
     val openUrl = lightboxUrl
     if (openUrl != null) {
         Dialog(
@@ -1385,7 +1499,10 @@ private fun shareCurrentLocation(context: Context, onSendLocation: (Double, Doub
 @Composable
 private fun MessageBubble(
     msg: MessageEntity,
+    isHighlighted: Boolean = false,
+    onReplyQuoteClick: () -> Unit = {},
     onImageClick: () -> Unit,
+    onVideoClick: () -> Unit = {},
     onViewOnceClick: (String) -> Unit,
     onVotePoll: (String) -> Unit,
     onDownloadClick: () -> Unit,
@@ -1400,6 +1517,7 @@ private fun MessageBubble(
     }
 
     var isPlaying by remember { mutableStateOf(false) }
+    var audioSpeed by remember { mutableFloatStateOf(1f) }
     var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
     val scope = rememberCoroutineScope()
@@ -1483,8 +1601,8 @@ private fun MessageBubble(
             modifier = Modifier
                 .widthIn(max = 295.dp)
                 .border(
-                    width = 0.8.dp,
-                    color = if (isSent) VirgoGold.copy(alpha = 0.22f) else VirgoBorder,
+                    width = if (isHighlighted) 2.dp else 0.8.dp,
+                    color = if (isHighlighted) VirgoGoldDim else if (isSent) VirgoGold.copy(alpha = 0.22f) else VirgoBorder,
                     shape = RoundedCornerShape(
                         topStart = 18.dp,
                         topEnd = 18.dp,
@@ -1502,6 +1620,7 @@ private fun MessageBubble(
                             .padding(bottom = 6.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(VirgoBg.copy(alpha = 0.5f))
+                            .clickable(onClick = onReplyQuoteClick)
                             .padding(8.dp)
                     ) {
                         Text(msg.replyToSender.ifBlank { "Reply" }, color = VirgoGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1625,7 +1744,13 @@ private fun MessageBubble(
                                         runCatching {
                                             val mp = MediaPlayer().apply {
                                                 setDataSource(msg.content)
-                                                setOnPreparedListener { it.start(); isPlaying = true }
+                                                setOnPreparedListener {
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                                        runCatching { it.playbackParams = it.playbackParams.setSpeed(audioSpeed) }
+                                                    }
+                                                    it.start()
+                                                    isPlaying = true
+                                                }
                                                 setOnCompletionListener { isPlaying = false; it.release(); audioPlayer = null }
                                                 prepareAsync()
                                             }
@@ -1652,9 +1777,68 @@ private fun MessageBubble(
                                 Text("Voice Note", color = VirgoText, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                                 Text(if (isPlaying) "Playing..." else "Tap to play", color = VirgoMuted, fontSize = 11.sp)
                             }
+                            Surface(
+                                color = VirgoGold.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        audioSpeed = when (audioSpeed) {
+                                            1f -> 1.5f
+                                            1.5f -> 2f
+                                            else -> 1f
+                                        }
+                                        if (isPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                            runCatching {
+                                                audioPlayer?.let { it.playbackParams = it.playbackParams.setSpeed(audioSpeed) }
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Text(
+                                    text = if (audioSpeed == 1.5f) "1.5x" else "${audioSpeed.toInt()}x",
+                                    color = VirgoGold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
-                    "file", "video" -> {
+                    "video" -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(VirgoSurfaceElevated)
+                                .clickable(onClick = onVideoClick)
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(VirgoGold),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Play Video", tint = VirgoBg)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = msg.fileName ?: "Video",
+                                    color = VirgoText,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text("Tap to play in app", color = VirgoMuted, fontSize = 11.sp)
+                            }
+                            IconButton(onClick = onDownloadClick) {
+                                Icon(Icons.Default.Download, contentDescription = "Save", tint = VirgoGold)
+                            }
+                        }
+                    }
+                    "file" -> {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1687,6 +1871,36 @@ private fun MessageBubble(
                             fontSize = 15.sp,
                             lineHeight = 20.sp
                         )
+                        val firstUrl = remember(msg.content, msg.isDeleted) {
+                            if (msg.isDeleted) null
+                            else Regex("https?://[^\\s]+").find(msg.content)?.value
+                        }
+                        if (firstUrl != null) {
+                            val host = remember(firstUrl) {
+                                runCatching { Uri.parse(firstUrl).host ?: firstUrl }.getOrDefault(firstUrl)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(VirgoSurfaceElevated)
+                                    .clickable {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(firstUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Link, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(host, color = VirgoGold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Tap to open link", color = VirgoMuted, fontSize = 10.5.sp)
+                                }
+                            }
+                        }
                     }
                 }
 

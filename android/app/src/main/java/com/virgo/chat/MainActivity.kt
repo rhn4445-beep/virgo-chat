@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
 
         val prefs = getSharedPreferences("virgo_native_auth", MODE_PRIVATE)
         virgoThemeMode = prefs.getString("theme_mode", "system") ?: "system"
+        virgoWallpaperMode = prefs.getString("wallpaper_mode", "doodle") ?: "doodle"
+        virgoWallpaperCustomUri = prefs.getString("wallpaper_custom_uri", "") ?: ""
         val installedVer = "v" + (runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "3.1.2")
 
         setContent {
@@ -128,6 +130,9 @@ class MainActivity : ComponentActivity() {
                     deviceContacts.associate { it.matchKey to it.name }
                 }
 
+                LaunchedEffect(wsManager) {
+                    VirgoWebSocketManagerHolder.active = wsManager
+                }
                 LaunchedEffect(Unit) {
                     val serverVer = VirgoApiClient.getServerVersion()
                     if (!serverVer.isNullOrBlank() && isNewerVersion(serverVer, installedVer)) {

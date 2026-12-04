@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -251,16 +252,32 @@ object VirgoApiClient {
         }
     }
 
+    data class ProfileSummary(val avatarUrl: String, val about: String, val lastSeen: Long)
+    val profileCache = mutableStateMapOf<String, ProfileSummary>()
+
     suspend fun getProfile(userId: String): JSONObject? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("$BASE_URL/api/profile?userId=${Uri.encode(userId)}").get().build()
             httpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@withContext null
-                JSONObject(res.body?.string().orEmpty())
+                val obj = JSONObject(res.body?.string().orEmpty())
+                var av = obj.optString("avatarUrl", "")
+                if (av.startsWith("/")) av = "$BASE_URL$av"
+                profileCache[userId] = ProfileSummary(
+                    avatarUrl = av,
+                    about = obj.optString("about", ""),
+                    lastSeen = obj.optLong("lastSeen", 0L)
+                )
+                obj
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    suspend fun ensureProfileCached(userId: String) {
+        if (userId.isBlank() || profileCache.containsKey(userId)) return
+        getProfile(userId)
     }
 
     suspend fun getMomentsFeed(userId: String): List<MomentItem> = withContext(Dispatchers.IO) {

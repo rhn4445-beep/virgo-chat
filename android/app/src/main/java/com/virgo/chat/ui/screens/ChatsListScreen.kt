@@ -1286,6 +1286,10 @@ private fun ContactRow(
                 .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val cachedAv = VirgoApiClient.profileCache[contact.userId]?.avatarUrl.orEmpty()
+            LaunchedEffect(contact.userId) {
+                VirgoApiClient.ensureProfileCached(contact.userId)
+            }
             Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
                     modifier = Modifier
@@ -1294,12 +1298,21 @@ private fun ContactRow(
                         .background(if (virgoIsLightActive) Color(0xFFD9FDD3) else Color(0xFF2A3942)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = initial,
-                        color = if (virgoIsLightActive) Color(0xFF008069) else Color(0xFFE9EDEF),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
+                    if (cachedAv.isNotBlank()) {
+                        AsyncImage(
+                            model = cachedAv,
+                            contentDescription = label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                    } else {
+                        Text(
+                            text = initial,
+                            color = if (virgoIsLightActive) Color(0xFF008069) else Color(0xFFE9EDEF),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                    }
                 }
                 if (contact.isOnline) {
                     Box(
