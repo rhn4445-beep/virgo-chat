@@ -10,6 +10,7 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -33,6 +34,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -187,6 +189,7 @@ fun ChatScreen(
 
     VirgoGlassBackdrop {
     Scaffold(
+        modifier = if (actionTarget != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp) else Modifier,
         containerColor = Color.Transparent,
         topBar = {
             Column {
@@ -785,21 +788,19 @@ fun ChatScreen(
         val isSentAct = act.direction == "sent"
         var showAllEmojis by remember(act.id) { mutableStateOf(false) }
         val allReactionEmojis = EmojiPack.allEmojis
-        Dialog(
-            onDismissRequest = { actionTarget = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+        BackHandler { actionTarget = null }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (virgoIsLightActive) Color(0xFF0F172A).copy(alpha = 0.18f) else Color(0xFF03050C).copy(alpha = 0.40f))
+                .systemBarsPadding()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { actionTarget = null }
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(if (virgoIsLightActive) Color(0xFF0F172A).copy(alpha = 0.26f) else Color(0xFF03050C).copy(alpha = 0.52f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { actionTarget = null }
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.Center
-            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = if (isSentAct) Alignment.End else Alignment.Start
@@ -974,7 +975,6 @@ fun ChatScreen(
                     }
                 }
             }
-        }
     }
 
     val fwd = forwardTarget

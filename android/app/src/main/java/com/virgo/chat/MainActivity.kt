@@ -26,9 +26,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.messaging.FirebaseMessaging
 import com.virgo.chat.data.local.ContactEntity
@@ -104,6 +106,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VirgoTheme {
+                val view = LocalView.current
+                val isLight = virgoIsLightActive
+                SideEffect {
+                    val w = (view.context as? ComponentActivity)?.window ?: return@SideEffect
+                    val ctrl = WindowCompat.getInsetsController(w, view)
+                    ctrl.isAppearanceLightStatusBars = isLight
+                    ctrl.isAppearanceLightNavigationBars = isLight
+                }
                 var myUserId by remember { mutableStateOf(prefs.getString("userId", "") ?: "") }
                 var authToken by remember { mutableStateOf(prefs.getString("token", "") ?: "") }
                 var savedLockPin by remember { mutableStateOf(prefs.getString("chatLockPin", "") ?: "") }
