@@ -627,10 +627,10 @@ fun ChatScreen(
                     Surface(
                         color = VirgoSurface,
                         shape = RoundedCornerShape(24.dp),
-                        shadowElevation = 1.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .border(0.5.dp, VirgoBorder, RoundedCornerShape(24.dp))
+                            .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(24.dp))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -956,13 +956,12 @@ fun ChatScreen(
             onDismissRequest = { showContactInfo = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Surface(
-                color = VirgoBg,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding()
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+            VirgoGlassBackdrop {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .systemBarsPadding()
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

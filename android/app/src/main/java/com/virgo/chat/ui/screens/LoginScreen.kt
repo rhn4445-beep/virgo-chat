@@ -60,10 +60,10 @@ fun LoginScreen(onLoginSuccess: (userId: String, token: String) -> Unit) {
         }
     }
 
+    VirgoGlassBackdrop {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0A1020), VirgoBg)))
             .systemBarsPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center
@@ -137,6 +137,7 @@ fun LoginScreen(onLoginSuccess: (userId: String, token: String) -> Unit) {
                 }
             }
         }
+    }
     }
 
     if (showPhoneAuthWebView) {

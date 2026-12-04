@@ -154,10 +154,10 @@ class VirgoCallActivity : ComponentActivity() {
                     }
                 }
 
+                VirgoGlassBackdrop {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF0D1528), VirgoBg)))
                         .systemBarsPadding()
                 ) {
                     if (callType == "video") {
@@ -349,6 +349,7 @@ class VirgoCallActivity : ComponentActivity() {
                         }
                     }
                     }
+                }
                 }
             }
         }

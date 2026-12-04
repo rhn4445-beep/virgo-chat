@@ -231,23 +231,27 @@ fun ChatsListScreen(
             }
         },
         bottomBar = {
-            Surface(
-                color = VirgoSurfaceElevated,
-                shape = RoundedCornerShape(30.dp),
-                shadowElevation = 10.dp,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(30.dp))
             ) {
-                Row(
+                Surface(
+                    color = VirgoSurfaceElevated,
+                    shape = RoundedCornerShape(30.dp),
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(30.dp))
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     val navItems = listOf(
                         Triple(0, "Chats", Icons.AutoMirrored.Filled.Chat),
                         Triple(1, "Updates", Icons.Default.Update),
@@ -309,6 +313,7 @@ fun ChatsListScreen(
                         }
                     }
                 }
+            }
             }
         },
         floatingActionButton = {
@@ -596,13 +601,24 @@ fun ChatsListScreen(
                         }
                     }
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         items(callLogs, key = { it.id }) { log ->
                             val timeStr = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
                             val isOutgoing = log.direction.equals("outgoing", ignoreCase = true)
                             val callPeerName = DeviceContactsHelper.resolveDisplayName(log.peerId, "", contactNameMap)
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(18.dp))
+                            ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -639,6 +655,7 @@ fun ChatsListScreen(
                                 IconButton(onClick = { onStartCall(log.peerId, "video") }) {
                                     Icon(Icons.Default.Videocam, contentDescription = "Video Call", tint = VirgoGold)
                                 }
+                            }
                             }
                         }
                     }
