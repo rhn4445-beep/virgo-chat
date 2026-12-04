@@ -307,6 +307,64 @@ object VirgoApiClient {
         }
     }
 
+    suspend fun viewMoment(momentId: String, viewerId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("momentId", momentId)
+                put("viewerId", viewerId.trim().lowercase())
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/moments/view").post(body).build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun likeMoment(momentId: String, userId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("momentId", momentId)
+                put("userId", userId.trim().lowercase())
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/moments/like").post(body).build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun deleteMoment(momentId: String, userId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("momentId", momentId)
+                put("userId", userId.trim().lowercase())
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/moments/delete").post(body).build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun getMomentViewers(momentId: String): List<String> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$BASE_URL/api/moments/viewers?momentId=${Uri.encode(momentId)}").get().build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val arr = JSONArray(res.body?.string().orEmpty())
+                val out = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i)
+                    val v = o?.optString("viewerId", o.optString("userId", "")) ?: arr.optString(i, "")
+                    if (v.isNotBlank()) out.add(v)
+                }
+                out
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     suspend fun getServerVersion(): String? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("$BASE_URL/api/version?t=${System.currentTimeMillis()}").get().build()

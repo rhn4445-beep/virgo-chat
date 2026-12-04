@@ -43,8 +43,12 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -76,7 +80,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.core.content.FileProvider
+import com.virgo.chat.data.network.VirgoApiClient
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -141,18 +152,45 @@ fun ChatScreen(
     var showAttachMenu by remember { mutableStateOf(false) }
     var showPollDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showContactInfo by remember { mutableStateOf(false) }
+    var peerAbout by remember { mutableStateOf("Hey there! I am using WhatsApp.") }
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
     var isRecording by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recFile by remember { mutableStateOf<File?>(null) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    LaunchedEffect(peerId) {
+        val prof = VirgoApiClient.getProfile(peerId)
+        val ab = prof?.optString("about", "").orEmpty()
+        if (ab.isNotBlank()) peerAbout = ab
+    }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onSendMediaUri(uri)
     }
     val viewOncePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onSendViewOnceUri(uri)
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = cameraUri
+        if (ok && u != null) onSendMediaUri(u)
+    }
+    fun launchCameraCapture() {
+        runCatching {
+            val f = File(context.cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+            cameraUri = uri
+            cameraLauncher.launch(uri)
+        }.onFailure {
+            Toast.makeText(context, "Camera unavailable", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCameraCapture()
+        else Toast.makeText(context, "Camera permission required", Toast.LENGTH_SHORT).show()
     }
     val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(context, "Microphone permission required", Toast.LENGTH_SHORT).show()
@@ -201,7 +239,12 @@ fun ChatScreen(
                         }
                     },
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showContactInfo = true }
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
@@ -568,46 +611,23 @@ fun ChatScreen(
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
-                            Box {
-                                IconButton(
-                                    onClick = { showAttachMenu = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = "Attach", tint = VirgoMuted)
-                                }
-                                DropdownMenu(
-                                    expanded = showAttachMenu,
-                                    onDismissRequest = { showAttachMenu = false },
-                                    containerColor = VirgoSurface
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Photo / Video / File", color = VirgoText) },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = VirgoGold) },
-                                        onClick = { showAttachMenu = false; filePicker.launch("*/*") }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("View Once Photo", color = VirgoText) },
-                                        leadingIcon = { Icon(Icons.Default.Visibility, contentDescription = null, tint = VirgoGold) },
-                                        onClick = { showAttachMenu = false; viewOncePicker.launch("image/*") }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Create Poll", color = VirgoText) },
-                                        leadingIcon = { Icon(Icons.Default.Poll, contentDescription = null, tint = VirgoGold) },
-                                        onClick = { showAttachMenu = false; showPollDialog = true }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Share Location", color = VirgoText) },
-                                        leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = VirgoGold) },
-                                        onClick = {
-                                            showAttachMenu = false
-                                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                                                shareCurrentLocation(context, onSendLocation)
-                                            } else {
-                                                locPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                                            }
-                                        }
-                                    )
-                                }
+                            IconButton(
+                                onClick = { showAttachMenu = !showAttachMenu },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = VirgoMuted)
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                        launchCameraCapture()
+                                    } else {
+                                        cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = VirgoMuted)
                             }
                         }
                     }
@@ -755,6 +775,226 @@ fun ChatScreen(
                     onSwipeForward = { if (!msg.isDeleted) forwardTarget = msg },
                     onLongPress = { actionTarget = msg }
                 )
+            }
+        }
+    }
+
+    if (showAttachMenu) {
+        Dialog(onDismissRequest = { showAttachMenu = false }) {
+            Surface(
+                color = VirgoSurface,
+                shape = RoundedCornerShape(22.dp),
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.8.dp, VirgoBorder, RoundedCornerShape(22.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        AttachGridItem("Document", Icons.AutoMirrored.Filled.InsertDriveFile, Color(0xFF7F66FF)) {
+                            showAttachMenu = false
+                            filePicker.launch("*/*")
+                        }
+                        AttachGridItem("Camera", Icons.Default.CameraAlt, Color(0xFFFF2E74)) {
+                            showAttachMenu = false
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                launchCameraCapture()
+                            } else {
+                                cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        }
+                        AttachGridItem("Gallery", Icons.Default.PhotoLibrary, Color(0xFFC861F9)) {
+                            showAttachMenu = false
+                            filePicker.launch("image/*")
+                        }
+                        AttachGridItem("Audio", Icons.Default.Headphones, Color(0xFFFA6533)) {
+                            showAttachMenu = false
+                            filePicker.launch("audio/*")
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        AttachGridItem("Location", Icons.Default.LocationOn, Color(0xFF1FA855)) {
+                            showAttachMenu = false
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                                shareCurrentLocation(context, onSendLocation)
+                            } else {
+                                locPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                            }
+                        }
+                        AttachGridItem("Poll", Icons.Default.Poll, Color(0xFF009DE2)) {
+                            showAttachMenu = false
+                            showPollDialog = true
+                        }
+                        AttachGridItem("View Once", Icons.Default.Visibility, Color(0xFFF59E0B)) {
+                            showAttachMenu = false
+                            viewOncePicker.launch("image/*")
+                        }
+                        Spacer(Modifier.width(56.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showContactInfo) {
+        val sharedPhotos = remember(messages) { messages.filter { it.mediaType == "image" && !it.isDeleted } }
+        val starredCount = remember(messages) { messages.count { it.isStarred && !it.isDeleted } }
+        Dialog(
+            onDismissRequest = { showContactInfo = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = VirgoBg,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(VirgoSurface)
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { showContactInfo = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = VirgoText)
+                        }
+                        Text("Contact info", color = VirgoText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        item {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(92.dp)
+                                        .clip(CircleShape)
+                                        .background(if (virgoIsLightActive) Color(0xFFD9FDD3) else Color(0xFF2A3942)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(peerInitial, color = VirgoGold, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Text(peerTitle, color = VirgoText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text(peerId, color = VirgoMuted, fontSize = 14.sp)
+                                Spacer(Modifier.height(14.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    OutlinedButton(onClick = { showContactInfo = false; onStartCall("audio") }) {
+                                        Icon(Icons.Default.Call, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Audio", color = VirgoText)
+                                    }
+                                    OutlinedButton(onClick = { showContactInfo = false; onStartCall("video") }) {
+                                        Icon(Icons.Default.Videocam, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Video", color = VirgoText)
+                                    }
+                                    OutlinedButton(onClick = { showContactInfo = false; searchActive = true }) {
+                                        Icon(Icons.Default.Search, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Search", color = VirgoText)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text("About", color = VirgoMuted, fontSize = 12.sp)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(peerAbout, color = VirgoText, fontSize = 15.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text("Media (${sharedPhotos.size})", color = VirgoMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    if (sharedPhotos.isNotEmpty()) {
+                                        Spacer(Modifier.height(10.dp))
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(sharedPhotos, key = { it.id }) { p ->
+                                                AsyncImage(
+                                                    model = p.content,
+                                                    contentDescription = "Shared photo",
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(76.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            showContactInfo = false
+                                                            lightboxUrl = p.content
+                                                            lightboxName = p.fileName ?: "photo.jpg"
+                                                            lightboxCanSave = true
+                                                        }
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("No shared media yet", color = VirgoMuted, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Star, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                        Text("Starred messages", color = VirgoText, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                        Text("$starredCount", color = VirgoMuted, fontSize = 14.sp)
+                                    }
+                                    HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Timer, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                        Text("Disappearing messages", color = VirgoText, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                        Text(
+                                            text = when (contact?.disappearMs ?: 0L) {
+                                                86_400_000L -> "24h"
+                                                604_800_000L -> "7d"
+                                                7_776_000_000L -> "90d"
+                                                else -> "Off"
+                                            },
+                                            color = VirgoMuted,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1424,7 +1664,7 @@ private fun MessageBubble(
                     }
                     else -> {
                         Text(
-                            text = msg.content,
+                            text = if (msg.isDeleted) AnnotatedString(msg.content) else formatWhatsAppText(msg.content),
                             color = if (msg.isDeleted) VirgoMuted else VirgoText,
                             fontSize = 15.sp,
                             lineHeight = 20.sp
@@ -1471,5 +1711,60 @@ private fun MessageBubble(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun AttachGridItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    bgColor: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(64.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(bgColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(text = label, color = VirgoText, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+private fun formatWhatsAppText(raw: String): AnnotatedString {
+    val pattern = Regex("(\\*[^*\\n]+\\*|_[^_\\n]+_|~[^~\\n]+~|`[^`\\n]+`)")
+    return buildAnnotatedString {
+        var last = 0
+        for (match in pattern.findAll(raw)) {
+            if (match.range.first > last) {
+                append(raw.substring(last, match.range.first))
+            }
+            val token = match.value
+            val inner = token.substring(1, token.length - 1)
+            val style = when (token.first()) {
+                '*' -> SpanStyle(fontWeight = FontWeight.Bold)
+                '_' -> SpanStyle(fontStyle = FontStyle.Italic)
+                '~' -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+                '`' -> SpanStyle(fontFamily = FontFamily.Monospace)
+                else -> SpanStyle()
+            }
+            pushStyle(style)
+            append(inner)
+            pop()
+            last = match.range.last + 1
+        }
+        if (last < raw.length) {
+            append(raw.substring(last))
+        }
     }
 }

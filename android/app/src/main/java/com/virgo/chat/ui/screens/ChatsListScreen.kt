@@ -14,6 +14,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,12 +23,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
@@ -35,6 +40,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import coil.compose.AsyncImage
@@ -93,6 +101,7 @@ fun ChatsListScreen(
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) } // 0=Chats, 1=Updates, 2=Calls, 3=Settings
     var searchQuery by remember { mutableStateOf("") }
+    var chatFilter by remember { mutableStateOf("All") } // All, Unread, Pinned, Groups
     var showNewChatDialog by remember { mutableStateOf(false) }
     var newPeerInput by remember { mutableStateOf("") }
     var showArchived by remember { mutableStateOf(false) }
@@ -108,6 +117,7 @@ fun ChatsListScreen(
     var showPostMoment by remember { mutableStateOf(false) }
     var momentCaption by remember { mutableStateOf("") }
     var momentPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var viewingMomentIdx by remember { mutableStateOf<Int?>(null) }
 
     val momentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         momentPhotoUri = uri
@@ -121,8 +131,14 @@ fun ChatsListScreen(
         }
     }
 
-    val activeContacts = remember(contacts, searchQuery, showArchived, contactNameMap) {
-        val base = if (showArchived) contacts.filter { it.isArchived } else contacts.filter { !it.isArchived }
+    val activeContacts = remember(contacts, searchQuery, showArchived, chatFilter, contactNameMap) {
+        val archivedFiltered = if (showArchived) contacts.filter { it.isArchived } else contacts.filter { !it.isArchived }
+        val base = when (chatFilter) {
+            "Unread" -> archivedFiltered.filter { it.unreadCount > 0 }
+            "Pinned" -> archivedFiltered.filter { it.isPinned }
+            "Groups" -> archivedFiltered.filter { it.userId.startsWith("group-") }
+            else -> archivedFiltered
+        }
         if (searchQuery.isBlank()) base
         else base.filter {
             val resolved = DeviceContactsHelper.resolveDisplayName(it.userId, it.displayName, contactNameMap)
@@ -336,6 +352,30 @@ fun ChatsListScreen(
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     )
 
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(listOf("All", "Unread", "Pinned", "Groups")) { f ->
+                            val sel = chatFilter == f
+                            Surface(
+                                color = if (sel) VirgoGold.copy(alpha = 0.22f) else VirgoSurfaceElevated,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.clickable { chatFilter = f }
+                            ) {
+                                Text(
+                                    text = f,
+                                    color = if (sel) VirgoGold else VirgoMuted,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
                     if (archivedCount > 0) {
                         Row(
                             modifier = Modifier
@@ -471,7 +511,8 @@ fun ChatsListScreen(
                             }
                         }
                     } else {
-                        items(moments, key = { it.id }) { m ->
+                        items(moments.size, key = { moments[it].id }) { mIdx ->
+                            val m = moments[mIdx]
                             Surface(
                                 color = VirgoSurface,
                                 shape = RoundedCornerShape(16.dp),
@@ -479,6 +520,7 @@ fun ChatsListScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
                                     .border(0.6.dp, VirgoBorder, RoundedCornerShape(16.dp))
+                                    .clickable { viewingMomentIdx = mIdx }
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -783,9 +825,9 @@ fun ChatsListScreen(
 
     if (showNewChatDialog) {
         var isGroupMode by remember { mutableStateOf(false) }
+        val selectedMembers = remember { mutableStateListOf<String>() }
         val matchingDeviceContacts = remember(deviceContacts, newPeerInput, isGroupMode) {
-            if (isGroupMode) emptyList()
-            else if (newPeerInput.isBlank()) deviceContacts.take(30)
+            if (newPeerInput.isBlank() || isGroupMode) deviceContacts.take(30)
             else deviceContacts.filter {
                 it.name.contains(newPeerInput, ignoreCase = true) ||
                     it.phoneE164.contains(newPeerInput, ignoreCase = true)
@@ -804,26 +846,47 @@ fun ChatsListScreen(
                     OutlinedTextField(
                         value = newPeerInput,
                         onValueChange = { newPeerInput = it },
-                        label = { Text(if (isGroupMode) "Group Name" else "Search name or enter +91...") },
+                        label = { Text(if (isGroupMode) "Group Subject (${selectedMembers.size} selected)" else "Search name or enter +91...") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (matchingDeviceContacts.isNotEmpty()) {
-                        Text("Phone Contacts", color = VirgoGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (isGroupMode) "Select Group Members" else "Phone Contacts",
+                            color = VirgoGold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                         LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
                             items(matchingDeviceContacts, key = { it.matchKey }) { dc ->
+                                val checked = selectedMembers.contains(dc.phoneE164)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            showNewChatDialog = false
-                                            newPeerInput = ""
-                                            onStartNewChat(dc.phoneE164)
+                                            if (isGroupMode) {
+                                                if (checked) selectedMembers.remove(dc.phoneE164)
+                                                else selectedMembers.add(dc.phoneE164)
+                                            } else {
+                                                showNewChatDialog = false
+                                                newPeerInput = ""
+                                                onStartNewChat(dc.phoneE164)
+                                            }
                                         }
                                         .padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (isGroupMode) {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = {
+                                                if (checked) selectedMembers.remove(dc.phoneE164)
+                                                else selectedMembers.add(dc.phoneE164)
+                                            },
+                                            colors = CheckboxDefaults.colors(checkedColor = VirgoGold)
+                                        )
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(dc.name, color = VirgoText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                                         Text(dc.phoneE164, color = VirgoMuted, fontSize = 12.sp)
@@ -855,6 +918,247 @@ fun ChatsListScreen(
                 TextButton(onClick = { showNewChatDialog = false }) { Text("Cancel", color = VirgoMuted) }
             }
         )
+    }
+
+    val curIdx = viewingMomentIdx
+    if (curIdx != null && curIdx in moments.indices) {
+        val m = moments[curIdx]
+        val isMine = m.userId.equals(myUserId, ignoreCase = true)
+        var liked by remember(m.id) { mutableStateOf(false) }
+        var viewers by remember(m.id) { mutableStateOf<List<String>>(emptyList()) }
+        var showViewersSheet by remember(m.id) { mutableStateOf(false) }
+        var statusReply by remember(m.id) { mutableStateOf("") }
+
+        LaunchedEffect(m.id) {
+            if (!isMine) VirgoApiClient.viewMoment(m.id, myUserId)
+            else viewers = VirgoApiClient.getMomentViewers(m.id)
+        }
+        LaunchedEffect(curIdx) {
+            kotlinx.coroutines.delay(5500L)
+            if (viewingMomentIdx == curIdx) {
+                if (curIdx + 1 < moments.size) viewingMomentIdx = curIdx + 1
+                else viewingMomentIdx = null
+            }
+        }
+
+        Dialog(
+            onDismissRequest = { viewingMomentIdx = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF0B141A))
+                    .systemBarsPadding()
+            ) {
+                // Tap left/right to navigate stories
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(0.35f)
+                            .fillMaxHeight()
+                            .clickable {
+                                if (curIdx > 0) viewingMomentIdx = curIdx - 1
+                                else viewingMomentIdx = null
+                            }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(0.65f)
+                            .fillMaxHeight()
+                            .clickable {
+                                if (curIdx + 1 < moments.size) viewingMomentIdx = curIdx + 1
+                                else viewingMomentIdx = null
+                            }
+                    )
+                }
+
+                // Content
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (m.mediaUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = m.mediaUrl,
+                            contentDescription = "Status",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                    }
+                    if (m.text.isNotBlank()) {
+                        Text(
+                            text = m.text,
+                            color = Color.White,
+                            fontSize = if (m.mediaUrl.isBlank()) 24.sp else 16.sp,
+                            fontWeight = if (m.mediaUrl.isBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                        )
+                    }
+                }
+
+                // Top progress bars + header
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        moments.indices.forEach { i ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (i <= curIdx) Color.White else Color.White.copy(alpha = 0.3f))
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF008069)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = m.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(m.displayName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(
+                                SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(m.createdAt)),
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        if (isMine) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    VirgoApiClient.deleteMoment(m.id, myUserId)
+                                    moments = VirgoApiClient.getMomentsFeed(myUserId)
+                                    viewingMomentIdx = null
+                                }
+                            }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete Status", tint = Color.White)
+                            }
+                        }
+                        IconButton(onClick = { viewingMomentIdx = null }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        }
+                    }
+                }
+
+                // Bottom bar: Viewers (mine) or Like + Reply (others)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isMine) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showViewersSheet = !showViewersSheet },
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Visibility, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("${viewers.size} views", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                    } else {
+                        TextField(
+                            value = statusReply,
+                            onValueChange = { statusReply = it },
+                            placeholder = { Text("Reply...", color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(24.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.White.copy(alpha = 0.14f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.14f),
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = {
+                            liked = !liked
+                            scope.launch { VirgoApiClient.likeMoment(m.id, myUserId) }
+                        }) {
+                            Icon(
+                                imageVector = if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = "Like Status",
+                                tint = if (liked) Color(0xFFEF4444) else Color.White
+                            )
+                        }
+                        if (statusReply.isNotBlank()) {
+                            IconButton(
+                                onClick = {
+                                    viewingMomentIdx = null
+                                    onOpenChat(m.userId)
+                                },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF25D366))
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Reply", tint = Color.Black, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                if (showViewersSheet && isMine) {
+                    Surface(
+                        color = Color(0xFF1F2C34),
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Viewed by ${viewers.size}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Spacer(Modifier.height(8.dp))
+                            if (viewers.isEmpty()) {
+                                Text("No views yet", color = Color(0xFF8696A0), fontSize = 13.sp)
+                            } else {
+                                LazyColumn {
+                                    items(viewers) { v ->
+                                        Text(
+                                            text = DeviceContactsHelper.resolveDisplayName(v, "", contactNameMap),
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.padding(vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     }
 }
