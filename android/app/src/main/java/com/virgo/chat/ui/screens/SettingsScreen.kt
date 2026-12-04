@@ -194,9 +194,9 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Appearance (Glass Theme)", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("Theme", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("system" to "Auto", "light" to "Light Glass", "dark" to "Dark Glass").forEach { (modeKey, modeLabel) ->
+                        listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (modeKey, modeLabel) ->
                             val selected = virgoThemeMode == modeKey
                             Surface(
                                 color = if (selected) VirgoGold else Color.Transparent,
@@ -333,7 +333,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.18.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.18.1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

@@ -12,6 +12,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -169,6 +170,9 @@ fun ChatScreen(
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendMediaUri(uri)
+    }
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onSendMediaUri(uri)
     }
     val viewOncePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -811,7 +815,7 @@ fun ChatScreen(
                         }
                         AttachGridItem("Gallery", Icons.Default.PhotoLibrary, Color(0xFFC861F9)) {
                             showAttachMenu = false
-                            filePicker.launch("image/*")
+                            galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         }
                         AttachGridItem("Audio", Icons.Default.Headphones, Color(0xFFFA6533)) {
                             showAttachMenu = false
@@ -975,7 +979,20 @@ fun ChatScreen(
                                         Text("$starredCount", color = VirgoMuted, fontSize = 14.sp)
                                     }
                                     HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                val nextMs = when (contact?.disappearMs ?: 0L) {
+                                                    0L -> 86_400_000L
+                                                    86_400_000L -> 604_800_000L
+                                                    604_800_000L -> 7_776_000_000L
+                                                    else -> 0L
+                                                }
+                                                onSetDisappearMs(nextMs)
+                                            }
+                                    ) {
                                         Icon(Icons.Default.Timer, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(12.dp))
                                         Text("Disappearing messages", color = VirgoText, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -986,8 +1003,9 @@ fun ChatScreen(
                                                 7_776_000_000L -> "90d"
                                                 else -> "Off"
                                             },
-                                            color = VirgoMuted,
-                                            fontSize = 14.sp
+                                            color = VirgoGold,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }

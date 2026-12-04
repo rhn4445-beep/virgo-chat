@@ -237,6 +237,29 @@ class MainActivity : ComponentActivity() {
                                     selectedPeer = newPeer
                                 }
                             },
+                            onCreateGroup = { groupName, members ->
+                                lifecycleScope.launch {
+                                    val cleanSlug = groupName.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                                    val groupId = if (cleanSlug.startsWith("group-")) cleanSlug else "group-$cleanSlug"
+                                    if (db.contactDao().getById(groupId) == null) {
+                                        db.contactDao().upsert(ContactEntity(userId = groupId, displayName = groupName.trim()))
+                                    }
+                                    if (members.isNotEmpty()) {
+                                        wsManager.sendTextMessage(groupId, "Group \"$groupName\" created with ${members.joinToString(", ")}", null)
+                                    }
+                                    selectedPeer = groupId
+                                }
+                            },
+                            onReplyToStatus = { peerId, statusPreview, replyText ->
+                                lifecycleScope.launch {
+                                    if (db.contactDao().getById(peerId) == null) {
+                                        db.contactDao().upsert(ContactEntity(userId = peerId, displayName = peerId))
+                                    }
+                                    val prefix = if (statusPreview.isNotBlank()) "Replying to status \"${statusPreview.take(30)}\": " else "Replying to status: "
+                                    wsManager.sendTextMessage(peerId, prefix + replyText, null)
+                                    selectedPeer = peerId
+                                }
+                            },
                             onTogglePin = { c ->
                                 lifecycleScope.launch { db.contactDao().setPinned(c.userId, !c.isPinned) }
                             },

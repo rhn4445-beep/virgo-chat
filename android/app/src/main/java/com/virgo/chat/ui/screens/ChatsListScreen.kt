@@ -90,6 +90,8 @@ fun ChatsListScreen(
     onSaveLockPin: (String) -> Unit,
     onOpenChat: (String) -> Unit,
     onStartNewChat: (String) -> Unit,
+    onCreateGroup: (String, List<String>) -> Unit,
+    onReplyToStatus: (String, String, String) -> Unit,
     onTogglePin: (ContactEntity) -> Unit,
     onToggleArchive: (ContactEntity) -> Unit,
     onToggleLock: (ContactEntity) -> Unit,
@@ -442,10 +444,16 @@ fun ChatsListScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
+                        val myLatestMomentIdx = remember(moments, myUserId) {
+                            moments.indexOfFirst { it.userId.equals(myUserId, ignoreCase = true) }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showPostMoment = true }
+                                .clickable {
+                                    if (myLatestMomentIdx >= 0) viewingMomentIdx = myLatestMomentIdx
+                                    else showPostMoment = true
+                                }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -454,6 +462,10 @@ fun ChatsListScreen(
                                     modifier = Modifier
                                         .size(52.dp)
                                         .clip(CircleShape)
+                                        .then(
+                                            if (myLatestMomentIdx >= 0) Modifier.border(2.dp, VirgoGoldDim, CircleShape).padding(3.dp).clip(CircleShape)
+                                            else Modifier
+                                        )
                                         .background(VirgoSurfaceElevated),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -464,28 +476,37 @@ fun ChatsListScreen(
                                         fontSize = 19.sp
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(VirgoBg)
-                                        .padding(1.5.dp)
-                                        .clip(CircleShape)
-                                        .background(VirgoGoldDim),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = "Add Status",
-                                        tint = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                if (myLatestMomentIdx < 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(VirgoBg)
+                                            .padding(1.5.dp)
+                                            .clip(CircleShape)
+                                            .background(VirgoGoldDim),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Add,
+                                            contentDescription = "Add Status",
+                                            tint = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
                                 }
                             }
                             Spacer(Modifier.width(14.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("My status", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                Text("Tap to add status update", color = VirgoMuted, fontSize = 13.sp)
+                                Text(
+                                    if (myLatestMomentIdx >= 0) "Tap to view my status" else "Tap to add status update",
+                                    color = VirgoMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            IconButton(onClick = { showPostMoment = true }) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = "Add Status", tint = VirgoGold)
                             }
                         }
                         if (moments.isNotEmpty()) {
@@ -902,14 +923,17 @@ fun ChatsListScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
                     shape = RoundedCornerShape(12.dp),
                     onClick = {
-                        val raw = newPeerInput.trim().lowercase()
+                        val raw = newPeerInput.trim()
                         if (raw.isNotBlank()) {
-                            val target = if (isGroupMode && !raw.startsWith("group-")) "group-$raw"
-                            else if (!isGroupMode && raw.all { it.isDigit() || it == '+' || it == ' ' }) DeviceContactsHelper.formatE164(raw)
-                            else raw
                             showNewChatDialog = false
                             newPeerInput = ""
-                            onStartNewChat(target)
+                            if (isGroupMode) {
+                                onCreateGroup(raw, selectedMembers.toList())
+                            } else {
+                                val lower = raw.lowercase()
+                                val target = if (lower.all { it.isDigit() || it == '+' || it == ' ' }) DeviceContactsHelper.formatE164(lower) else lower
+                                onStartNewChat(target)
+                            }
                         }
                     }
                 ) { Text(if (isGroupMode) "Create Group" else "Start Chat", fontWeight = FontWeight.Bold) }
@@ -1114,8 +1138,10 @@ fun ChatsListScreen(
                         if (statusReply.isNotBlank()) {
                             IconButton(
                                 onClick = {
+                                    val txt = statusReply.trim()
+                                    statusReply = ""
                                     viewingMomentIdx = null
-                                    onOpenChat(m.userId)
+                                    onReplyToStatus(m.userId, m.text, txt)
                                 },
                                 modifier = Modifier
                                     .size(40.dp)
