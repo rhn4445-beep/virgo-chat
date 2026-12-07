@@ -1,4 +1,6 @@
-package com.virgo.chat.ui.screens
+﻿package com.virgo.chat.ui.screens
+
+import com.virgo.chat.ui.components.*
 
 import android.net.Uri
 import android.widget.Toast
@@ -397,7 +399,7 @@ fun ChatsListScreen(
                             Icon(Icons.Default.Archive, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(18.dp))
                             Text(
-                                text = if (showArchived) "← Back to Active Chats" else "Archived",
+                                text = if (showArchived) "â† Back to Active Chats" else "Archived",
                                 color = VirgoText,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
@@ -412,7 +414,7 @@ fun ChatsListScreen(
                     if (activeContacts.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("💬", fontSize = 36.sp)
+                                Text("ðŸ’¬", fontSize = 36.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(if (showArchived) "No archived chats" else "No chats yet", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                 Spacer(Modifier.height(4.dp))
@@ -596,7 +598,7 @@ fun ChatsListScreen(
                 if (callLogs.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("📞 Recent Calls", color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("ðŸ“ž Recent Calls", color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
                             Text("Tap the Call icon inside any chat to start a call", color = VirgoMuted, fontSize = 13.sp)
                         }
@@ -749,7 +751,7 @@ fun ChatsListScreen(
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { unlockTarget = null },
-            title = { Text("🔒 Chat Locked", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            title = { Text("ðŸ”’ Chat Locked", color = VirgoGold, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = pinEntry,
@@ -818,7 +820,7 @@ fun ChatsListScreen(
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { showPostMoment = false },
-            title = { Text("✨ Post Moment (24h)", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            title = { Text("âœ¨ Post Moment (24h)", color = VirgoGold, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -828,7 +830,7 @@ fun ChatsListScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedButton(onClick = { momentPicker.launch("image/*") }) {
-                        Text(if (momentPhotoUri == null) "Attach Photo (Optional)" else "Photo Selected ✓", color = VirgoGold)
+                        Text(if (momentPhotoUri == null) "Attach Photo (Optional)" else "Photo Selected âœ“", color = VirgoGold)
                     }
                 }
             },
@@ -1200,209 +1202,6 @@ fun ChatsListScreen(
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ContactRow(
-    contact: ContactEntity,
-    displayLabel: String,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onSwipePin: () -> Unit,
-    onSwipeDelete: () -> Unit
-) {
-    val label = displayLabel.ifBlank { contact.userId }
-    val initial = label.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
-    val timeStr = remember(contact.lastMessageTime) {
-        if (contact.lastMessageTime <= 0L) ""
-        else SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(contact.lastMessageTime))
-    }
-
-    val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val thresholdPx = with(density) { 72.dp.toPx() }
-    val maxDragPx = with(density) { 108.dp.toPx() }
-    val offsetX = remember { Animatable(0f) }
-    var triggeredHaptic by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        if (offsetX.value != 0f) {
-            val isPinSide = offsetX.value > 0f
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(if (isPinSide) VirgoGold.copy(alpha = 0.16f) else VirgoDangerRed.copy(alpha = 0.16f))
-                    .padding(horizontal = 20.dp),
-                contentAlignment = if (isPinSide) Alignment.CenterStart else Alignment.CenterEnd
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (isPinSide) Icons.Default.PushPin else Icons.Default.Delete,
-                        contentDescription = null,
-                        tint = if (isPinSide) VirgoGold else VirgoDangerRed
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (isPinSide) (if (contact.isPinned) "Unpin" else "Pin") else "Delete",
-                        color = if (isPinSide) VirgoGold else VirgoDangerRed,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                }
-            }
-        }
-
-        Surface(
-            color = VirgoSurface,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp)
-                .border(
-                    width = 1.dp,
-                    brush = if (contact.unreadCount > 0) Brush.linearGradient(listOf(VirgoGold, VirgoGoldDim)) else VirgoGlassHighlight,
-                    shape = RoundedCornerShape(20.dp)
-                )
-                .clip(RoundedCornerShape(20.dp))
-                .pointerInput(contact.userId) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { triggeredHaptic = false },
-                        onDragEnd = {
-                            val current = offsetX.value
-                            if (current >= thresholdPx) {
-                                onSwipePin()
-                            } else if (current <= -thresholdPx) {
-                                onSwipeDelete()
-                            }
-                            scope.launch {
-                                offsetX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f))
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch {
-                                offsetX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f))
-                            }
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val next = (offsetX.value + dragAmount).coerceIn(-maxDragPx, maxDragPx)
-                            if (!triggeredHaptic && abs(next) >= thresholdPx) {
-                                triggeredHaptic = true
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            scope.launch { offsetX.snapTo(next) }
-                        }
-                    )
-                }
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-        ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val cachedAv = VirgoApiClient.profileCache[contact.userId]?.avatarUrl.orEmpty()
-            LaunchedEffect(contact.userId) {
-                VirgoApiClient.ensureProfileCached(contact.userId)
-            }
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Box(
-                    modifier = Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(if (virgoIsLightActive) Color(0xFFD9FDD3) else Color(0xFF2A3942)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (cachedAv.isNotBlank()) {
-                        AsyncImage(
-                            model = cachedAv,
-                            contentDescription = label,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape)
-                        )
-                    } else {
-                        Text(
-                            text = initial,
-                            color = if (virgoIsLightActive) Color(0xFF008069) else Color(0xFFE9EDEF),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                    }
-                }
-                if (contact.isOnline) {
-                    Box(
-                        modifier = Modifier
-                            .size(13.dp)
-                            .clip(CircleShape)
-                            .background(VirgoBg)
-                            .padding(2.dp)
-                            .clip(CircleShape)
-                            .background(VirgoOnlineGreen)
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = (if (contact.isPinned) "📌 " else "") + (if (contact.isLocked) "🔒 " else "") + label,
-                        color = VirgoText,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (timeStr.isNotBlank()) {
-                        Text(
-                            text = timeStr,
-                            color = if (contact.unreadCount > 0) VirgoGoldDim else VirgoMuted,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (contact.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (contact.isLocked) "Locked chat" else contact.lastMessage.ifBlank { "Tap to start chatting" },
-                        color = VirgoMuted,
-                        fontSize = 13.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (contact.unreadCount > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
-                                .clip(CircleShape)
-                                .background(VirgoGoldDim)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = contact.unreadCount.toString(),
-                                color = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 }
