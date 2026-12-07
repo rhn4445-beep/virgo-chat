@@ -10,8 +10,8 @@ android {
         applicationId "com.virgo.chat"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 103
-        versionName "3.23.0"
+        versionCode 104
+        versionName "3.24.0"
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
@@ -79,6 +79,7 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.9.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0'
     implementation 'androidx.navigation:navigation-compose:2.9.0'
+    implementation 'androidx.emoji2:emoji2-emojipicker:1.7.0'
 
     // Networking & WebSocket
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'

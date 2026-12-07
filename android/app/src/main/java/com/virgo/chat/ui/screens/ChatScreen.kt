@@ -80,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -98,6 +99,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import androidx.emoji2.emojipicker.EmojiPickerView
 import com.virgo.chat.data.network.VirgoApiClient
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -159,6 +161,7 @@ fun ChatScreen(
     var editTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var forwardTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var actionTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var showEmojiPicker by remember { mutableStateOf(false) }
     val inputFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     var showAttachMenu by remember { mutableStateOf(false) }
@@ -585,15 +588,21 @@ fun ChatScreen(
                         ) {
                             IconButton(
                                 onClick = {
-                                    inputFocusRequester.requestFocus()
-                                    keyboardController?.show()
+                                    if (showEmojiPicker) {
+                                        showEmojiPicker = false
+                                        inputFocusRequester.requestFocus()
+                                        keyboardController?.show()
+                                    } else {
+                                        keyboardController?.hide()
+                                        showEmojiPicker = true
+                                    }
                                 },
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.EmojiEmotions,
-                                    contentDescription = "Keyboard Emojis",
-                                    tint = VirgoMuted
+                                    imageVector = if (showEmojiPicker) Icons.Default.Close else Icons.Default.EmojiEmotions,
+                                    contentDescription = "Emojis",
+                                    tint = if (showEmojiPicker) VirgoGold else VirgoMuted
                                 )
                             }
                             TextField(
@@ -621,6 +630,7 @@ fun ChatScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .focusRequester(inputFocusRequester)
+                                    .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
                             )
                             IconButton(
                                 onClick = { showAttachMenu = !showAttachMenu },
@@ -721,6 +731,31 @@ fun ChatScreen(
                             )
                         }
                     }
+                }
+            }
+            if (showEmojiPicker) {
+                BackHandler { showEmojiPicker = false }
+                Surface(
+                    color = VirgoSurface,
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(275.dp)
+                        .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            EmojiPickerView(ctx).apply {
+                                emojiGridColumns = 8
+                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                setOnEmojiPickedListener { item ->
+                                    inputText += item.emoji
+                                    onTyping()
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
         }
@@ -1116,43 +1151,27 @@ fun ChatScreen(
 
                     if (customReactionMode) {
                         Spacer(Modifier.height(8.dp))
-                        LaunchedEffect(Unit) {
-                            reactionFocusRequester.requestFocus()
-                            keyboardController?.show()
-                        }
                         Surface(
                             color = VirgoSurface,
                             shape = RoundedCornerShape(22.dp),
                             shadowElevation = 0.dp,
                             modifier = Modifier
-                                .fillMaxWidth(0.84f)
+                                .fillMaxWidth(0.92f)
+                                .height(250.dp)
                                 .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(22.dp))
                         ) {
-                            TextField(
-                                value = customReactionInput,
-                                onValueChange = { typed ->
-                                    val em = typed.trim()
-                                    if (em.isNotEmpty()) {
-                                        customReactionInput = ""
-                                        actionTarget = null
-                                        onSendReaction(act.id, em)
+                            AndroidView(
+                                factory = { ctx ->
+                                    EmojiPickerView(ctx).apply {
+                                        emojiGridColumns = 8
+                                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                        setOnEmojiPickedListener { item ->
+                                            actionTarget = null
+                                            onSendReaction(act.id, item.emoji)
+                                        }
                                     }
                                 },
-                                placeholder = {
-                                    Text("Tap any emoji on your keyboard...", color = VirgoMuted, fontSize = 13.5.sp)
-                                },
-                                singleLine = true,
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    focusedTextColor = VirgoText,
-                                    unfocusedTextColor = VirgoText
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(reactionFocusRequester)
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
