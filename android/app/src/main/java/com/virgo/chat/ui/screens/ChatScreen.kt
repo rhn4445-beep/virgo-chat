@@ -78,6 +78,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,6 +88,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -156,7 +159,8 @@ fun ChatScreen(
     var editTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var forwardTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var actionTarget by remember { mutableStateOf<MessageEntity?>(null) }
-    var showStickers by remember { mutableStateOf(false) }
+    val inputFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showAttachMenu by remember { mutableStateOf(false) }
     var showPollDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -561,200 +565,6 @@ fun ChatScreen(
                     }
                 }
 
-                if (showStickers) {
-                    val pages = EmojiPack.pages
-                    val pagerState = rememberPagerState(pageCount = { pages.size })
-                    var emojiSearch by remember { mutableStateOf("") }
-                    val filteredEmojis = remember(emojiSearch) { EmojiPack.search(emojiSearch) }
-                    Surface(
-                        color = VirgoSurface,
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    ) {
-                        Column {
-                            // Search bar at top of Emoji Drawer
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextField(
-                                    value = emojiSearch,
-                                    onValueChange = { emojiSearch = it },
-                                    placeholder = { Text("Search emojis...", color = VirgoMuted, fontSize = 12.5.sp) },
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = VirgoMuted, modifier = Modifier.size(17.dp)) },
-                                    trailingIcon = {
-                                        if (emojiSearch.isNotEmpty()) {
-                                            IconButton(onClick = { emojiSearch = "" }, modifier = Modifier.size(28.dp)) {
-                                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = VirgoMuted, modifier = Modifier.size(16.dp))
-                                            }
-                                        }
-                                    },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = if (virgoIsLightActive) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f),
-                                        unfocusedContainerColor = if (virgoIsLightActive) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f),
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                        focusedTextColor = VirgoText,
-                                        unfocusedTextColor = VirgoText
-                                    ),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                                )
-                            }
-
-                            if (emojiSearch.isNotBlank()) {
-                                val searchPages = remember(filteredEmojis) { filteredEmojis.chunked(24) }
-                                val searchPager = rememberPagerState(pageCount = { maxOf(1, searchPages.size) })
-                                HorizontalPager(
-                                    state = searchPager,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(175.dp)
-                                ) { sp ->
-                                    val chunk = searchPages.getOrNull(sp).orEmpty()
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalArrangement = Arrangement.SpaceEvenly
-                                    ) {
-                                        if (chunk.isEmpty()) {
-                                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                Text("No matching emojis", color = VirgoMuted, fontSize = 13.sp)
-                                            }
-                                        } else {
-                                            chunk.chunked(8).forEach { rowEmojis ->
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                                ) {
-                                                    for (i in 0 until 8) {
-                                                        val em = rowEmojis.getOrNull(i)
-                                                        if (em != null) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(38.dp)
-                                                                    .clip(CircleShape)
-                                                                    .clickable { inputText += em },
-                                                                contentAlignment = Alignment.Center
-                                                            ) {
-                                                                Text(text = em, fontSize = 23.sp)
-                                                            }
-                                                        } else {
-                                                            Spacer(Modifier.size(38.dp))
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                // Pure Left/Right swipe HorizontalPager (24 emojis per page, zero vertical scroll)
-                                HorizontalPager(
-                                    state = pagerState,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(170.dp)
-                                ) { page ->
-                                    val pageData = pages[page]
-                                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                                        Text(
-                                            text = pageData.title.uppercase(),
-                                            color = VirgoMuted,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 1.sp,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                        )
-                                        Column(
-                                            modifier = Modifier.fillMaxSize(),
-                                            verticalArrangement = Arrangement.SpaceEvenly
-                                        ) {
-                                            pageData.emojis.chunked(8).forEach { rowEmojis ->
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                                ) {
-                                                    for (i in 0 until 8) {
-                                                        val em = rowEmojis.getOrNull(i)
-                                                        if (em != null) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(38.dp)
-                                                                    .clip(CircleShape)
-                                                                    .clickable { inputText += em },
-                                                                contentAlignment = Alignment.Center
-                                                            ) {
-                                                                Text(text = em, fontSize = 23.sp)
-                                                            }
-                                                        } else {
-                                                            Spacer(Modifier.size(38.dp))
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-
-                                // WhatsApp-style bottom category icon bar + Backspace
-                                val activeCatIdx = pages.getOrNull(pagerState.currentPage)?.categoryIndex ?: 0
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        horizontalArrangement = Arrangement.SpaceEvenly,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        EmojiPack.categories.forEachIndexed { idx, cat ->
-                                            val sel = activeCatIdx == idx
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(if (sel) VirgoGold.copy(alpha = 0.22f) else Color.Transparent)
-                                                    .clickable {
-                                                        val targetPage = EmojiPack.categoryStartPage.getOrElse(idx) { 0 }
-                                                        scope.launch { pagerState.animateScrollToPage(targetPage) }
-                                                    }
-                                                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(text = cat.icon, fontSize = 16.sp)
-                                            }
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            if (inputText.isNotEmpty()) {
-                                                val lastCodePointStart = inputText.offsetByCodePoints(inputText.length, -1)
-                                                inputText = inputText.substring(0, lastCodePointStart)
-                                            }
-                                        },
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = "Backspace",
-                                            tint = VirgoMuted,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -774,13 +584,16 @@ fun ChatScreen(
                             modifier = Modifier.padding(horizontal = 4.dp)
                         ) {
                             IconButton(
-                                onClick = { showStickers = !showStickers },
+                                onClick = {
+                                    inputFocusRequester.requestFocus()
+                                    keyboardController?.show()
+                                },
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     Icons.Default.EmojiEmotions,
-                                    contentDescription = "Emojis",
-                                    tint = if (showStickers) VirgoGold else VirgoMuted
+                                    contentDescription = "Keyboard Emojis",
+                                    tint = VirgoMuted
                                 )
                             }
                             TextField(
@@ -805,7 +618,9 @@ fun ChatScreen(
                                     focusedTextColor = VirgoText,
                                     unfocusedTextColor = VirgoText
                                 ),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(inputFocusRequester)
                             )
                             IconButton(
                                 onClick = { showAttachMenu = !showAttachMenu },
@@ -1236,8 +1051,9 @@ fun ChatScreen(
     if (act != null) {
         val clipboard = LocalClipboardManager.current
         val isSentAct = act.direction == "sent"
-        var showAllEmojis by remember(act.id) { mutableStateOf(false) }
-        val allReactionEmojis = EmojiPack.allEmojis
+        var customReactionMode by remember(act.id) { mutableStateOf(false) }
+        var customReactionInput by remember(act.id) { mutableStateOf("") }
+        val reactionFocusRequester = remember { FocusRequester() }
         BackHandler { actionTarget = null }
         Box(
             modifier = Modifier
@@ -1285,7 +1101,7 @@ fun ChatScreen(
                                     .size(30.dp)
                                     .clip(CircleShape)
                                     .background(if (virgoIsLightActive) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f))
-                                    .clickable { showAllEmojis = !showAllEmojis },
+                                    .clickable { customReactionMode = !customReactionMode },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -1298,39 +1114,46 @@ fun ChatScreen(
                         }
                     }
 
-                    if (showAllEmojis) {
+                    if (customReactionMode) {
                         Spacer(Modifier.height(8.dp))
+                        LaunchedEffect(Unit) {
+                            reactionFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                         Surface(
                             color = VirgoSurface,
                             shape = RoundedCornerShape(22.dp),
-                            shadowElevation = 10.dp,
+                            shadowElevation = 0.dp,
                             modifier = Modifier
-                                .fillMaxWidth(0.88f)
+                                .fillMaxWidth(0.84f)
                                 .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(22.dp))
                         ) {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(8),
-                                modifier = Modifier
-                                    .heightIn(max = 190.dp)
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                items(allReactionEmojis) { emoji ->
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                actionTarget = null
-                                                onSendReaction(act.id, emoji)
-                                            }
-                                            .padding(4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(text = emoji, fontSize = 22.sp)
+                            TextField(
+                                value = customReactionInput,
+                                onValueChange = { typed ->
+                                    val em = typed.trim()
+                                    if (em.isNotEmpty()) {
+                                        customReactionInput = ""
+                                        actionTarget = null
+                                        onSendReaction(act.id, em)
                                     }
-                                }
-                            }
+                                },
+                                placeholder = {
+                                    Text("Tap any emoji on your keyboard...", color = VirgoMuted, fontSize = 13.5.sp)
+                                },
+                                singleLine = true,
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    focusedTextColor = VirgoText,
+                                    unfocusedTextColor = VirgoText
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(reactionFocusRequester)
+                            )
                         }
                     }
 
