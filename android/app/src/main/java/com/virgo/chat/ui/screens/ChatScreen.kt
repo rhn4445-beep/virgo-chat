@@ -205,6 +205,18 @@ fun ChatScreen(
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onSendMediaUri(uri)
     }
+    val chatWpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            saveChatWallpaper(context, peerId, "custom", uri.toString())
+            Toast.makeText(context, "Chat wallpaper updated", Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(peerId) {
+        loadChatWallpaper(context, peerId)
+    }
     val viewOncePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onSendViewOnceUri(uri)
     }
@@ -259,7 +271,7 @@ fun ChatScreen(
     val peerTitle = resolvedPeerName.ifBlank { contact?.displayName?.ifBlank { peerId } ?: peerId }
     val peerInitial = peerTitle.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
 
-    VirgoWhatsAppWallpaper {
+    VirgoWhatsAppWallpaper(peerId = peerId) {
     Scaffold(
         modifier = if (actionTarget != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp) else Modifier,
         containerColor = Color.Transparent,
@@ -367,7 +379,7 @@ fun ChatScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = label + if ((contact?.disappearMs ?: 0L) == ms) " âœ“" else "",
+                                                text = label + if ((contact?.disappearMs ?: 0L) == ms) " ✓" else "",
                                                 color = if ((contact?.disappearMs ?: 0L) == ms) VirgoGold else VirgoText
                                             )
                                         },
@@ -378,6 +390,15 @@ fun ChatScreen(
                                         }
                                     )
                                 }
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                DropdownMenuItem(
+                                    text = { Text("Chat Theme & Wallpaper", color = VirgoText) },
+                                    leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = VirgoGold) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showContactInfo = true
+                                    }
+                                )
                             }
                         }
                     }
@@ -400,13 +421,127 @@ fun ChatScreen(
                     )
                 }
             }
-        },
-        bottomBar = {
-            Column(
+        }
+    ) { padding ->
+        val showScrollToBottom by remember {
+            derivedStateOf { listState.canScrollForward }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 12.dp)
+        ) {
+            items(visibleMessages.size, key = { visibleMessages[it].id }) { idx ->
+                val msg = visibleMessages[idx]
+                val showDateDivider = idx == 0 || !isSameDay(visibleMessages[idx - 1].timestamp, msg.timestamp)
+                if (showDateDivider) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = VirgoSurfaceElevated.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.border(0.6.dp, VirgoBorder, RoundedCornerShape(14.dp))
+                        ) {
+                            Text(
+                                text = formatDateDivider(msg.timestamp),
+                                color = VirgoMuted,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                MessageBubble(
+                    msg = msg,
+                    isHighlighted = highlightedMsgId == msg.id,
+                    onReplyQuoteClick = {
+                        val targetIdx = visibleMessages.indexOfFirst { m ->
+                            (msg.replyToId.isNotBlank() && m.id == msg.replyToId) ||
+                                (msg.replyToText.isNotBlank() && m.content == msg.replyToText)
+                        }
+                        if (targetIdx >= 0) {
+                            val targetId = visibleMessages[targetIdx].id
+                            scope.launch {
+                                listState.animateScrollToItem(targetIdx)
+                                highlightedMsgId = targetId
+                                kotlinx.coroutines.delay(1600L)
+                                if (highlightedMsgId == targetId) highlightedMsgId = null
+                            }
+                        }
+                    },
+                    onImageClick = {
+                        lightboxUrl = msg.content
+                        lightboxName = msg.fileName ?: "photo_${msg.id}.jpg"
+                        lightboxCanSave = true
+                    },
+                    onVideoClick = {
+                        videoPlaybackUrl = msg.content
+                    },
+                    onViewOnceClick = { url ->
+                        lightboxUrl = url
+                        lightboxName = "view_once.jpg"
+                        lightboxCanSave = false
+                        onOpenViewOnce(msg.id)
+                    },
+                    onVotePoll = { optId -> onVotePoll(msg.id, optId) },
+                    onDownloadClick = {
+                        scope.launch {
+                            NativeFileHelper.downloadAndSaveToDevice(
+                                context = context,
+                                fileUrl = msg.content,
+                                fileName = msg.fileName ?: "virgo_file"
+                            )
+                        }
+                    },
+                    onSwipeReply = { if (!msg.isDeleted) replyTarget = msg },
+                    onSwipeForward = { if (!msg.isDeleted) forwardTarget = msg },
+                    onLongPress = { actionTarget = msg }
+                )
+            }
+        }
+        if (showScrollToBottom) {
+            SmallFloatingActionButton(
+                onClick = {
+                    if (visibleMessages.isNotEmpty()) {
+                        scope.launch { listState.animateScrollToItem(visibleMessages.size - 1) }
+                    }
+                },
+                containerColor = VirgoSurface,
+                contentColor = VirgoMuted,
+                shape = CircleShape,
                 modifier = Modifier
-                    .background(VirgoSurface)
-                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 12.dp)
+                    .border(0.6.dp, VirgoBorder, CircleShape)
             ) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Scroll to bottom")
+            }
+        }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(VirgoSurface)
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+        ) {
                 val rep = replyTarget
                 if (rep != null) {
                     Row(
@@ -774,114 +909,6 @@ fun ChatScreen(
                 }
             }
         }
-    ) { padding ->
-        val showScrollToBottom by remember {
-            derivedStateOf { listState.canScrollForward }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 12.dp)
-        ) {
-            items(visibleMessages.size, key = { visibleMessages[it].id }) { idx ->
-                val msg = visibleMessages[idx]
-                val showDateDivider = idx == 0 || !isSameDay(visibleMessages[idx - 1].timestamp, msg.timestamp)
-                if (showDateDivider) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            color = VirgoSurfaceElevated.copy(alpha = 0.92f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.border(0.6.dp, VirgoBorder, RoundedCornerShape(14.dp))
-                        ) {
-                            Text(
-                                text = formatDateDivider(msg.timestamp),
-                                color = VirgoMuted,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-                MessageBubble(
-                    msg = msg,
-                    isHighlighted = highlightedMsgId == msg.id,
-                    onReplyQuoteClick = {
-                        val targetIdx = visibleMessages.indexOfFirst { m ->
-                            (msg.replyToId.isNotBlank() && m.id == msg.replyToId) ||
-                                (msg.replyToText.isNotBlank() && m.content == msg.replyToText)
-                        }
-                        if (targetIdx >= 0) {
-                            val targetId = visibleMessages[targetIdx].id
-                            scope.launch {
-                                listState.animateScrollToItem(targetIdx)
-                                highlightedMsgId = targetId
-                                kotlinx.coroutines.delay(1600L)
-                                if (highlightedMsgId == targetId) highlightedMsgId = null
-                            }
-                        }
-                    },
-                    onImageClick = {
-                        lightboxUrl = msg.content
-                        lightboxName = msg.fileName ?: "photo_${msg.id}.jpg"
-                        lightboxCanSave = true
-                    },
-                    onVideoClick = {
-                        videoPlaybackUrl = msg.content
-                    },
-                    onViewOnceClick = { url ->
-                        lightboxUrl = url
-                        lightboxName = "view_once.jpg"
-                        lightboxCanSave = false
-                        onOpenViewOnce(msg.id)
-                    },
-                    onVotePoll = { optId -> onVotePoll(msg.id, optId) },
-                    onDownloadClick = {
-                        scope.launch {
-                            NativeFileHelper.downloadAndSaveToDevice(
-                                context = context,
-                                fileUrl = msg.content,
-                                fileName = msg.fileName ?: "virgo_file"
-                            )
-                        }
-                    },
-                    onSwipeReply = { if (!msg.isDeleted) replyTarget = msg },
-                    onSwipeForward = { if (!msg.isDeleted) forwardTarget = msg },
-                    onLongPress = { actionTarget = msg }
-                )
-            }
-        }
-        if (showScrollToBottom) {
-            SmallFloatingActionButton(
-                onClick = {
-                    if (visibleMessages.isNotEmpty()) {
-                        scope.launch { listState.animateScrollToItem(visibleMessages.size - 1) }
-                    }
-                },
-                containerColor = VirgoSurface,
-                contentColor = VirgoMuted,
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = 12.dp)
-                    .border(0.6.dp, VirgoBorder, CircleShape)
-            ) {
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Scroll to bottom")
-            }
-        }
         }
     }
 
@@ -1106,6 +1133,60 @@ fun ChatScreen(
                                             },
                                             color = VirgoGold,
                                             fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            val currentChatWp = virgoChatWallpapers[peerId]?.first ?: "default"
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Chat Theme & Wallpaper", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(
+                                            "default" to "Default",
+                                            "doodle" to "Glass",
+                                            "ocean" to "Ocean",
+                                            "emerald" to "Emerald",
+                                            "sand" to "Sand"
+                                        ).forEach { (wKey, wLabel) ->
+                                            val sel = currentChatWp == wKey
+                                            Surface(
+                                                color = if (sel) VirgoGold else Color.Transparent,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .border(0.8.dp, if (sel) VirgoGold else VirgoBorder, RoundedCornerShape(12.dp))
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { saveChatWallpaper(context, peerId, wKey) }
+                                            ) {
+                                                Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = wLabel,
+                                                        color = if (sel) Color.White else VirgoMuted,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { chatWpPicker.launch(arrayOf("image/*")) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            if (currentChatWp == "custom") "Custom Photo Active ✓ (Change)" else "Choose Custom Photo for This Chat",
+                                            color = VirgoGold,
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -1457,6 +1538,5 @@ fun ChatScreen(
                 }
             }
         }
-    }
     }
 }

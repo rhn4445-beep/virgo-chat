@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.21.0"
+var serverBuildTime = "v3.22.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1029,76 +1029,82 @@ func handleAuthVerifyOTP(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handleUpload(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-	if r.Method == http.MethodOptions {
-		return
-	}
-
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	r.Body = http.MaxBytesReader(w, r.Body, 50<<20)
-	if err := r.ParseMultipartForm(50 << 20); err != nil {
-		http.Error(w, "File exceeds max upload size", http.StatusBadRequest)
-		return
-	}
-
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		http.Error(w, "File upload error: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	defer file.Close()
-
-	if err := os.MkdirAll("./uploads", 0755); err != nil {
-		http.Error(w, "Failed to create upload directory", http.StatusInternalServerError)
-		return
-	}
-
-	ext := filepath.Ext(header.Filename)
-	if ext == "" {
-		contentType := header.Header.Get("Content-Type")
-		switch {
-		case strings.Contains(contentType, "mp4"):
-			ext = ".mp4"
-		case strings.Contains(contentType, "webm"):
-			ext = ".webm"
-		case strings.Contains(contentType, "png"):
-			ext = ".png"
-		case strings.Contains(contentType, "jpeg"), strings.Contains(contentType, "jpg"):
-			ext = ".jpg"
-		default:
-			ext = ".bin"
+func handleUpload(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			return
 		}
+
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, 50<<20)
+		if err := r.ParseMultipartForm(50 << 20); err != nil {
+			http.Error(w, "File exceeds max upload size", http.StatusBadRequest)
+			return
+		}
+
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, "File upload error: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.Error(w, "Error reading file content", http.StatusInternalServerError)
+			return
+		}
+
+		contentType := header.Header.Get("Content-Type")
+		if contentType == "" {
+			contentType = http.DetectContentType(data)
+		}
+
+		ext := filepath.Ext(header.Filename)
+		if ext == "" {
+			switch {
+			case strings.Contains(contentType, "mp4"):
+				ext = ".mp4"
+			case strings.Contains(contentType, "webm"):
+				ext = ".webm"
+			case strings.Contains(contentType, "png"):
+				ext = ".png"
+			case strings.Contains(contentType, "jpeg"), strings.Contains(contentType, "jpg"):
+				ext = ".jpg"
+			default:
+				ext = ".bin"
+			}
+		}
+
+		savedName := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+		if err := os.MkdirAll("./uploads", 0755); err == nil {
+			_ = os.WriteFile(filepath.Join("./uploads", savedName), data, 0644)
+		}
+
+		if db != nil {
+			if _, dbErr := db.Exec(
+				`INSERT OR REPLACE INTO uploaded_files (id, file_name, mime_type, data, size, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				savedName, header.Filename, contentType, data, int64(len(data)), time.Now().UnixMilli(),
+			); dbErr != nil {
+				log.Printf("⚠️ Failed persisting file to SQLite: %v", dbErr)
+			}
+		}
+
+		log.Printf("📦 File saved (disk+DB): %s (size: %d bytes)", savedName, len(data))
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"url":      "/uploads/" + savedName,
+			"fileName": header.Filename,
+			"fileSize": int64(len(data)),
+		})
 	}
-
-	savedName := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
-	savedPath := filepath.Join("./uploads", savedName)
-
-	dst, err := os.Create(savedPath)
-	if err != nil {
-		http.Error(w, "File save error", http.StatusInternalServerError)
-		return
-	}
-	defer dst.Close()
-
-	if _, err := io.Copy(dst, file); err != nil {
-		http.Error(w, "Error saving file content", http.StatusInternalServerError)
-		return
-	}
-
-	log.Printf("📦 File saved: %s (size: %d bytes)", savedName, header.Size)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"url":      "/uploads/" + savedName,
-		"fileName": header.Filename,
-		"fileSize": header.Size,
-	})
 }
 
 func handleProfile(db *sql.DB, hub *Hub) http.HandlerFunc {
@@ -1916,12 +1922,24 @@ func (c *Client) writePump() {
 }
 
 func initDatabase() (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "./virgo.db")
+	dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
+	if dbPath == "" {
+		dbPath = "./virgo.db"
+	}
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, err
 	}
 
 	schema := `
+	CREATE TABLE IF NOT EXISTS uploaded_files (
+		id TEXT PRIMARY KEY,
+		file_name TEXT,
+		mime_type TEXT,
+		data BLOB,
+		size INTEGER,
+		created_at INTEGER
+	);
 	CREATE TABLE IF NOT EXISTS pending_messages (
 		id TEXT PRIMARY KEY,
 		sender_id TEXT,
@@ -2187,7 +2205,7 @@ func main() {
 	http.HandleFunc("/api/auth/login", handleAuthRegisterOrLogin(db))
 	http.HandleFunc("/api/auth/check", handleAuthCheckUser(db))
 	http.HandleFunc("/auth/google", handleGoogleAuth(db))
-	http.HandleFunc("/upload", handleUpload)
+	http.HandleFunc("/upload", handleUpload(db))
 	http.HandleFunc("/api/profile", handleProfile(db, hub))
 	http.HandleFunc("/api/presence", hub.handlePresenceCheck)
 	http.HandleFunc("/api/presence/offline", hub.handlePresenceOffline)
@@ -2264,6 +2282,24 @@ func main() {
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
+		}
+		fileID := strings.TrimPrefix(r.URL.Path, "/uploads/")
+		if fileID != "" && !strings.Contains(fileID, "/") && !strings.Contains(fileID, "..") {
+			diskPath := filepath.Join("./uploads", fileID)
+			if _, statErr := os.Stat(diskPath); os.IsNotExist(statErr) && db != nil {
+				var fname, mime string
+				var data []byte
+				if qErr := db.QueryRow(`SELECT file_name, mime_type, data FROM uploaded_files WHERE id = ?`, fileID).Scan(&fname, &mime, &data); qErr == nil && len(data) > 0 {
+					_ = os.MkdirAll("./uploads", 0755)
+					_ = os.WriteFile(diskPath, data, 0644)
+					if mime != "" {
+						w.Header().Set("Content-Type", mime)
+					}
+					w.Header().Set("Cache-Control", "public, max-age=31536000")
+					w.Write(data)
+					return
+				}
+			}
 		}
 		uploadsHandler.ServeHTTP(w, r)
 	})

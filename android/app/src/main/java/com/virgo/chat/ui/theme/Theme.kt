@@ -25,6 +25,27 @@ var virgoIsLightActive by mutableStateOf(false)
 var virgoWallpaperMode by mutableStateOf("doodle")
 var virgoWallpaperCustomUri by mutableStateOf("")
 
+val virgoChatWallpapers = androidx.compose.runtime.mutableStateMapOf<String, Pair<String, String>>()
+
+fun loadChatWallpaper(context: android.content.Context, peerId: String): Pair<String, String> {
+    virgoChatWallpapers[peerId]?.let { return it }
+    val prefs = context.getSharedPreferences("virgo_chat_wallpapers", android.content.Context.MODE_PRIVATE)
+    val mode = prefs.getString("wp_mode_$peerId", "default") ?: "default"
+    val uri = prefs.getString("wp_uri_$peerId", "") ?: ""
+    val pair = mode to uri
+    virgoChatWallpapers[peerId] = pair
+    return pair
+}
+
+fun saveChatWallpaper(context: android.content.Context, peerId: String, mode: String, customUri: String = "") {
+    virgoChatWallpapers[peerId] = mode to customUri
+    context.getSharedPreferences("virgo_chat_wallpapers", android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putString("wp_mode_$peerId", mode)
+        .putString("wp_uri_$peerId", customUri)
+        .apply()
+}
+
 val VirgoBg: Color
     get() = if (virgoIsLightActive) Color(0xFFE7EEF8) else Color(0xFF060914)
 
@@ -180,11 +201,13 @@ fun VirgoGlassBackdrop(
 @Composable
 fun VirgoWhatsAppWallpaper(
     modifier: Modifier = Modifier,
+    peerId: String = "",
     content: @Composable BoxScope.() -> Unit
 ) {
     val light = virgoIsLightActive
-    val wpMode = virgoWallpaperMode
-    val customUri = virgoWallpaperCustomUri
+    val override = if (peerId.isNotBlank()) virgoChatWallpapers[peerId] else null
+    val wpMode = if (override != null && override.first != "default") override.first else virgoWallpaperMode
+    val customUri = if (override != null && override.first == "custom") override.second else virgoWallpaperCustomUri
     if (wpMode == "doodle") {
         VirgoGlassBackdrop(modifier = modifier, content = content)
         return
