@@ -261,6 +261,7 @@ fun ChatScreen(
     Scaffold(
         modifier = if (actionTarget != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp) else Modifier,
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Column {
                 TopAppBar(
@@ -402,8 +403,7 @@ fun ChatScreen(
             Column(
                 modifier = Modifier
                     .background(VirgoSurface)
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
             ) {
                 val rep = replyTarget
                 if (rep != null) {
