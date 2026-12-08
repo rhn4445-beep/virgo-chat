@@ -1594,23 +1594,6 @@ fun ChatScreen(
                                         fontSize = 13.5.sp
                                     )
                                 }
-                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "✓",
-                                        color = VirgoMuted,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Text("Sent", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                    Text(formatInfoTime(info.timestamp), color = VirgoText, fontSize = 13.5.sp)
-                                }
                             } else {
                                 Row(
                                     modifier = Modifier
