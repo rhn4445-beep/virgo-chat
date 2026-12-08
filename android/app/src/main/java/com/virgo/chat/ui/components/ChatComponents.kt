@@ -205,6 +205,7 @@ fun MessageBubble(
                 },
             horizontalArrangement = if (isSent) Arrangement.End else Arrangement.Start
         ) {
+            Column(horizontalAlignment = if (isSent) Alignment.End else Alignment.Start) {
             Surface(
                 color = if (isSent) VirgoSentBubble else VirgoReceivedBubble,
             shape = RoundedCornerShape(
@@ -519,22 +520,6 @@ fun MessageBubble(
                     }
                 }
 
-                if (msg.reactions.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        msg.reactions.split(",").filter { it.isNotBlank() }.forEach { emoji ->
-                            Text(
-                                text = emoji,
-                                fontSize = 13.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(VirgoSurfaceElevated)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
                 Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                     if (msg.isStarred) {
@@ -557,6 +542,29 @@ fun MessageBubble(
                 }
             }
         }
+            if (msg.reactions.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .offset(y = (-6).dp)
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    msg.reactions.split(",").filter { it.isNotBlank() }.forEach { emoji ->
+                        Surface(
+                            color = VirgoSurfaceElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(12.dp))
+                        ) {
+                            Text(
+                                text = emoji,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            }
     }
     }
 }

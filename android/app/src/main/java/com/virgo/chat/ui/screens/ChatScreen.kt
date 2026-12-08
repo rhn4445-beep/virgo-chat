@@ -546,11 +546,13 @@ fun ChatScreen(
             }
         }
         }
+        val density = LocalDensity.current
+        val isImeVisible = WindowInsets.ime.getBottom(density) > 0
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(VirgoSurface)
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         ) {
                 val rep = replyTarget
                 if (rep != null) {
@@ -747,7 +749,7 @@ fun ChatScreen(
                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(310.dp)
+                        .height(if (isImeVisible) 165.dp else 275.dp)
                         .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
