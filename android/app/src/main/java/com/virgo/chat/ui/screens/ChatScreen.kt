@@ -573,7 +573,6 @@ fun ChatScreen(
                     }
                 }
 
-                if (!(showEmojiPicker && isImeVisible)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -739,7 +738,6 @@ fun ChatScreen(
                     }
                 }
             }
-            }
             if (showEmojiPicker) {
                 BackHandler { showEmojiPicker = false }
                 var emojiSearch by remember { mutableStateOf("") }
@@ -751,10 +749,12 @@ fun ChatScreen(
                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isImeVisible) 165.dp else 275.dp)
+                        .then(if (isImeVisible) Modifier.wrapContentHeight() else Modifier.height(275.dp))
                         .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = if (isImeVisible) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+                    ) {
                         TextField(
                             value = emojiSearch,
                             onValueChange = { emojiSearch = it },
@@ -781,7 +781,39 @@ fun ChatScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         )
-                        if (emojiSearch.isNotBlank()) {
+                        if (isImeVisible) {
+                            val rowEmojis = if (emojiSearch.isNotBlank()) filteredEmojis else listOf("👍", "❤️", "😂", "🥰", "😮", "😢", "🙏", "🔥", "🎉", "😍", "😭", "😎")
+                            if (rowEmojis.isEmpty()) {
+                                Text(
+                                    "No matching emojis",
+                                    color = VirgoMuted,
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            } else {
+                                LazyRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    items(rowEmojis) { em ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    inputText += em
+                                                    onTyping()
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(text = em, fontSize = 23.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (emojiSearch.isNotBlank()) {
                             if (filteredEmojis.isEmpty()) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text("No matching emojis", color = VirgoMuted, fontSize = 13.sp)
