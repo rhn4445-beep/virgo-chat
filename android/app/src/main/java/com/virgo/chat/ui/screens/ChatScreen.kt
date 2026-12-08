@@ -1,4 +1,4 @@
-﻿package com.virgo.chat.ui.screens
+package com.virgo.chat.ui.screens
 
 import com.virgo.chat.ui.components.*
 
@@ -168,7 +168,7 @@ fun ChatScreen(
     var showPollDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showContactInfo by remember { mutableStateOf(false) }
-    var peerAbout by remember { mutableStateOf("Hey there! I am using Virgo âœ¦") }
+    var peerAbout by remember { mutableStateOf("Hey there! I am using Virgo ✦") }
     var liveOnline by remember(peerId) { mutableStateOf(contact?.isOnline == true) }
     var liveLastSeen by remember(peerId) { mutableLongStateOf(contact?.lastSeen ?: 0L) }
     var searchActive by remember { mutableStateOf(false) }
@@ -520,7 +520,10 @@ fun ChatScreen(
                     },
                     onSwipeReply = { if (!msg.isDeleted) replyTarget = msg },
                     onSwipeForward = { if (!msg.isDeleted) forwardTarget = msg },
-                    onLongPress = { actionTarget = msg }
+                    onLongPress = {
+                        keyboardController?.hide()
+                        actionTarget = msg
+                    }
                 )
             }
         }
@@ -547,7 +550,7 @@ fun ChatScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(VirgoSurface)
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .navigationBarsPadding()
         ) {
                 val rep = replyTarget
                 if (rep != null) {
@@ -1119,7 +1122,7 @@ fun ChatScreen(
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { showPollDialog = false },
-            title = { Text("ðŸ“Š Create Poll", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            title = { Text("📊 Create Poll", color = VirgoGold, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = q, onValueChange = { q = it }, label = { Text("Question") }, modifier = Modifier.fillMaxWidth())
@@ -1180,7 +1183,7 @@ fun ChatScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf("ðŸ‘", "â¤ï¸", "ðŸ¥°", "ðŸ˜‚", "ðŸ˜®", "ðŸ˜¢").forEach { emoji ->
+                            listOf("👍", "❤️", "🥰", "😂", "😮", "😢").forEach { emoji ->
                                 Text(
                                     text = emoji,
                                     fontSize = 23.sp,
@@ -1322,10 +1325,11 @@ fun ChatScreen(
                     Spacer(Modifier.height(10.dp))
 
                     // Frosted Glass Context Menu Card (Text Left, Icon Right)
+                    if (!customReactionMode) {
                     Surface(
                         color = VirgoSurface,
                         shape = RoundedCornerShape(18.dp),
-                        shadowElevation = 10.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .width(235.dp)
                             .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(18.dp))
@@ -1375,6 +1379,7 @@ fun ChatScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

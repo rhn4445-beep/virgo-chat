@@ -1,4 +1,4 @@
-﻿package com.virgo.chat.ui.screens
+package com.virgo.chat.ui.screens
 
 import com.virgo.chat.ui.components.*
 
@@ -414,7 +414,7 @@ fun ChatsListScreen(
                     if (activeContacts.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("ðŸ’¬", fontSize = 36.sp)
+                                Text("💬", fontSize = 36.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(if (showArchived) "No archived chats" else "No chats yet", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                 Spacer(Modifier.height(4.dp))
@@ -598,7 +598,7 @@ fun ChatsListScreen(
                 if (callLogs.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("ðŸ“ž Recent Calls", color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("📞 Recent Calls", color = VirgoText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
                             Text("Tap the Call icon inside any chat to start a call", color = VirgoMuted, fontSize = 13.sp)
                         }
@@ -751,7 +751,7 @@ fun ChatsListScreen(
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { unlockTarget = null },
-            title = { Text("ðŸ”’ Chat Locked", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            title = { Text("🔒 Chat Locked", color = VirgoGold, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = pinEntry,
@@ -820,7 +820,7 @@ fun ChatsListScreen(
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { showPostMoment = false },
-            title = { Text("âœ¨ Post Moment (24h)", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            title = { Text("✨ Post Moment (24h)", color = VirgoGold, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -830,7 +830,7 @@ fun ChatsListScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedButton(onClick = { momentPicker.launch("image/*") }) {
-                        Text(if (momentPhotoUri == null) "Attach Photo (Optional)" else "Photo Selected âœ“", color = VirgoGold)
+                        Text(if (momentPhotoUri == null) "Attach Photo (Optional)" else "Photo Selected ✓", color = VirgoGold)
                     }
                 }
             },

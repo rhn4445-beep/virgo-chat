@@ -1,4 +1,4 @@
-﻿package com.virgo.chat.ui.components
+package com.virgo.chat.ui.components
 
 import android.content.Context
 import android.content.Intent
@@ -274,7 +274,7 @@ fun MessageBubble(
                         val question = pollJson?.optString("question", "Poll") ?: "Poll"
                         val opts = pollJson?.optJSONArray("options")
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("ðŸ“Š $question", color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("📊 $question", color = VirgoGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             if (opts != null) {
                                 for (i in 0 until opts.length()) {
                                     val opt = opts.optJSONObject(i) ?: continue
@@ -337,7 +337,7 @@ fun MessageBubble(
                             Icon(Icons.Default.Visibility, contentDescription = null, tint = if (opened) VirgoMuted else VirgoGold)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = if (opened) "â‘  Opened" else "â‘  View Once Photo (Tap)",
+                                text = if (opened) "① Opened" else "① View Once Photo (Tap)",
                                 color = if (opened) VirgoMuted else VirgoGold,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
@@ -538,19 +538,19 @@ fun MessageBubble(
                 Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                     if (msg.isStarred) {
-                        Text(text = "â˜… ", color = VirgoGold, fontSize = 10.sp)
+                        Text(text = "★ ", color = VirgoGold, fontSize = 10.sp)
                     }
                     if (msg.isEdited && !msg.isDeleted) {
-                        Text(text = "edited â€¢ ", color = VirgoMuted, fontSize = 10.sp)
+                        Text(text = "edited • ", color = VirgoMuted, fontSize = 10.sp)
                     }
                     Text(text = timeStr, color = VirgoMuted, fontSize = 10.sp)
                     if (isSent) {
                         Spacer(Modifier.width(4.dp))
                         val (tick, tint) = when (msg.status) {
-                            "read" -> "âœ“âœ“" to VirgoReadBlue
-                            "delivered" -> "âœ“âœ“" to VirgoMuted
-                            "pending" -> "â±" to VirgoMuted
-                            else -> "âœ“" to VirgoMuted
+                            "read" -> "✓✓" to VirgoReadBlue
+                            "delivered" -> "✓✓" to VirgoMuted
+                            "pending" -> "⏱" to VirgoMuted
+                            else -> "✓" to VirgoMuted
                         }
                         Text(text = tick, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
