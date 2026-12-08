@@ -573,6 +573,128 @@ fun ChatScreen(
                     }
                 }
 
+                if (showEmojiPicker) {
+                    BackHandler { showEmojiPicker = false }
+                    var emojiSearch by remember { mutableStateOf("") }
+                    val filteredEmojis = remember(emojiSearch) {
+                        if (emojiSearch.isBlank()) emptyList() else EmojiPack.search(emojiSearch)
+                    }
+                    Surface(
+                        color = VirgoSurface,
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isImeVisible) Modifier.wrapContentHeight() else Modifier.height(275.dp))
+                            .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    ) {
+                        Column(
+                            modifier = if (isImeVisible) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+                        ) {
+                            TextField(
+                                value = emojiSearch,
+                                onValueChange = { emojiSearch = it },
+                                placeholder = { Text("Search emojis...", color = VirgoMuted, fontSize = 13.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = VirgoMuted, modifier = Modifier.size(18.dp)) },
+                                trailingIcon = {
+                                    if (emojiSearch.isNotEmpty()) {
+                                        IconButton(onClick = { emojiSearch = "" }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = VirgoMuted, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(18.dp),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = if (virgoIsLightActive) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f),
+                                    unfocusedContainerColor = if (virgoIsLightActive) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f),
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    focusedTextColor = VirgoText,
+                                    unfocusedTextColor = VirgoText
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                            if (isImeVisible) {
+                                val rowEmojis = if (emojiSearch.isNotBlank()) filteredEmojis else listOf("👍", "❤️", "😂", "🥰", "😮", "😢", "🙏", "🔥", "🎉", "😍", "😭", "😎")
+                                if (rowEmojis.isEmpty()) {
+                                    Text(
+                                        "No matching emojis",
+                                        color = VirgoMuted,
+                                        fontSize = 12.5.sp,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                } else {
+                                    LazyRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        items(rowEmojis) { em ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        inputText += em
+                                                        onTyping()
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(text = em, fontSize = 23.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (emojiSearch.isNotBlank()) {
+                                if (filteredEmojis.isEmpty()) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("No matching emojis", color = VirgoMuted, fontSize = 13.sp)
+                                    }
+                                } else {
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(8),
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        items(filteredEmojis) { em ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        inputText += em
+                                                        onTyping()
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(text = em, fontSize = 23.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        EmojiPickerView(ctx).apply {
+                                            emojiGridColumns = 8
+                                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                            setOnEmojiPickedListener { item ->
+                                                inputText += item.emoji
+                                                onTyping()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -733,127 +855,6 @@ fun ChatScreen(
                                 imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
                                 contentDescription = "Voice Note",
                                 tint = if (isRecording || virgoIsLightActive) Color.White else Color(0xFF0B141A)
-                            )
-                        }
-                    }
-                }
-            }
-            if (showEmojiPicker) {
-                BackHandler { showEmojiPicker = false }
-                var emojiSearch by remember { mutableStateOf("") }
-                val filteredEmojis = remember(emojiSearch) {
-                    if (emojiSearch.isBlank()) emptyList() else EmojiPack.search(emojiSearch)
-                }
-                Surface(
-                    color = VirgoSurface,
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (isImeVisible) Modifier.wrapContentHeight() else Modifier.height(275.dp))
-                        .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                ) {
-                    Column(
-                        modifier = if (isImeVisible) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
-                    ) {
-                        TextField(
-                            value = emojiSearch,
-                            onValueChange = { emojiSearch = it },
-                            placeholder = { Text("Search emojis...", color = VirgoMuted, fontSize = 13.sp) },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = VirgoMuted, modifier = Modifier.size(18.dp)) },
-                            trailingIcon = {
-                                if (emojiSearch.isNotEmpty()) {
-                                    IconButton(onClick = { emojiSearch = "" }, modifier = Modifier.size(28.dp)) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = VirgoMuted, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(18.dp),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = if (virgoIsLightActive) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f),
-                                unfocusedContainerColor = if (virgoIsLightActive) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f),
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                focusedTextColor = VirgoText,
-                                unfocusedTextColor = VirgoText
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                        if (isImeVisible) {
-                            val rowEmojis = if (emojiSearch.isNotBlank()) filteredEmojis else listOf("👍", "❤️", "😂", "🥰", "😮", "😢", "🙏", "🔥", "🎉", "😍", "😭", "😎")
-                            if (rowEmojis.isEmpty()) {
-                                Text(
-                                    "No matching emojis",
-                                    color = VirgoMuted,
-                                    fontSize = 12.5.sp,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            } else {
-                                LazyRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    items(rowEmojis) { em ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    inputText += em
-                                                    onTyping()
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(text = em, fontSize = 23.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        } else if (emojiSearch.isNotBlank()) {
-                            if (filteredEmojis.isEmpty()) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("No matching emojis", color = VirgoMuted, fontSize = 13.sp)
-                                }
-                            } else {
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(8),
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    items(filteredEmojis) { em ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    inputText += em
-                                                    onTyping()
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(text = em, fontSize = 23.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            AndroidView(
-                                factory = { ctx ->
-                                    EmojiPickerView(ctx).apply {
-                                        emojiGridColumns = 8
-                                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                                        setOnEmojiPickedListener { item ->
-                                            inputText += item.emoji
-                                            onTyping()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
