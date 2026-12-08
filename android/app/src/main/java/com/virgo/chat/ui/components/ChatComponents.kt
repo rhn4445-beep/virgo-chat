@@ -114,6 +114,8 @@ fun shareCurrentLocation(context: Context, onSendLocation: (Double, Double) -> U
 @Composable
 fun MessageBubble(
     msg: MessageEntity,
+    peerTitle: String = "",
+    mySenderId: String = "",
     isHighlighted: Boolean = false,
     onReplyQuoteClick: () -> Unit = {},
     onImageClick: () -> Unit,
@@ -122,7 +124,7 @@ fun MessageBubble(
     onVotePoll: (String) -> Unit,
     onDownloadClick: () -> Unit,
     onSwipeReply: () -> Unit,
-    onSwipeForward: () -> Unit,
+    onSwipeInfo: () -> Unit,
     onLongPress: () -> Unit
 ) {
     val context = LocalContext.current
@@ -160,8 +162,8 @@ fun MessageBubble(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isReplySide) Icons.AutoMirrored.Filled.Reply else Icons.AutoMirrored.Filled.Forward,
-                    contentDescription = if (isReplySide) "Reply" else "Forward",
+                    imageVector = if (isReplySide) Icons.AutoMirrored.Filled.Reply else Icons.Default.Info,
+                    contentDescription = if (isReplySide) "Reply" else "Message Info",
                     tint = VirgoGold,
                     modifier = Modifier.size(18.dp)
                 )
@@ -181,7 +183,7 @@ fun MessageBubble(
                             if (current >= thresholdPx) {
                                 onSwipeReply()
                             } else if (current <= -thresholdPx) {
-                                onSwipeForward()
+                                onSwipeInfo()
                             }
                             scope.launch {
                                 offsetX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 450f))
@@ -239,7 +241,13 @@ fun MessageBubble(
                             .clickable(onClick = onReplyQuoteClick)
                             .padding(8.dp)
                     ) {
-                        Text(msg.replyToSender.ifBlank { "Reply" }, color = VirgoGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        val replyAuthorName = when {
+                            msg.replyToSender.isBlank() -> "Reply"
+                            msg.replyToSender == msg.chatWith -> peerTitle.ifBlank { msg.replyToSender }
+                            mySenderId.isNotBlank() && msg.replyToSender == mySenderId -> "You"
+                            else -> msg.replyToSender
+                        }
+                        Text(replyAuthorName, color = VirgoGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text(msg.replyToText, color = VirgoMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }

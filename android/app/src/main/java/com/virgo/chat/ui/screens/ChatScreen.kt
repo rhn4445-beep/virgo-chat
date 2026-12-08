@@ -160,6 +160,7 @@ fun ChatScreen(
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var editTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var forwardTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var infoTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var actionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var showEmojiPicker by remember { mutableStateOf(false) }
     val inputFocusRequester = remember { FocusRequester() }
@@ -276,6 +277,7 @@ fun ChatScreen(
     }
 
     val peerTitle = resolvedPeerName.ifBlank { contact?.displayName?.ifBlank { peerId } ?: peerId }
+    val mySenderId = remember(messages) { messages.firstOrNull { it.direction == "sent" }?.senderId.orEmpty() }
     val peerInitial = peerTitle.firstOrNull()?.uppercaseChar()?.toString() ?: "V"
 
     VirgoWhatsAppWallpaper(peerId = peerId) {
@@ -478,6 +480,8 @@ fun ChatScreen(
                 }
                 MessageBubble(
                     msg = msg,
+                    peerTitle = peerTitle,
+                    mySenderId = mySenderId,
                     isHighlighted = highlightedMsgId == msg.id,
                     onReplyQuoteClick = {
                         val targetIdx = visibleMessages.indexOfFirst { m ->
@@ -519,7 +523,7 @@ fun ChatScreen(
                         }
                     },
                     onSwipeReply = { if (!msg.isDeleted) replyTarget = msg },
-                    onSwipeForward = { if (!msg.isDeleted) forwardTarget = msg },
+                    onSwipeInfo = { if (!msg.isDeleted) infoTarget = msg },
                     onLongPress = {
                         keyboardController?.hide()
                         actionTarget = msg
@@ -564,7 +568,8 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Replying to ${rep.senderId}", color = VirgoGold, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            val replyAuthor = if (rep.direction == "sent") "You" else peerTitle
+                            Text("Replying to $replyAuthor", color = VirgoGold, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             Text(rep.content.take(70), color = VirgoMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { replyTarget = null }, modifier = Modifier.size(28.dp)) {
@@ -1451,6 +1456,95 @@ fun ChatScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { forwardTarget = null }) { Text("Cancel", color = VirgoMuted) } }
+        )
+    }
+
+    val info = infoTarget
+    if (info != null) {
+        val fullTime = remember(info.timestamp) {
+            SimpleDateFormat("dd MMM yyyy, hh:mm:ss a", Locale.getDefault()).format(Date(info.timestamp))
+        }
+        val isSentMsg = info.direction == "sent"
+        val isDelivered = info.status == "delivered" || info.status == "read"
+        val isRead = info.status == "read"
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { infoTarget = null },
+            title = { Text("Message Info", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = when (info.mediaType) {
+                            "image" -> "📷 Photo"
+                            "video" -> "🎥 Video"
+                            "audio" -> "🎤 Voice Note"
+                            "file" -> "📄 ${info.fileName ?: "File"}"
+                            else -> info.content.take(120)
+                        },
+                        color = VirgoText,
+                        fontSize = 14.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    HorizontalDivider(color = VirgoBorder, thickness = 0.6.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(if (isSentMsg) "Sent by" else "From", color = VirgoMuted, fontSize = 13.sp)
+                        Text(if (isSentMsg) "You" else peerTitle, color = VirgoText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(if (isSentMsg) "Sent at" else "Received at", color = VirgoMuted, fontSize = 13.sp)
+                        Text(fullTime, color = VirgoText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    if (isSentMsg) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Delivered", color = VirgoMuted, fontSize = 13.sp)
+                            Text(
+                                text = if (isDelivered) "Delivered ✓✓" else "Pending...",
+                                color = if (isDelivered) VirgoText else VirgoMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Read", color = VirgoMuted, fontSize = 13.sp)
+                            Text(
+                                text = if (isRead) "Read ✓✓" else if (isDelivered) "Not read yet" else "Waiting...",
+                                color = if (isRead) VirgoReadBlue else VirgoMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Status", color = VirgoMuted, fontSize = 13.sp)
+                            Text("Read ✓✓", color = VirgoReadBlue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    if (info.isEdited) {
+                        Text("Edited", color = VirgoGold, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { infoTarget = null }) {
+                    Text("Close", color = VirgoGold)
+                }
+            }
         )
     }
 
