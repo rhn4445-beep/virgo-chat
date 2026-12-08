@@ -18,8 +18,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1459,93 +1462,207 @@ fun ChatScreen(
         )
     }
 
-    val info = infoTarget
-    if (info != null) {
-        val fullTime = remember(info.timestamp) {
-            SimpleDateFormat("dd MMM yyyy, hh:mm:ss a", Locale.getDefault()).format(Date(info.timestamp))
-        }
-        val isSentMsg = info.direction == "sent"
-        val isDelivered = info.status == "delivered" || info.status == "read"
-        val isRead = info.status == "read"
-        AlertDialog(
-            containerColor = VirgoSurface,
-            onDismissRequest = { infoTarget = null },
-            title = { Text("Message Info", color = VirgoGold, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = when (info.mediaType) {
-                            "image" -> "📷 Photo"
-                            "video" -> "🎥 Video"
-                            "audio" -> "🎤 Voice Note"
-                            "file" -> "📄 ${info.fileName ?: "File"}"
-                            else -> info.content.take(120)
-                        },
-                        color = VirgoText,
-                        fontSize = 14.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    HorizontalDivider(color = VirgoBorder, thickness = 0.6.dp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(if (isSentMsg) "Sent by" else "From", color = VirgoMuted, fontSize = 13.sp)
-                        Text(if (isSentMsg) "You" else peerTitle, color = VirgoText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(if (isSentMsg) "Sent at" else "Received at", color = VirgoMuted, fontSize = 13.sp)
-                        Text(fullTime, color = VirgoText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                    if (isSentMsg) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Delivered", color = VirgoMuted, fontSize = 13.sp)
-                            Text(
-                                text = if (isDelivered) "Delivered ✓✓" else "Pending...",
-                                color = if (isDelivered) VirgoText else VirgoMuted,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Read", color = VirgoMuted, fontSize = 13.sp)
-                            Text(
-                                text = if (isRead) "Read ✓✓" else if (isDelivered) "Not read yet" else "Waiting...",
-                                color = if (isRead) VirgoReadBlue else VirgoMuted,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Status", color = VirgoMuted, fontSize = 13.sp)
-                            Text("Read ✓✓", color = VirgoReadBlue, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    if (info.isEdited) {
-                        Text("Edited", color = VirgoGold, fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { infoTarget = null }) {
-                    Text("Close", color = VirgoGold)
+    var lastInfoMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    if (infoTarget != null) lastInfoMessage = infoTarget
+
+    AnimatedVisibility(
+        visible = infoTarget != null,
+        enter = slideInHorizontally(initialOffsetX = { it }),
+        exit = slideOutHorizontally(targetOffsetX = { it })
+    ) {
+        val info = infoTarget ?: lastInfoMessage
+        if (info != null) {
+            BackHandler { infoTarget = null }
+            val formatInfoTime: (Long) -> String = { ts ->
+                val cal = Calendar.getInstance().apply { timeInMillis = ts }
+                val today = Calendar.getInstance()
+                val sameDay = cal.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+                    cal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
+                if (sameDay) {
+                    "Today, " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(ts))
+                } else {
+                    SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(ts))
                 }
             }
-        )
+            val isSentMsg = info.direction == "sent"
+            val isDelivered = info.status == "delivered" || info.status == "read"
+            val isRead = info.status == "read"
+
+            Scaffold(
+                containerColor = VirgoBg,
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = VirgoSurface),
+                        navigationIcon = {
+                            IconButton(onClick = { infoTarget = null }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = VirgoText)
+                            }
+                        },
+                        title = {
+                            Text("Message info", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                        }
+                    )
+                }
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .background(VirgoBg)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(VirgoSurfaceElevated.copy(alpha = 0.45f))
+                            .padding(horizontal = 14.dp, vertical = 18.dp)
+                    ) {
+                        MessageBubble(
+                            msg = info,
+                            peerTitle = peerTitle,
+                            mySenderId = mySenderId,
+                            isHighlighted = false,
+                            onReplyQuoteClick = {},
+                            onImageClick = {},
+                            onVideoClick = {},
+                            onViewOnceClick = {},
+                            onVotePoll = {},
+                            onDownloadClick = {},
+                            onSwipeReply = {},
+                            onSwipeInfo = {},
+                            onLongPress = {}
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Surface(
+                        color = VirgoSurface,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .border(0.7.dp, VirgoBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            if (isSentMsg) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "✓✓",
+                                        color = if (isRead) VirgoReadBlue else VirgoMuted,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("Read", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                    Text(
+                                        text = when {
+                                            isRead && info.readAt > 0L -> formatInfoTime(info.readAt)
+                                            isRead -> "Read"
+                                            else -> "—"
+                                        },
+                                        color = if (isRead) VirgoText else VirgoMuted,
+                                        fontSize = 13.5.sp
+                                    )
+                                }
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "✓✓",
+                                        color = if (isDelivered) VirgoText else VirgoMuted,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("Delivered", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                    Text(
+                                        text = when {
+                                            isDelivered && info.deliveredAt > 0L -> formatInfoTime(info.deliveredAt)
+                                            isDelivered -> formatInfoTime(info.timestamp)
+                                            else -> "Pending"
+                                        },
+                                        color = if (isDelivered) VirgoText else VirgoMuted,
+                                        fontSize = 13.5.sp
+                                    )
+                                }
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "✓",
+                                        color = VirgoMuted,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("Sent", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                    Text(formatInfoTime(info.timestamp), color = VirgoText, fontSize = 13.5.sp)
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("From", color = VirgoMuted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    Text(peerTitle, color = VirgoText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                }
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Received", color = VirgoMuted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    Text(formatInfoTime(info.timestamp), color = VirgoText, fontSize = 14.sp)
+                                }
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "✓✓",
+                                        color = VirgoReadBlue,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("Read", color = VirgoText, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    Text("Read", color = VirgoReadBlue, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                            if (info.isEdited) {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                Text(
+                                    "Edited",
+                                    color = VirgoGold,
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val vidUrl = videoPlaybackUrl

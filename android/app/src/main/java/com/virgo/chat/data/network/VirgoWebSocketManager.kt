@@ -678,13 +678,14 @@ class VirgoWebSocketManager(private val context: Context) {
             when (type) {
                 "heartbeat_ack", "app_version" -> return
                 "ack" -> if (msgId.isNotBlank()) db.messageDao().updateStatus(msgId, "sent")
-                "delivery_receipt" -> if (msgId.isNotBlank()) db.messageDao().updateStatus(msgId, "delivered")
+                "delivery_receipt" -> if (msgId.isNotBlank()) db.messageDao().markDelivered(msgId, System.currentTimeMillis())
                 "read_receipt" -> {
                     val payload = env.optJSONObject("payload")
+                    val now = System.currentTimeMillis()
                     if (payload?.optBoolean("all", false) == true && from.isNotBlank()) {
-                        db.messageDao().markAllSentRead(from)
+                        db.messageDao().markAllSentRead(from, now)
                     } else if (msgId.isNotBlank()) {
-                        db.messageDao().updateStatus(msgId, "read")
+                        db.messageDao().markRead(msgId, now)
                     }
                 }
                 "reaction" -> {

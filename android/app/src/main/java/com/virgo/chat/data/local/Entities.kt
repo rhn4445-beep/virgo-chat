@@ -21,7 +21,9 @@ data class MessageEntity(
     val replyToText: String = "",
     val replyToSender: String = "",
     val reactions: String = "", // comma-separated emojis e.g. "❤️,👍"
-    val isStarred: Boolean = false
+    val isStarred: Boolean = false,
+    val deliveredAt: Long = 0L,
+    val readAt: Long = 0L
 )
 
 @Entity(tableName = "contacts")

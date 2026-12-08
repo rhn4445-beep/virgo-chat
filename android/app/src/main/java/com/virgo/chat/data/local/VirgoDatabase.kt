@@ -24,6 +24,12 @@ interface MessageDao {
     @Query("UPDATE messages SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: String)
 
+    @Query("UPDATE messages SET status = 'delivered', deliveredAt = CASE WHEN deliveredAt = 0 THEN :ts ELSE deliveredAt END WHERE id = :id")
+    suspend fun markDelivered(id: String, ts: Long)
+
+    @Query("UPDATE messages SET status = 'read', deliveredAt = CASE WHEN deliveredAt = 0 THEN :ts ELSE deliveredAt END, readAt = CASE WHEN readAt = 0 THEN :ts ELSE readAt END WHERE id = :id")
+    suspend fun markRead(id: String, ts: Long)
+
     @Query("UPDATE messages SET reactions = :reactions WHERE id = :id")
     suspend fun updateReactions(id: String, reactions: String)
 
@@ -45,8 +51,8 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE chatWith = :chatWith AND timestamp < :cutoffTs")
     suspend fun purgeOlderThan(chatWith: String, cutoffTs: Long)
 
-    @Query("UPDATE messages SET status = 'read' WHERE chatWith = :chatWith AND direction = 'sent'")
-    suspend fun markAllSentRead(chatWith: String)
+    @Query("UPDATE messages SET status = 'read', deliveredAt = CASE WHEN deliveredAt = 0 THEN :ts ELSE deliveredAt END, readAt = CASE WHEN readAt = 0 THEN :ts ELSE readAt END WHERE chatWith = :chatWith AND direction = 'sent'")
+    suspend fun markAllSentRead(chatWith: String, ts: Long)
 
     @Query("SELECT * FROM messages WHERE direction = 'sent' AND status = 'pending' ORDER BY timestamp ASC")
     suspend fun getPendingOutbox(): List<MessageEntity>
@@ -99,7 +105,7 @@ interface CallLogDao {
 
 @Database(
     entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class VirgoDatabase : RoomDatabase() {
@@ -111,13 +117,20 @@ abstract class VirgoDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: VirgoDatabase? = null
 
+        private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN deliveredAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE messages ADD COLUMN readAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): VirgoDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     VirgoDatabase::class.java,
                     "virgo_native.db"
-                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_4_5).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }
     }
