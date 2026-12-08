@@ -573,6 +573,7 @@ fun ChatScreen(
                     }
                 }
 
+                if (!(showEmojiPicker && isImeVisible)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -737,6 +738,7 @@ fun ChatScreen(
                         }
                     }
                 }
+            }
             }
             if (showEmojiPicker) {
                 BackHandler { showEmojiPicker = false }
