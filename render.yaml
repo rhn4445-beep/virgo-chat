@@ -9,7 +9,7 @@ services:
     autoDeploy: true
     envVars:
       - key: KEEP_ALIVE_URL
-        value: https://virgo-chat.onrender.com
+        value: https://virgo-chat-n860.onrender.com
     disk:
       name: virgo-uploads
       mountPath: /app/uploads

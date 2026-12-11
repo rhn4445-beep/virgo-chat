@@ -20,8 +20,49 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object VirgoApiClient {
-    const val BASE_URL = "https://virgo-chat.onrender.com"
-    const val WS_BASE_URL = "wss://virgo-chat.onrender.com"
+    private const val DEFAULT_BASE_URL = "https://virgo-chat-n860.onrender.com"
+    private const val DEFAULT_WS_BASE_URL = "wss://virgo-chat-n860.onrender.com"
+    private const val REMOTE_CONFIG_URL = "https://raw.githubusercontent.com/rhn4445-beep/virgo-chat/main/server.json"
+
+    @Volatile var BASE_URL: String = DEFAULT_BASE_URL
+    @Volatile var WS_BASE_URL: String = DEFAULT_WS_BASE_URL
+
+    fun initServerEndpoint(context: Context) {
+        val prefs = context.getSharedPreferences("virgo_server_cfg", Context.MODE_PRIVATE)
+        val savedBase = prefs.getString("baseUrl", null)?.trim()?.trimEnd('/')
+        val savedWs = prefs.getString("wsUrl", null)?.trim()?.trimEnd('/')
+        if (!savedBase.isNullOrBlank() && savedBase.startsWith("https://")) {
+            BASE_URL = savedBase
+            WS_BASE_URL = if (!savedWs.isNullOrBlank() && savedWs.startsWith("wss://")) savedWs else savedBase.replaceFirst("https://", "wss://")
+        }
+    }
+
+    suspend fun refreshServerEndpoint(context: Context): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = httpClient.newBuilder()
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(3, TimeUnit.SECONDS)
+                .build()
+            val req = Request.Builder().url("$REMOTE_CONFIG_URL?t=${System.currentTimeMillis()}").get().build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@runCatching false
+                val obj = JSONObject(res.body?.string().orEmpty())
+                val nextBase = obj.optString("baseUrl", "").trim().trimEnd('/')
+                val nextWs = obj.optString("wsUrl", "").trim().trimEnd('/')
+                if (nextBase.startsWith("https://")) {
+                    val resolvedWs = if (nextWs.startsWith("wss://")) nextWs else nextBase.replaceFirst("https://", "wss://")
+                    BASE_URL = nextBase
+                    WS_BASE_URL = resolvedWs
+                    context.getSharedPreferences("virgo_server_cfg", Context.MODE_PRIVATE).edit()
+                        .putString("baseUrl", nextBase)
+                        .putString("wsUrl", resolvedWs)
+                        .apply()
+                    return@runCatching true
+                }
+                false
+            }
+        }.getOrDefault(false)
+    }
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)

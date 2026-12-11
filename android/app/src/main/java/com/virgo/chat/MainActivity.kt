@@ -134,6 +134,8 @@ class MainActivity : ComponentActivity() {
                     VirgoWebSocketManagerHolder.active = wsManager
                 }
                 LaunchedEffect(Unit) {
+                    VirgoApiClient.initServerEndpoint(this@MainActivity)
+                    VirgoApiClient.refreshServerEndpoint(this@MainActivity)
                     val serverVer = VirgoApiClient.getServerVersion()
                     if (!serverVer.isNullOrBlank() && isNewerVersion(serverVer, installedVer)) {
                         availableUpdateVer = serverVer
@@ -157,6 +159,8 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(myUserId, authToken) {
                     if (myUserId.isNotBlank()) {
+                        VirgoApiClient.initServerEndpoint(this@MainActivity)
+                        VirgoApiClient.refreshServerEndpoint(this@MainActivity)
                         wsManager.connect(myUserId, authToken)
                         // Stop legacy 24/7 foreground service so no permanent notification is shown
                         runCatching {
