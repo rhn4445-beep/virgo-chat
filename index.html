@@ -4381,7 +4381,7 @@
       </div>
 
       <div class="ota-version-tag">
-        <span class="ota-version-pill" id="ota-modal-version-text">Version v2.8.9</span>
+        <span class="ota-version-pill" id="ota-modal-version-text">Version v3.25.7</span>
         <span class="ota-ready-badge">✦ Ready to Update</span>
       </div>
 
@@ -4703,7 +4703,7 @@
                 <div class="row-icon-tile icon-gold">⚡</div>
                 <div>
                   <div class="row-title">Virgo Messenger</div>
-                  <div class="row-desc" id="lbl-drawer-version-sub">v2.8.9 (Instant OTA)</div>
+                  <div class="row-desc" id="lbl-drawer-version-sub">v3.25.7 (Instant OTA)</div>
                 </div>
               </div>
               <button type="button" class="btn-check-updates" onclick="manualCheckForUpdates()" title="Check for instant updates">
@@ -5852,9 +5852,9 @@
     // AUTOMATIC HOST SELECTION
     const isCapacitor = !!(window.Capacitor || window.AndroidNative);
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
-    const BACKEND_BASE = isLocalDev ? `http://${window.location.host}` : "https://virgo-chat.onrender.com";
+    const BACKEND_BASE = (!isCapacitor && window.location.origin && window.location.origin.startsWith("http")) ? window.location.origin : "https://virgo-chat-n860.onrender.com";
     
-    let activeClientVersion = "v2.15.0";
+    let activeClientVersion = "v3.25.7";
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
     let updateModalDismissed = false;
@@ -6154,7 +6154,7 @@
     setTimeout(pollForAppUpdates, 1500);
     setInterval(pollForAppUpdates, 30000);
 
-    const WS_BASE = isLocalDev ? `ws://${window.location.host}` : "wss://virgo-chat.onrender.com";
+    const WS_BASE = BACKEND_BASE.replace(/^http/, "ws");
 
     const SVG_ICONS = {
       clock: `<span class="status-check status-clock" title="Pending"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><polyline points="8 4 8 8 10.5 8"/></svg></span>`,
@@ -8740,7 +8740,7 @@
       if (handleEl) handleEl.innerText = `@${cleanUser}`;
 
       // Dynamic QR Code pointing to this user's direct connect link
-      const inviteUrl = `https://virgo-chat.onrender.com/?add=${encodeURIComponent(cleanUser)}`;
+      const inviteUrl = `${BACKEND_BASE}/?add=${encodeURIComponent(cleanUser)}`;
       if (qrEl) {
         qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(inviteUrl)}&color=f5c542&bgcolor=080e18&margin=1`;
       }
@@ -8749,7 +8749,7 @@
     function copyMyInviteLink() {
       const activeUser = myId || getPersistentAuthUser() || "celestial";
       const cleanUser = normalizeUserId(activeUser);
-      const inviteUrl = `https://virgo-chat.onrender.com/?add=${encodeURIComponent(cleanUser)}`;
+      const inviteUrl = `${BACKEND_BASE}/?add=${encodeURIComponent(cleanUser)}`;
       
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(inviteUrl).then(() => {
@@ -8765,7 +8765,7 @@
     function shareMyInvitePasscard() {
       const activeUser = myId || getPersistentAuthUser() || "celestial";
       const cleanUser = normalizeUserId(activeUser);
-      const inviteUrl = `https://virgo-chat.onrender.com/?add=${encodeURIComponent(cleanUser)}`;
+      const inviteUrl = `${BACKEND_BASE}/?add=${encodeURIComponent(cleanUser)}`;
 
       if (navigator.share) {
         navigator.share({
