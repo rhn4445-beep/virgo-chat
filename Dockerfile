@@ -23,7 +23,6 @@ COPY --from=builder /app/index.html .
 COPY --from=builder /app/manifest.json .
 COPY --from=builder /app/sw.js .
 COPY --from=builder /app/icon.png .
-COPY --from=builder /app/virgo.ap[k] .
 
 # Ensure uploads directory and /app are writable for non-root containers (e.g. Hugging Face Spaces)
 RUN mkdir -p uploads && chmod -R 777 /app

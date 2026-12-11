@@ -55,7 +55,7 @@ object InAppUpdater {
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 if (apkFile.exists()) apkFile.delete()
-                val url = "${VirgoApiClient.BASE_URL}/virgo.apk?t=${System.currentTimeMillis()}"
+                val url = "https://github.com/rhn4445-beep/virgo-chat/raw/main/virgo.apk?t=${System.currentTimeMillis()}"
                 val req = Request.Builder().url(url).get().build()
                 VirgoApiClient.httpClient.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) {
