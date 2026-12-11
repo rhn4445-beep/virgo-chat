@@ -2308,9 +2308,13 @@ func main() {
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		if r.URL.Path == "/virgo.apk" || r.URL.Path == "/download/apk" {
-			w.Header().Set("Content-Type", "application/vnd.android.package-archive")
-			w.Header().Set("Content-Disposition", "attachment; filename=\"virgo.apk\"")
-			http.ServeFile(w, r, "virgo.apk")
+			if _, err := os.Stat("virgo.apk"); err == nil {
+				w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+				w.Header().Set("Content-Disposition", "attachment; filename=\"virgo.apk\"")
+				http.ServeFile(w, r, "virgo.apk")
+			} else {
+				http.Redirect(w, r, "https://github.com/rhn4445-beep/virgo-chat/raw/main/virgo.apk", http.StatusFound)
+			}
 			return
 		}
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/sw.js" {
