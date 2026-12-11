@@ -3,8 +3,8 @@
   "short_name": "Virgo",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#111b21",
-  "theme_color": "#202c33",
+  "background_color": "#06090e",
+  "theme_color": "#06090e",
   "orientation": "portrait-primary",
   "icons": [
     {

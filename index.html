@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
@@ -47,9 +47,14 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
     
+    html, body {
+      overscroll-behavior: none;
+      -webkit-text-size-adjust: 100%;
+    }
     body {
       display: flex;
       height: 100vh;
+      height: 100dvh;
       background: radial-gradient(circle at 50% 0%, #111a29 0%, #06090e 75%);
       color: var(--text-main);
       overflow: hidden;
@@ -801,6 +806,7 @@
       background: var(--bg-void);
       position: relative;
       height: 100vh;
+      height: 100dvh;
       overflow: hidden;
     }
 
@@ -3064,7 +3070,24 @@
       body.in-chat #chat-area { display: flex; }
       #chat-back-btn { display: inline-flex; }
       .msg-bubble { max-width: 86%; }
-      #mobile-bottom-nav { display: flex; }
+      #mobile-bottom-nav {
+        display: flex;
+        height: calc(60px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .sidebar-header {
+        padding-top: calc(14px + env(safe-area-inset-top, 0px));
+      }
+      #chat-header {
+        height: calc(64px + env(safe-area-inset-top, 0px));
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+      .input-bar-container {
+        padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      }
+      #chat-msg-input, input, textarea, select {
+        font-size: 16px;
+      }
       body.in-chat #mobile-bottom-nav { display: none; }
       #fab-new-chat {
         position: fixed;
@@ -4490,7 +4513,7 @@
         </div>
       </div>
       <div class="sidebar-header-actions">
-        <a class="action-icon-btn" href="/virgo.apk" download="virgo.apk" title="Download Android App (APK)" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">
+        <a id="sidebar-apk-download-btn" class="action-icon-btn" href="/virgo.apk" download="virgo.apk" title="Download Android App (APK)" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">
           <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z"/></svg>
         </a>
         <button class="action-icon-btn" onclick="openNewChatModal()" title="Start New Chat">
@@ -5044,10 +5067,28 @@
         </svg>
         <span>End-to-End Encrypted</span>
       </div>
-      <a href="/virgo.apk" download="virgo.apk" style="margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:12px;border:1px solid rgba(245,197,66,0.45);background:rgba(245,197,66,0.10);color:var(--virgo-gold);font-size:13.5px;font-weight:600;text-decoration:none;">
+      <a id="auth-apk-download-btn" href="/virgo.apk" download="virgo.apk" style="margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:12px;border:1px solid rgba(245,197,66,0.45);background:rgba(245,197,66,0.10);color:var(--virgo-gold);font-size:13.5px;font-weight:600;text-decoration:none;">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z"/></svg>
         <span>Download Android App (APK)</span>
       </a>
+      <div id="ios-install-hint" style="display:none;margin-top:14px;padding:10px 14px;border-radius:12px;border:1px solid rgba(245,197,66,0.35);background:rgba(245,197,66,0.08);color:var(--virgo-gold);font-size:12.5px;line-height:1.45;text-align:center;">
+        On iPhone/iPad: tap <strong>Share (□↑)</strong> → <strong>Add to Home Screen</strong> to install the iOS App.
+      </div>
+      <script>
+        (function() {
+          var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          if (isIOS) {
+            var a1 = document.getElementById('auth-apk-download-btn');
+            var a2 = document.getElementById('sidebar-apk-download-btn');
+            if (a1) a1.style.display = 'none';
+            if (a2) a2.style.display = 'none';
+            if (!window.navigator.standalone) {
+              var hint = document.getElementById('ios-install-hint');
+              if (hint) hint.style.display = 'block';
+            }
+          }
+        })();
+      </script>
     </div>
   </div>
 
