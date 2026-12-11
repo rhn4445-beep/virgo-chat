@@ -4985,122 +4985,60 @@
       <button type="button" id="auth-close-btn" class="auth-close-btn" onclick="hideAuthPage()" style="position:absolute;top:16px;right:16px;background:none;border:none;color:var(--text-muted);cursor:pointer;padding:6px;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:color 0.15s;" title="Close" onmouseover="this.style.color='#f5c542'" onmouseout="this.style.color='var(--text-muted)'">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
       </button>
-      <div class="auth-brand" style="margin-bottom:20px;">
-        <div class="auth-logo-halo">
-          <img src="icon.png?v=celestial" alt="Virgo" class="auth-logo-img">
+      <div class="auth-brand" style="margin-bottom:22px;">
+        <div style="width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#f5c542,#c9961a);display:flex;align-items:center;justify-content:center;margin:0 auto 14px auto;box-shadow:0 8px 24px rgba(245,197,66,0.28);">
+          <span style="color:#0B141A;font-size:34px;font-weight:800;line-height:1;">✦</span>
         </div>
-        <h1 class="auth-brand-name" style="margin-bottom:4px;">Virgo Messenger</h1>
-        <p class="auth-brand-desc" style="margin:0;font-size:13px;color:var(--text-muted);">Celestial Speed &bull; End-to-End Encrypted</p>
+        <h1 class="auth-brand-name" style="margin-bottom:6px;letter-spacing:4px;font-weight:800;color:var(--virgo-gold);">VIRGO</h1>
+        <p class="auth-brand-desc" style="margin:0;font-size:13.5px;color:var(--text-muted);">Verify your mobile number to get started</p>
       </div>
 
-      <!-- AUTH TABS -->
-      <div class="auth-tabs" style="margin-bottom:20px;">
-        <button type="button" class="auth-tab-btn active" id="tab-btn-gmail" onclick="switchAuthTab('gmail')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
-          </svg>
-          <span>Email</span>
-        </button>
-        <button type="button" class="auth-tab-btn" id="tab-btn-phone" onclick="switchAuthTab('phone')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/>
-          </svg>
-          <span>Phone</span>
-        </button>
-        <button type="button" class="auth-tab-btn" id="tab-btn-custom" onclick="switchAuthTab('custom')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-          </svg>
-          <span>Username</span>
-        </button>
+      <div id="web-phone-auth-err" style="display:none;width:100%;border-radius:10px;padding:10px 14px;font-size:12.5px;line-height:1.4;text-align:center;margin-bottom:14px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;"></div>
+
+      <div id="web-phone-auth-box" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;">
+        <div class="pe_signin_button" data-client-id="11897989926807155147"></div>
+        <script src="https://www.phone.email/sign_in_button_v1.js" async></script>
       </div>
 
-      <!-- PANEL 1: EMAIL OTP -->
-      <div class="auth-panel" id="auth-panel-gmail">
-        <!-- STEP 1: Enter Email -->
-        <div id="otp-step-1" style="width:100%;display:flex;flex-direction:column;gap:14px;">
-          <div class="auth-input-wrap">
-            <svg class="auth-input-icon" viewBox="0 0 24 24" fill="var(--virgo-gold)">
-              <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
-            </svg>
-            <input type="email" id="auth-otp-email" class="auth-text-input" placeholder="Enter your email" onkeydown="if(event.key==='Enter')sendEmailOTP()">
-          </div>
+      <script>
+        (function() {
+          async function completeWebPhoneAuth(userJsonUrl) {
+            const errBox = document.getElementById("web-phone-auth-err");
+            if (errBox) { errBox.style.display = "none"; errBox.textContent = ""; }
+            try {
+              const res = await fetch("/api/auth/phone-email-json", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ user_json_url: userJsonUrl })
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.ok || !data.userId) {
+                throw new Error(data.error || "Phone verification failed");
+              }
+              setPersistentAuth(data.userId, data.token || "");
+              hideAuthPage();
+              initAuthenticatedSession(data.userId);
+            } catch (e) {
+              if (errBox) {
+                errBox.textContent = e.message || "Phone verification failed";
+                errBox.style.display = "block";
+              }
+            }
+          }
+          window.phoneEmailListener = function(userObj) {
+            if (userObj && userObj.user_json_url) {
+              completeWebPhoneAuth(userObj.user_json_url);
+            }
+          };
+          window.addEventListener("message", function(e) {
+            if (e && e.data && e.data.flag_phone == "1" && e.data.user_json_url) {
+              completeWebPhoneAuth(e.data.user_json_url);
+            }
+          });
+        })();
+      </script>
 
-          <button type="button" id="btn-send-otp" class="auth-submit-btn" onclick="sendEmailOTP()">
-            <span>Send Verification Code</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 13h11.86l-5.43 5.43 1.42 1.42L21.14 12l-8.29-8.29-1.42 1.42L16.86 11H5v2z"/></svg>
-          </button>
-        </div>
-
-        <!-- STEP 2: Enter 6-digit Code -->
-        <div id="otp-step-2" style="width:100%;display:none;flex-direction:column;gap:14px;">
-          <div style="text-align:center;">
-            <div style="font-size:15px;font-weight:600;color:#fff;">Enter Verification Code</div>
-            <div style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">Sent to <span id="otp-target-display" style="color:var(--virgo-gold);font-weight:600;"></span></div>
-          </div>
-
-          <div class="auth-input-wrap">
-            <input type="text" id="auth-otp-code" class="auth-text-input" placeholder="• • • • • •" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" style="letter-spacing:10px;font-size:22px;text-align:center;font-weight:700;" onkeydown="if(event.key==='Enter')verifyEmailOTP()">
-          </div>
-
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px;font-size:12px;">
-            <span id="otp-timer-text" style="color:var(--text-muted);">Resend in <b id="otp-countdown" style="color:var(--virgo-gold);">30</b>s</span>
-            <button type="button" id="btn-resend-otp" onclick="resendEmailOTP()" style="display:none;background:none;border:none;color:var(--virgo-gold);cursor:pointer;font-weight:600;font-size:12px;padding:0;">Resend Code</button>
-            <button type="button" onclick="backToEmailStep()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:12px;padding:0;text-decoration:underline;">← Change Email</button>
-          </div>
-
-          <button type="button" id="btn-verify-otp" class="auth-submit-btn" onclick="verifyEmailOTP()">
-            <span>Verify &amp; Enter Virgo</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-          </button>
-        </div>
-
-        <!-- Notification / Error Box -->
-        <div id="otp-status-msg" style="display:none;width:100%;border-radius:10px;padding:10px 14px;font-size:12px;line-height:1.4;text-align:center;margin-top:6px;"></div>
-      </div>
-
-      <!-- PANEL 2: PHONE NUMBER -->
-      <div class="auth-panel" id="auth-panel-phone" style="display:none;">
-        <div style="display:flex;gap:8px;width:100%;">
-          <select id="auth-country-select" class="auth-select-country">
-            <option value="+91" selected>🇮🇳 +91</option>
-            <option value="+1">🇺🇸 +1</option>
-            <option value="+44">🇬🇧 +44</option>
-            <option value="+971">🇦🇪 +971</option>
-            <option value="+61">🇦🇺 +61</option>
-            <option value="+49">🇩🇪 +49</option>
-            <option value="+33">🇫🇷 +33</option>
-            <option value="+81">🇯🇵 +81</option>
-            <option value="">Other</option>
-          </select>
-          <div class="auth-input-wrap" style="flex:1;">
-            <svg class="auth-input-icon" viewBox="0 0 24 24" fill="var(--virgo-gold)">
-              <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
-            </svg>
-            <input type="tel" id="auth-inp-phone" class="auth-text-input" placeholder="Phone number" onkeydown="if(event.key==='Enter')submitAuthPhone()">
-          </div>
-        </div>
-        <button type="button" class="auth-submit-btn" onclick="submitAuthPhone()">
-          <span>Sign In with Phone</span>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 13h11.86l-5.43 5.43 1.42 1.42L21.14 12l-8.29-8.29-1.42 1.42L16.86 11H5v2z"/></svg>
-        </button>
-      </div>
-
-      <!-- PANEL 3: USERNAME / ID -->
-      <div class="auth-panel" id="auth-panel-custom" style="display:none;">
-        <div class="auth-input-wrap">
-          <svg class="auth-input-icon" viewBox="0 0 24 24" fill="var(--virgo-gold)">
-            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-          </svg>
-          <input type="text" id="auth-inp-custom" class="auth-text-input" placeholder="Enter username or ID" onkeydown="if(event.key==='Enter')submitAuthCustom()">
-        </div>
-        <button type="button" class="auth-submit-btn" onclick="submitAuthCustom()">
-          <span>Enter Virgo</span>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 13h11.86l-5.43 5.43 1.42 1.42L21.14 12l-8.29-8.29-1.42 1.42L16.86 11H5v2z"/></svg>
-        </button>
-      </div>
-
-      <div class="auth-security-badge" style="margin-top:16px;">
+      <div class="auth-security-badge" style="margin-top:18px;">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="var(--virgo-gold)">
           <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/>
         </svg>
