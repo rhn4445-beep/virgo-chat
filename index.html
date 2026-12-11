@@ -4426,7 +4426,7 @@
         </button>
         <div class="ota-secondary-row">
           <button class="btn-ota-later" onclick="dismissUpdateModal()">Remind Me Later</button>
-          <a href="https://virgo-chat.onrender.com/virgo.apk" target="_blank" class="link-ota-apk" title="Download standalone APK file">Download APK File</a>
+          <a href="/virgo.apk" download="virgo.apk" class="link-ota-apk" title="Download standalone APK file">Download APK File</a>
         </div>
       </div>
 
@@ -4490,6 +4490,9 @@
         </div>
       </div>
       <div class="sidebar-header-actions">
+        <a class="action-icon-btn" href="/virgo.apk" download="virgo.apk" title="Download Android App (APK)" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">
+          <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z"/></svg>
+        </a>
         <button class="action-icon-btn" onclick="openNewChatModal()" title="Start New Chat">
           <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
         </button>
@@ -5103,6 +5106,10 @@
         </svg>
         <span>End-to-End Encrypted</span>
       </div>
+      <a href="/virgo.apk" download="virgo.apk" style="margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:12px;border:1px solid rgba(245,197,66,0.45);background:rgba(245,197,66,0.10);color:var(--virgo-gold);font-size:13.5px;font-weight:600;text-decoration:none;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z"/></svg>
+        <span>Download Android App (APK)</span>
+      </a>
     </div>
   </div>
 
