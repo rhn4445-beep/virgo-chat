@@ -1,6 +1,7 @@
 package com.virgo.chat
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -121,6 +122,13 @@ class MainActivity : ComponentActivity() {
                 var savedLockPin by remember { mutableStateOf(prefs.getString("chatLockPin", "") ?: "") }
                 var selectedPeer by remember { mutableStateOf<String?>(null) }
                 var availableUpdateVer by remember { mutableStateOf<String?>(null) }
+                var showFullScreenPermDialog by remember {
+                    mutableStateOf(
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                            (getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == false) &&
+                            !prefs.getBoolean("dismissed_fsi_prompt", false)
+                    )
+                }
                 var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
 
                 LaunchedEffect(contactsReloadTrigger, myUserId) {
@@ -404,6 +412,51 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                }
+
+                if (showFullScreenPermDialog) {
+                    AlertDialog(
+                        containerColor = VirgoSurface,
+                        onDismissRequest = {
+                            prefs.edit().putBoolean("dismissed_fsi_prompt", true).apply()
+                            showFullScreenPermDialog = false
+                        },
+                        title = { Text("Allow Full-Screen Calls", color = VirgoGold, fontWeight = FontWeight.Bold) },
+                        text = {
+                            Text(
+                                "Enable \"Full screen notifications\" for Virgo so incoming calls show Answer / Decline and the caller name even when your phone is locked or closed.",
+                                color = VirgoText
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    showFullScreenPermDialog = false
+                                    runCatching {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                            startActivity(
+                                                Intent(
+                                                    android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                                    Uri.parse("package:$packageName")
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = VirgoGoldDim, contentColor = androidx.compose.ui.graphics.Color(0xFF0B141A))
+                            ) {
+                                Text("Open Settings", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                prefs.edit().putBoolean("dismissed_fsi_prompt", true).apply()
+                                showFullScreenPermDialog = false
+                            }) {
+                                Text("Later", color = VirgoMuted)
+                            }
+                        }
+                    )
                 }
 
                 val newVer = availableUpdateVer
