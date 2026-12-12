@@ -1626,7 +1626,7 @@ func (h *Hub) storePendingMessage(msgID, from, to string, raw []byte) {
 	go h.sendFCMPushForEnvelope(cleanTo, cleanFrom, msgID, raw)
 
 	rawStr := string(raw)
-	if !strings.Contains(rawStr, `"type":"chat"`) && !strings.Contains(rawStr, `"type":"media"`) {
+	if !strings.Contains(rawStr, `"type":"chat"`) && !strings.Contains(rawStr, `"type":"media"`) && !strings.Contains(rawStr, `"type":"call_request"`) {
 		return
 	}
 

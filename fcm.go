@@ -170,11 +170,17 @@ func (h *Hub) sendFCMPushForEnvelope(targetUser, fromUser, msgID string, raw []b
 		targetUser, normID, "91"+normID, "+91"+normID,
 	).Scan(&fcmToken)
 	if err != nil || strings.TrimSpace(fcmToken) == "" {
+		fcmMu.Lock()
+		lastPushInfo = fmt.Sprintf("NO_TOKEN for target=%s (norm=%s, type=%s) at %s", targetUser, normID, env.Type, time.Now().Format(time.RFC3339))
+		fcmMu.Unlock()
 		return
 	}
 
 	accessToken, projectID, err := getFCMAccessToken()
 	if err != nil {
+		fcmMu.Lock()
+		lastPushInfo = fmt.Sprintf("TOKEN_ERR for target=%s: %v", targetUser, err)
+		fcmMu.Unlock()
 		return
 	}
 
@@ -347,6 +353,16 @@ func handleFCMStatus(db *sql.DB, w http.ResponseWriter, r *http.Request) {
 	_, projectID, err := getFCMAccessToken()
 	var count int
 	_ = db.QueryRow(`SELECT COUNT(*) FROM fcm_tokens;`).Scan(&count)
+	var users []string
+	if rows, qErr := db.Query(`SELECT user_id FROM fcm_tokens ORDER BY updated_at DESC LIMIT 20;`); qErr == nil {
+		for rows.Next() {
+			var u string
+			if rows.Scan(&u) == nil {
+				users = append(users, u)
+			}
+		}
+		rows.Close()
+	}
 	errStr := ""
 	if err != nil {
 		errStr = err.Error()
@@ -358,6 +374,7 @@ func handleFCMStatus(db *sql.DB, w http.ResponseWriter, r *http.Request) {
 		"configured":      err == nil,
 		"projectId":       projectID,
 		"registeredCount": count,
+		"registeredUsers": users,
 		"lastPush":        lp,
 		"error":           errStr,
 	})
