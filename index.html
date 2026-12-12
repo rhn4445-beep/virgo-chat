@@ -4492,15 +4492,6 @@
   <!-- SIDEBAR PANEL -->
   <div id="sidebar">
     
-    <!-- NOTIFICATION PERMISSION PROMPT -->
-    <div id="notif-perm-prompt" style="display:none;background:rgba(245,197,66,0.12);border:1px solid var(--virgo-gold);border-radius:12px;margin:10px 14px;padding:10px 14px;display:none;align-items:center;justify-content:space-between;gap:10px;">
-      <div style="font-size:12px;color:#fff;line-height:1.4;">
-        <strong style="color:var(--virgo-gold-bright);">Enable Notifications</strong>
-        <div style="color:var(--text-muted);font-size:11px;">Receive alerts when app is closed.</div>
-      </div>
-      <button onclick="requestNotificationPermissionFromUser()" style="background:linear-gradient(135deg,var(--virgo-gold-bright),var(--virgo-gold));border:none;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:700;color:#06090e;cursor:pointer;flex-shrink:0;">Turn On</button>
-    </div>
-
     <div class="sidebar-header">
       <div class="sidebar-title-wrap">
         <img class="mobile-logo-img" src="icon.png?v=celestial" alt="Virgo" title="Virgo" style="cursor:default;">
@@ -4526,6 +4517,15 @@
           <svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
         </button>
       </div>
+    </div>
+
+    <!-- NOTIFICATION PERMISSION PROMPT -->
+    <div id="notif-perm-prompt" style="display:none;background:rgba(245,197,66,0.12);border:1px solid var(--virgo-gold);border-radius:12px;margin:4px 14px 8px;padding:10px 14px;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:25;">
+      <div style="font-size:12px;color:#fff;line-height:1.4;">
+        <strong style="color:var(--virgo-gold-bright);">Enable Notifications</strong>
+        <div style="color:var(--text-muted);font-size:11px;">Receive alerts when app is closed.</div>
+      </div>
+      <button type="button" onclick="requestNotificationPermissionFromUser()" style="background:linear-gradient(135deg,var(--virgo-gold-bright),var(--virgo-gold));border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:700;color:#06090e;cursor:pointer;flex-shrink:0;">Turn On</button>
     </div>
 
     <!-- SEARCH -->
@@ -14705,15 +14705,30 @@
         hideNotificationPermissionPrompt();
         return;
       }
-      if ("Notification" in window) {
-        try {
-          const perm = await Notification.requestPermission();
-          if (perm === "granted") {
-            hideNotificationPermissionPrompt();
-            triggerDeviceNotification("Virgo", "✅ Notifications active!");
-            await subscribeToPushNotifications();
-          }
-        } catch(e) {}
+      var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!("Notification" in window)) {
+        if (isIOS) {
+          alert("On iPhone/iPad, tap Share (□↑) → Add to Home Screen first, then open Virgo from your Home Screen icon to enable notifications.");
+        } else {
+          alert("Notifications are not supported in this browser.");
+        }
+        return;
+      }
+      if (Notification.permission === "denied") {
+        alert("Notifications are blocked. Open iPhone Settings → Notifications → Virgo and allow notifications.");
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") {
+          hideNotificationPermissionPrompt();
+          triggerDeviceNotification("Virgo", "✅ Notifications active!");
+          await subscribeToPushNotifications();
+        } else if (perm === "denied") {
+          alert("Notifications were denied. Enable them in Settings → Notifications → Virgo.");
+        }
+      } catch(e) {
+        alert("Could not request notifications: " + (e.message || e));
       }
     }
 
@@ -14761,7 +14776,7 @@
     }
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js?v=' + Date.now()).then(r => r.update());
+      navigator.serviceWorker.register('/sw.js').then(r => r.update()).catch(() => {});
     }
 
     // Auto-login after entire script is loaded and all variables/functions are initialized
