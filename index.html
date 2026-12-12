@@ -3066,10 +3066,11 @@
 
     /* RESPONSIVE (MOBILE) */
     @media (max-width: 768px) {
+      body { position: fixed; inset: 0; width: 100%; height: 100%; }
       #desktop-nav-rail { display: none; }
-      #sidebar { width: 100%; border-right: none; }
+      #sidebar { width: 100%; height: 100%; border-right: none; }
       .mobile-logo-img { display: block; }
-      #chat-area { display: none; width: 100%; }
+      #chat-area { display: none; width: 100%; height: 100%; }
       body.in-chat #sidebar { display: none; }
       body.in-chat #chat-area { display: flex; }
       #chat-back-btn { display: inline-flex; }
