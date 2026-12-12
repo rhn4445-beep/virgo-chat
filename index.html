@@ -5129,8 +5129,17 @@
       <div class="friend-tab-content active" id="tab-content-search">
         <div class="search-input-wrapper">
           <svg class="search-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-          <input id="inp-new-chat-target" type="text" placeholder="Enter username, email (e.g. alice@gmail.com), or phone..." class="friend-search-input" oninput="onFriendSearchInput(this.value)" onkeydown="if(event.key==='Enter')confirmNewChat()">
+          <input id="inp-new-chat-target" type="text" placeholder="Search contact name, phone, or username..." class="friend-search-input" oninput="onFriendSearchInput(this.value)" onkeydown="if(event.key==='Enter')confirmNewChat()">
         </div>
+
+        <input type="file" id="vcf-contact-import-input" accept=".vcf,text/vcard,text/x-vcard" style="display:none;" onchange="handleVcfImport(event)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;margin-bottom:6px;">
+          <button type="button" onclick="document.getElementById('vcf-contact-import-input').click()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:10px;border:1px solid rgba(245,197,66,0.35);background:rgba(245,197,66,0.08);color:var(--virgo-gold);font-size:12.5px;font-weight:600;cursor:pointer;">
+            <span>📒</span>
+            <span id="vcf-import-btn-label">Import iPhone Contacts (.vcf)</span>
+          </button>
+        </div>
+        <div id="vcf-contact-results" style="display:none;max-height:200px;overflow-y:auto;margin-bottom:10px;border:1px solid var(--border-subtle);border-radius:12px;background:rgba(12,18,29,0.7);"></div>
 
         <!-- LIVE FRIEND PREVIEW CARD -->
         <div id="friend-search-preview" class="friend-preview-card" style="display:none;">
@@ -8727,11 +8736,121 @@
     let qrCameraMediaStream = null;
     let lastPreviewUserId = null;
 
+    function getImportedContacts() {
+      try {
+        return JSON.parse(localStorage.getItem("virgo_imported_contacts") || "[]") || [];
+      } catch(e) { return []; }
+    }
+
+    function updateVcfButtonLabel() {
+      const lbl = document.getElementById("vcf-import-btn-label");
+      const list = getImportedContacts();
+      if (lbl) {
+        lbl.textContent = list.length > 0
+          ? `Contacts Imported (${list.length}) — Update .vcf`
+          : "Import iPhone Contacts (.vcf)";
+      }
+    }
+
+    function renderVcfContactResults(query) {
+      const box = document.getElementById("vcf-contact-results");
+      if (!box) return;
+      const list = getImportedContacts();
+      if (!list.length) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+      const q = (query || "").toLowerCase().trim();
+      const matches = q
+        ? list.filter(c => c.name.toLowerCase().includes(q) || c.phone.includes(q) || c.norm.includes(q))
+        : list.slice(0, 30);
+
+      if (!matches.length) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+
+      box.innerHTML = "";
+      matches.slice(0, 40).forEach(c => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.06);cursor:pointer;";
+        row.onclick = () => {
+          try {
+            const pKey = `virgo_profile_${c.norm}`;
+            if (!localStorage.getItem(pKey)) {
+              localStorage.setItem(pKey, JSON.stringify({ displayName: c.name, about: "", avatarUrl: "" }));
+            }
+          } catch(e) {}
+          closeNewChatModal();
+          selectContact(c.norm);
+        };
+        const left = document.createElement("div");
+        const nameEl = document.createElement("div");
+        nameEl.style.cssText = "font-size:13.5px;font-weight:600;color:#fff;";
+        nameEl.textContent = c.name;
+        const phoneEl = document.createElement("div");
+        phoneEl.style.cssText = "font-size:11.5px;color:var(--text-muted);";
+        phoneEl.textContent = c.phone;
+        left.appendChild(nameEl);
+        left.appendChild(phoneEl);
+        const badge = document.createElement("span");
+        badge.style.cssText = "font-size:11.5px;color:var(--virgo-gold);font-weight:600;";
+        badge.textContent = "Chat →";
+        row.appendChild(left);
+        row.appendChild(badge);
+        box.appendChild(row);
+      });
+      box.style.display = "block";
+    }
+
+    function handleVcfImport(event) {
+      const file = event.target && event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const text = String(e.target.result || "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "");
+        const cards = text.split(/BEGIN:VCARD/i);
+        const byNorm = new Map();
+        for (const card of cards) {
+          if (!/END:VCARD/i.test(card)) continue;
+          const fnMatch = card.match(/^FN(?:;[^:]*)?:(.*)$/im);
+          const nMatch = card.match(/^N(?:;[^:]*)?:(.*)$/im);
+          let name = fnMatch ? fnMatch[1].trim() : "";
+          if (!name && nMatch) {
+            name = nMatch[1].split(";").filter(Boolean).reverse().join(" ").trim();
+          }
+          if (!name) continue;
+          const telMatches = card.matchAll(/^TEL(?:;[^:]*)?:(.*)$/gim);
+          for (const tm of telMatches) {
+            const rawTel = (tm[1] || "").trim();
+            const norm = normalizeUserId(rawTel);
+            if (norm && norm.length >= 7 && !byNorm.has(norm)) {
+              byNorm.set(norm, { name, phone: rawTel, norm });
+            }
+          }
+        }
+        const imported = Array.from(byNorm.values()).sort((a, b) => a.name.localeCompare(b.name));
+        try {
+          localStorage.setItem("virgo_imported_contacts", JSON.stringify(imported));
+        } catch(err) {}
+        updateVcfButtonLabel();
+        const inp = document.getElementById("inp-new-chat-target");
+        renderVcfContactResults(inp ? inp.value : "");
+        showToast(`Imported ${imported.length} contacts!`);
+        event.target.value = "";
+      };
+      reader.readAsText(file);
+    }
+
     function openNewChatModal() {
       const m = document.getElementById("new-chat-dialog");
       if (m) {
         m.style.display = "flex";
         switchFriendTab('search');
+        updateVcfButtonLabel();
+        renderVcfContactResults("");
         setTimeout(() => {
           const inp = document.getElementById("inp-new-chat-target");
           if (inp) { inp.value = ""; inp.focus(); }
@@ -8821,6 +8940,7 @@
 
     async function onFriendSearchInput(val) {
       clearTimeout(friendSearchDebounceTimer);
+      renderVcfContactResults(val);
       const previewCard = document.getElementById("friend-search-preview");
       const clean = (val || "").trim().toLowerCase();
 
