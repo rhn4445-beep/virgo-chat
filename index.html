@@ -4948,6 +4948,12 @@
           </div>
           <span>View Once</span>
         </div>
+        <div class="attach-item" onclick="openGifPickerModal()">
+          <div class="attach-icon-badge" style="background:linear-gradient(135deg,#ec4899,#db2777);">
+            <span style="font-size:12px; font-weight:800; color:#fff;">GIF</span>
+          </div>
+          <span>GIF Search</span>
+        </div>
       </div>
 
       <!-- FLOATING INPUT CAPSULE BAR -->
@@ -5414,11 +5420,66 @@
           <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
           <span>Export Chat History Backup (.json)</span>
         </button>
+        <button class="btn-storage-action" onclick="document.getElementById('backup-restore-input').click()">
+          <svg viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+          <span>Restore Chat History Backup (.json)</span>
+        </button>
+        <input type="file" id="backup-restore-input" accept=".json,application/json" style="display:none;" onchange="VirgoStorage.importBackup(event)">
         <button class="btn-storage-action danger" onclick="confirmClearMediaCache()">
           <svg viewBox="0 0 24 24"><path d="M15 4V3H9v1H4v2h1v13c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V6h1V4h-5zm2 15H7V6h10v13zM9 8h2v9H9zm4 0h2v9h-2z"/></svg>
           <span>Clear Media Cache (Frees Disk Space)</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- GIF PICKER MODAL -->
+  <div class="virgo-modal" id="gif-picker-modal" style="display:none;align-items:center;justify-content:center;z-index:10050;">
+    <div class="virgo-dialog" style="max-width:440px;width:94%;padding:18px;max-height:84vh;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--virgo-gold-bright);">GIF Search</h3>
+        <button onclick="closeGifPickerModal()" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="gif-search-input" placeholder="Search GIFs (e.g. happy, dance)..." onkeydown="if(event.key==='Enter')loadWebGifs(this.value)" style="flex:1;background:var(--bg-card);border:1px solid var(--border-starlight);color:#fff;padding:9px 12px;border-radius:12px;font-size:13px;outline:none;">
+        <button onclick="loadWebGifs(document.getElementById('gif-search-input').value)" style="background:var(--virgo-gold-bright);color:#000;border:none;border-radius:12px;padding:0 14px;font-weight:700;cursor:pointer;">Go</button>
+      </div>
+      <div id="gif-quick-chips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
+        <button onclick="loadWebGifs('trending')" class="chip-btn" style="padding:4px 10px;border-radius:14px;border:1px solid var(--border-starlight);background:var(--bg-card);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap;">Trending</button>
+        <button onclick="loadWebGifs('happy')" class="chip-btn" style="padding:4px 10px;border-radius:14px;border:1px solid var(--border-starlight);background:var(--bg-card);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap;">Happy</button>
+        <button onclick="loadWebGifs('love')" class="chip-btn" style="padding:4px 10px;border-radius:14px;border:1px solid var(--border-starlight);background:var(--bg-card);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap;">Love</button>
+        <button onclick="loadWebGifs('laugh')" class="chip-btn" style="padding:4px 10px;border-radius:14px;border:1px solid var(--border-starlight);background:var(--bg-card);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap;">Laugh</button>
+        <button onclick="loadWebGifs('fire')" class="chip-btn" style="padding:4px 10px;border-radius:14px;border:1px solid var(--border-starlight);background:var(--bg-card);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap;">Fire</button>
+        <button onclick="loadWebGifs('clap')" class="chip-btn" style="padding:4px 10px;border-radius:14px;border:1px solid var(--border-starlight);background:var(--bg-card);color:#fff;font-size:12px;cursor:pointer;white-space:nowrap;">Clap</button>
+      </div>
+      <div id="gif-grid-container" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;overflow-y:auto;min-height:240px;max-height:48vh;"></div>
+    </div>
+  </div>
+
+  <!-- PHOTO EDITOR MODAL -->
+  <div class="virgo-modal" id="photo-editor-modal" style="display:none;flex-direction:column;justify-content:space-between;background:#000;z-index:10060;padding:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <button onclick="closePhotoEditorModal()" style="background:rgba(255,255,255,0.14);color:#fff;border:none;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer;">✕</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="photoEditorCropCycle()" id="pe-btn-crop" style="background:rgba(255,255,255,0.14);color:#fff;border:none;border-radius:20px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;">Crop: Original</button>
+        <button onclick="photoEditorRotate()" style="background:rgba(255,255,255,0.14);color:#fff;border:none;border-radius:20px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;">↻ Rotate</button>
+        <button onclick="photoEditorToggleDraw()" id="pe-btn-draw" style="background:rgba(255,255,255,0.14);color:#fff;border:none;border-radius:20px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;">✎ Draw</button>
+        <button onclick="photoEditorUndo()" style="background:rgba(255,255,255,0.14);color:#fff;border:none;border-radius:20px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;">↶ Undo</button>
+        <button onclick="photoEditorAddText()" style="background:rgba(255,255,255,0.14);color:#fff;border:none;border-radius:20px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;">T Text</button>
+      </div>
+    </div>
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:10px 0;">
+      <canvas id="photo-editor-canvas" style="max-width:100%;max-height:100%;border-radius:10px;touch-action:none;"></canvas>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div id="pe-color-palette" style="display:flex;gap:8px;">
+        <span onclick="photoEditorSetColor('#f5c542')" style="width:24px;height:24px;border-radius:50%;background:#f5c542;border:2px solid #fff;cursor:pointer;"></span>
+        <span onclick="photoEditorSetColor('#ffffff')" style="width:24px;height:24px;border-radius:50%;background:#ffffff;border:2px solid #888;cursor:pointer;"></span>
+        <span onclick="photoEditorSetColor('#ef4444')" style="width:24px;height:24px;border-radius:50%;background:#ef4444;border:2px solid #888;cursor:pointer;"></span>
+        <span onclick="photoEditorSetColor('#3b82f6')" style="width:24px;height:24px;border-radius:50%;background:#3b82f6;border:2px solid #888;cursor:pointer;"></span>
+        <span onclick="photoEditorSetColor('#22c55e')" style="width:24px;height:24px;border-radius:50%;background:#22c55e;border:2px solid #888;cursor:pointer;"></span>
+      </div>
+      <button onclick="photoEditorSend()" style="background:var(--virgo-gold-bright);color:#000;border:none;border-radius:24px;padding:10px 22px;font-weight:700;font-size:14px;cursor:pointer;">Send ➤</button>
     </div>
   </div>
 
@@ -8495,6 +8556,30 @@
         } catch (e) {
           alert("Backup error: " + e.message);
         }
+      },
+
+      async importBackup(event) {
+        try {
+          const file = event.target.files && event.target.files[0];
+          event.target.value = "";
+          if (!file) return;
+          const text = await file.text();
+          const data = JSON.parse(text);
+          const msgs = Array.isArray(data.messages) ? data.messages : [];
+          const database = await getDB();
+          if (!database) return;
+          const tx = database.transaction("messages", "readwrite");
+          const store = tx.objectStore("messages");
+          for (const m of msgs) {
+            if (m && m.id) store.put(m);
+          }
+          tx.oncomplete = () => {
+            alert(`Restored ${msgs.length} messages! Reloading chats...`);
+            location.reload();
+          };
+        } catch (e) {
+          alert("Restore failed: " + e.message);
+        }
       }
     };
 
@@ -10986,22 +11071,25 @@
         { urls: "stun:stun.relay.metered.ca:80" },
         {
           urls: "turn:openrelay.metered.ca:80",
-          username: "openrelay",
-          credential: "openrelay"
+          username: "openrelayproject",
+          credential: "openrelayproject"
         },
         {
           urls: "turn:openrelay.metered.ca:443",
-          username: "openrelay",
-          credential: "openrelay"
+          username: "openrelayproject",
+          credential: "openrelayproject"
         },
         {
           urls: "turn:openrelay.metered.ca:443?transport=tcp",
-          username: "openrelay",
-          credential: "openrelay"
+          username: "openrelayproject",
+          credential: "openrelayproject"
         }
       ],
       iceCandidatePoolSize: 10
     };
+    fetch(`${BACKEND_BASE}/api/ice`).then(r => r.ok ? r.json() : null).then(d => {
+      if (d && Array.isArray(d.iceServers) && d.iceServers.length) RTC_CONFIG.iceServers = d.iceServers;
+    }).catch(() => {});
 
     function getCallAudioContext() {
       if (!callAudioCtx) {
@@ -14631,10 +14719,194 @@
     async function handleFileUpload(event) {
       const file = event.target.files[0];
       if (file && activeChatId) {
-        await uploadAndSendMediaFile(file, activeChatId);
+        if (file.type && file.type.startsWith("image/") && !file.type.includes("gif")) {
+          openPhotoEditorModal(file);
+        } else {
+          await uploadAndSendMediaFile(file, activeChatId);
+        }
       }
       event.target.value = "";
     }
+
+    // === GIF PICKER ===
+    function openGifPickerModal() {
+      const menu = document.getElementById("attachment-popup-menu");
+      if (menu) menu.style.display = "none";
+      const modal = document.getElementById("gif-picker-modal");
+      if (modal) modal.style.display = "flex";
+      loadWebGifs("trending");
+    }
+    function closeGifPickerModal() {
+      const modal = document.getElementById("gif-picker-modal");
+      if (modal) modal.style.display = "none";
+    }
+    async function loadWebGifs(query) {
+      const grid = document.getElementById("gif-grid-container");
+      if (!grid) return;
+      grid.innerHTML = '<div style="grid-column:span 3;text-align:center;color:var(--virgo-gold-bright);padding:32px;">Loading GIFs...</div>';
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/gifs?q=${encodeURIComponent((query || "trending").trim())}`);
+        const data = await res.json();
+        const gifs = Array.isArray(data.gifs) ? data.gifs : [];
+        if (!gifs.length) {
+          grid.innerHTML = '<div style="grid-column:span 3;text-align:center;color:var(--text-muted);padding:32px;">No GIFs found.</div>';
+          return;
+        }
+        grid.innerHTML = "";
+        gifs.forEach(url => {
+          const img = document.createElement("img");
+          img.src = url;
+          img.loading = "lazy";
+          img.style.cssText = "width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;cursor:pointer;background:var(--bg-card);";
+          img.onclick = async () => {
+            if (!activeChatId) return;
+            try {
+              const r = await fetch(url);
+              const blob = await r.blob();
+              const file = new File([blob], `gif_${Date.now()}.gif`, { type: "image/gif" });
+              closeGifPickerModal();
+              await uploadAndSendMediaFile(file, activeChatId);
+            } catch (e) {
+              alert("Failed to send GIF: " + e.message);
+            }
+          };
+          grid.appendChild(img);
+        });
+      } catch (e) {
+        grid.innerHTML = '<div style="grid-column:span 3;text-align:center;color:#ef4444;padding:32px;">Error loading GIFs</div>';
+      }
+    }
+
+    // === PHOTO EDITOR ===
+    let peImg = null, peRot = 0, peCrop = 0, peDraw = false, peColor = "#f5c542", peStrokes = [], peActiveStroke = null, peText = "";
+    function openPhotoEditorModal(file) {
+      peRot = 0; peCrop = 0; peDraw = false; peStrokes = []; peActiveStroke = null; peText = "";
+      document.getElementById("pe-btn-crop").textContent = "Crop: Original";
+      document.getElementById("pe-btn-draw").style.background = "rgba(255,255,255,0.14)";
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          peImg = img;
+          document.getElementById("photo-editor-modal").style.display = "flex";
+          renderPhotoEditorCanvas();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+    function closePhotoEditorModal() {
+      document.getElementById("photo-editor-modal").style.display = "none";
+      peImg = null;
+    }
+    function photoEditorCropCycle() {
+      peCrop = (peCrop + 1) % 3;
+      document.getElementById("pe-btn-crop").textContent = peCrop === 1 ? "Crop: 1:1" : peCrop === 2 ? "Crop: 4:5" : "Crop: Original";
+      renderPhotoEditorCanvas();
+    }
+    function photoEditorRotate() { peRot = (peRot + 90) % 360; renderPhotoEditorCanvas(); }
+    function photoEditorToggleDraw() {
+      peDraw = !peDraw;
+      document.getElementById("pe-btn-draw").style.background = peDraw ? "var(--virgo-gold-bright)" : "rgba(255,255,255,0.14)";
+      document.getElementById("pe-btn-draw").style.color = peDraw ? "#000" : "#fff";
+    }
+    function photoEditorSetColor(c) { peColor = c; }
+    function photoEditorUndo() { peStrokes.pop(); renderPhotoEditorCanvas(); }
+    function photoEditorAddText() {
+      const t = prompt("Enter text overlay (leave blank to clear):", peText);
+      if (t !== null) { peText = t.trim(); renderPhotoEditorCanvas(); }
+    }
+    function renderPhotoEditorCanvas() {
+      const canvas = document.getElementById("photo-editor-canvas");
+      if (!canvas || !peImg) return;
+      const ctx = canvas.getContext("2d");
+      const swap = peRot === 90 || peRot === 270;
+      let w = swap ? peImg.height : peImg.width;
+      let h = swap ? peImg.width : peImg.height;
+      const maxD = 1280;
+      const scale = Math.min(1, maxD / Math.max(w, h));
+      w = Math.round(w * scale); h = Math.round(h * scale);
+      let cw = w, ch = h;
+      if (peCrop === 1) { cw = ch = Math.min(w, h); }
+      else if (peCrop === 2) { const r = 4 / 5; if (w / h > r) cw = Math.round(h * r); else ch = Math.round(w / r); }
+      canvas.width = cw; canvas.height = ch;
+      ctx.save();
+      ctx.translate(cw / 2, ch / 2);
+      ctx.rotate((peRot * Math.PI) / 180);
+      ctx.drawImage(peImg, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(4, cw * 0.008);
+      for (const s of peStrokes) {
+        if (s.pts.length < 2) continue;
+        ctx.strokeStyle = s.color;
+        ctx.beginPath();
+        ctx.moveTo(s.pts[0].x * cw, s.pts[0].y * ch);
+        for (let i = 1; i < s.pts.length; i++) ctx.lineTo(s.pts[i].x * cw, s.pts[i].y * ch);
+        ctx.stroke();
+      }
+      if (peText) {
+        ctx.font = `bold ${Math.max(24, Math.round(cw * 0.06))}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 8;
+        ctx.fillStyle = peColor;
+        ctx.fillText(peText, cw / 2, ch * 0.85);
+      }
+    }
+    (function initPhotoEditorPointer() {
+      const c = document.getElementById("photo-editor-canvas");
+      if (!c) return;
+      const getPos = (e) => {
+        const rect = c.getBoundingClientRect();
+        const pt = e.touches ? e.touches[0] : e;
+        return { x: (pt.clientX - rect.left) / rect.width, y: (pt.clientY - rect.top) / rect.height };
+      };
+      const start = (e) => { if (!peDraw) return; e.preventDefault(); peActiveStroke = { color: peColor, pts: [getPos(e)] }; peStrokes.push(peActiveStroke); };
+      const move = (e) => { if (!peDraw || !peActiveStroke) return; e.preventDefault(); peActiveStroke.pts.push(getPos(e)); renderPhotoEditorCanvas(); };
+      const end = () => { peActiveStroke = null; };
+      c.addEventListener("pointerdown", start); c.addEventListener("pointermove", move); window.addEventListener("pointerup", end);
+    })();
+    function photoEditorSend() {
+      const canvas = document.getElementById("photo-editor-canvas");
+      if (!canvas || !activeChatId) return;
+      canvas.toBlob(async (blob) => {
+        if (!blob) return;
+        const f = new File([blob], `edited_${Date.now()}.jpg`, { type: "image/jpeg" });
+        closePhotoEditorModal();
+        await uploadAndSendMediaFile(f, activeChatId);
+      }, "image/jpeg", 0.9);
+    }
+
+    // === CALL HUD 5-SECOND AUTO-HIDE ===
+    (function initCallHudAutoHide() {
+      const modal = document.getElementById("active-call-modal");
+      if (!modal) return;
+      let timer = null;
+      const showAndSchedule = () => {
+        const top = modal.querySelector(".call-top-hud");
+        const dock = modal.querySelector(".call-bottom-dock");
+        if (top) top.style.opacity = "1";
+        if (dock) dock.style.opacity = "1";
+        clearTimeout(timer);
+        if (typeof currentCall !== "undefined" && currentCall && currentCall.type === "video") {
+          timer = setTimeout(() => {
+            if (top) top.style.opacity = "0";
+            if (dock) dock.style.opacity = "0";
+          }, 5000);
+        }
+      };
+      modal.addEventListener("click", (e) => {
+        if (e.target.closest("button")) { showAndSchedule(); return; }
+        const top = modal.querySelector(".call-top-hud");
+        const dock = modal.querySelector(".call-bottom-dock");
+        const hidden = top && top.style.opacity === "0";
+        if (hidden) { showAndSchedule(); }
+        else if (typeof currentCall !== "undefined" && currentCall && currentCall.type === "video") {
+          clearTimeout(timer);
+          if (top) top.style.opacity = "0";
+          if (dock) dock.style.opacity = "0";
+        }
+      });
+    })();
 
     // AUDIO RECORDING WITH LOCAL MEDIA VAULT
     async function startAudioRecording() {
