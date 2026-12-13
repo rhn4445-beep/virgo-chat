@@ -97,13 +97,26 @@ fun PhotoEditorDialog(
     LaunchedEffect(imageUri) {
         baseBitmap = withContext(Dispatchers.IO) {
             runCatching {
+                val exifRot = context.contentResolver.openInputStream(imageUri)?.use { exifIn ->
+                    val exif = android.media.ExifInterface(exifIn)
+                    when (exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
                 context.contentResolver.openInputStream(imageUri)?.use { input ->
                     val raw = BitmapFactory.decodeStream(input) ?: return@use null
-                    val maxDim = 1600
-                    if (raw.width > maxDim || raw.height > maxDim) {
-                        val scale = min(maxDim.toFloat() / raw.width, maxDim.toFloat() / raw.height)
-                        Bitmap.createScaledBitmap(raw, (raw.width * scale).roundToInt(), (raw.height * scale).roundToInt(), true)
+                    val oriented = if (exifRot != 0f) {
+                        val m = Matrix().apply { postRotate(exifRot) }
+                        Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
                     } else raw
+                    val maxDim = 1600
+                    if (oriented.width > maxDim || oriented.height > maxDim) {
+                        val scale = min(maxDim.toFloat() / oriented.width, maxDim.toFloat() / oriented.height)
+                        Bitmap.createScaledBitmap(oriented, (oriented.width * scale).roundToInt(), (oriented.height * scale).roundToInt(), true)
+                    } else oriented
                 }
             }.getOrNull()
         }

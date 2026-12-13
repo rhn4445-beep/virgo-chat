@@ -219,12 +219,7 @@ class VirgoWebRTCClient(
         runCatching { screenCapturer?.stopCapture() }
         runCatching { screenCapturer?.dispose() }
         screenCapturer = null
-        val vs = videoSource ?: return
-        val sh = surfaceHelper ?: return
-        runCatching {
-            videoCapturer?.initialize(sh, context.applicationContext, vs.capturerObserver)
-            videoCapturer?.startCapture(640, 480, 24)
-        }
+        runCatching { videoCapturer?.startCapture(640, 480, 24) }
     }
 
     fun release() {
