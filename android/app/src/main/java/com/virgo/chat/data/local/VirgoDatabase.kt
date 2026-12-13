@@ -57,6 +57,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE direction = 'sent' AND status = 'pending' ORDER BY timestamp ASC")
     suspend fun getPendingOutbox(): List<MessageEntity>
 
+    @Query("SELECT * FROM messages ORDER BY timestamp ASC")
+    suspend fun getAllMessagesOnce(): List<MessageEntity>
+
     @Query("DELETE FROM messages WHERE chatWith = :chatWith")
     suspend fun deleteChat(chatWith: String)
 }
@@ -65,6 +68,9 @@ interface MessageDao {
 interface ContactDao {
     @Query("SELECT * FROM contacts ORDER BY isPinned DESC, lastMessageTime DESC, userId ASC")
     fun observeAll(): Flow<List<ContactEntity>>
+
+    @Query("SELECT * FROM contacts")
+    suspend fun getAllContactsOnce(): List<ContactEntity>
 
     @Query("SELECT * FROM contacts WHERE userId = :userId LIMIT 1")
     suspend fun getById(userId: String): ContactEntity?
@@ -110,6 +116,9 @@ interface CallLogDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(log: CallLogEntity)
+
+    @Query("SELECT * FROM call_logs ORDER BY timestamp DESC")
+    suspend fun getAllCallLogsOnce(): List<CallLogEntity>
 }
 
 @Database(

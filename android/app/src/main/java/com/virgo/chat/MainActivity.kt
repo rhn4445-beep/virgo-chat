@@ -267,6 +267,14 @@ class MainActivity : ComponentActivity() {
                                     selectedPeer = groupId
                                 }
                             },
+                            onSendBroadcast = { msg, members ->
+                                lifecycleScope.launch {
+                                    members.forEach { m ->
+                                        wsManager.sendTextMessage(m, msg, null)
+                                    }
+                                    Toast.makeText(this@MainActivity, "Broadcast sent to ${members.size} contacts", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             onReplyToStatus = { peerId, statusPreview, replyText ->
                                 lifecycleScope.launch {
                                     if (db.contactDao().getById(peerId) == null) {

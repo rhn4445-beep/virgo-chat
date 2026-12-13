@@ -93,6 +93,7 @@ fun ChatsListScreen(
     onOpenChat: (String) -> Unit,
     onStartNewChat: (String) -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
+    onSendBroadcast: (String, List<String>) -> Unit = { _, _ -> },
     onReplyToStatus: (String, String, String) -> Unit,
     onTogglePin: (ContactEntity) -> Unit,
     onToggleArchive: (ContactEntity) -> Unit,
@@ -867,10 +868,11 @@ fun ChatsListScreen(
     }
 
     if (showNewChatDialog) {
-        var isGroupMode by remember { mutableStateOf(false) }
+        var newChatMode by remember { mutableIntStateOf(0) } // 0 = Direct, 1 = Group, 2 = Broadcast
+        val isMultiSelect = newChatMode != 0
         val selectedMembers = remember { mutableStateListOf<String>() }
-        val matchingDeviceContacts = remember(deviceContacts, newPeerInput, isGroupMode) {
-            if (newPeerInput.isBlank() || isGroupMode) deviceContacts.take(30)
+        val matchingDeviceContacts = remember(deviceContacts, newPeerInput, isMultiSelect) {
+            if (newPeerInput.isBlank() || isMultiSelect) deviceContacts.take(30)
             else deviceContacts.filter {
                 it.name.contains(newPeerInput, ignoreCase = true) ||
                     it.phoneE164.contains(newPeerInput, ignoreCase = true)
@@ -879,24 +881,43 @@ fun ChatsListScreen(
         AlertDialog(
             containerColor = VirgoSurface,
             onDismissRequest = { showNewChatDialog = false },
-            title = { Text(if (isGroupMode) "Create Group Chat" else "Start New Chat", color = VirgoText, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    when (newChatMode) {
+                        1 -> "Create Group Chat"
+                        2 -> "Send Broadcast"
+                        else -> "Start New Chat"
+                    },
+                    color = VirgoText,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !isGroupMode, onClick = { isGroupMode = false }, label = { Text("Direct Chat") })
-                        FilterChip(selected = isGroupMode, onClick = { isGroupMode = true }, label = { Text("Group Chat") })
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = newChatMode == 0, onClick = { newChatMode = 0 }, label = { Text("Direct") })
+                        FilterChip(selected = newChatMode == 1, onClick = { newChatMode = 1 }, label = { Text("Group") })
+                        FilterChip(selected = newChatMode == 2, onClick = { newChatMode = 2 }, label = { Text("Broadcast") })
                     }
                     OutlinedTextField(
                         value = newPeerInput,
                         onValueChange = { newPeerInput = it },
-                        label = { Text(if (isGroupMode) "Group Subject (${selectedMembers.size} selected)" else "Search name or enter +91...") },
-                        singleLine = true,
+                        label = {
+                            Text(
+                                when (newChatMode) {
+                                    1 -> "Group Subject (${selectedMembers.size} selected)"
+                                    2 -> "Broadcast Message (${selectedMembers.size} selected)"
+                                    else -> "Search name or enter +91..."
+                                }
+                            )
+                        },
+                        singleLine = newChatMode != 2,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (matchingDeviceContacts.isNotEmpty()) {
                         Text(
-                            if (isGroupMode) "Select Group Members" else "Phone Contacts",
+                            if (isMultiSelect) "Select Recipients" else "Phone Contacts",
                             color = VirgoGold,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -908,7 +929,7 @@ fun ChatsListScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            if (isGroupMode) {
+                                            if (isMultiSelect) {
                                                 if (checked) selectedMembers.remove(dc.phoneE164)
                                                 else selectedMembers.add(dc.phoneE164)
                                             } else {
@@ -920,7 +941,7 @@ fun ChatsListScreen(
                                         .padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (isGroupMode) {
+                                    if (isMultiSelect) {
                                         Checkbox(
                                             checked = checked,
                                             onCheckedChange = {
@@ -949,16 +970,27 @@ fun ChatsListScreen(
                         if (raw.isNotBlank()) {
                             showNewChatDialog = false
                             newPeerInput = ""
-                            if (isGroupMode) {
-                                onCreateGroup(raw, selectedMembers.toList())
-                            } else {
-                                val lower = raw.lowercase()
-                                val target = if (lower.all { it.isDigit() || it == '+' || it == ' ' }) DeviceContactsHelper.formatE164(lower) else lower
-                                onStartNewChat(target)
+                            when (newChatMode) {
+                                1 -> onCreateGroup(raw, selectedMembers.toList())
+                                2 -> onSendBroadcast(raw, selectedMembers.toList())
+                                else -> {
+                                    val lower = raw.lowercase()
+                                    val target = if (lower.all { it.isDigit() || it == '+' || it == ' ' }) DeviceContactsHelper.formatE164(lower) else lower
+                                    onStartNewChat(target)
+                                }
                             }
                         }
                     }
-                ) { Text(if (isGroupMode) "Create Group" else "Start Chat", fontWeight = FontWeight.Bold) }
+                ) {
+                    Text(
+                        when (newChatMode) {
+                            1 -> "Create Group"
+                            2 -> "Send Broadcast"
+                            else -> "Start Chat"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showNewChatDialog = false }) { Text("Cancel", color = VirgoMuted) }

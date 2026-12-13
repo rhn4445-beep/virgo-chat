@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,6 +69,29 @@ class VirgoCallActivity : ComponentActivity() {
     private var callId: String = ""
     private var callType: String = "audio"
     private var isConnectedState by mutableStateOf(false)
+    private var inPipMode by mutableStateOf(false)
+
+    private fun enterPipIfSupported() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val params = android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(android.util.Rational(9, 16))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        enterPipIfSupported()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPipMode = isInPictureInPictureMode
+    }
 
     private val permLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -245,14 +269,31 @@ class VirgoCallActivity : ComponentActivity() {
                             Text(peerId, color = VirgoMuted, fontSize = 13.sp)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = statusText,
-                            color = if (isConnectedState) VirgoOnlineGreen else VirgoGold,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        if (!inPipMode) {
+                            Text(
+                                text = statusText,
+                                color = if (isConnectedState) VirgoOnlineGreen else VirgoGold,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
 
+                    if (accepted && !inPipMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        IconButton(
+                            onClick = { enterPipIfSupported() },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(top = 42.dp, start = 16.dp)
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(VirgoSurface.copy(alpha = 0.78f))
+                        ) {
+                            Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Picture in Picture", tint = VirgoText)
+                        }
+                    }
+
+                    if (!inPipMode) {
                     Surface(
                         color = VirgoSurface.copy(alpha = 0.92f),
                         shape = RoundedCornerShape(36.dp),
@@ -347,6 +388,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speaker", tint = if (speaker) VirgoBg else VirgoText)
                             }
                         }
+                    }
                     }
                     }
                 }
