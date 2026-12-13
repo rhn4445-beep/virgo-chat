@@ -18,10 +18,14 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import com.virgo.chat.util.DeviceContactsHelper
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -178,11 +182,12 @@ class VirgoCallActivity : ComponentActivity() {
                     }
                 }
 
+                var localDragX by remember { mutableFloatStateOf(0f) }
+                var localDragY by remember { mutableFloatStateOf(0f) }
+
                 VirgoGlassBackdrop {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .systemBarsPadding()
+                    modifier = if (inPipMode) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding()
                 ) {
                     if (callType == "video") {
                         AndroidView(
@@ -195,26 +200,38 @@ class VirgoCallActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxSize()
                         )
-                        AndroidView(
-                            factory = { ctx ->
-                                SurfaceViewRenderer(ctx).apply {
-                                    setMirror(true)
-                                    setZOrderMediaOverlay(true)
-                                    localRenderer = this
-                                    rtcClient?.let {
-                                        init(it.eglContext, null)
-                                        it.localVideoTrack?.addSink(this)
+                        if (!inPipMode) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    SurfaceViewRenderer(ctx).apply {
+                                        setMirror(true)
+                                        setZOrderMediaOverlay(true)
+                                        localRenderer = this
+                                        rtcClient?.let {
+                                            init(it.eglContext, null)
+                                            it.localVideoTrack?.addSink(this)
+                                        }
                                     }
-                                }
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(16.dp)
-                                .size(110.dp, 155.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                        )
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset { IntOffset(localDragX.roundToInt(), localDragY.roundToInt()) }
+                                    .padding(16.dp)
+                                    .size(110.dp, 155.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(1.5.dp, VirgoGold.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                    .pointerInput(Unit) {
+                                        detectDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            localDragX += dragAmount.x
+                                            localDragY += dragAmount.y
+                                        }
+                                    }
+                            )
+                        }
                     }
 
+                    if (!inPipMode) {
                     Column(
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 44.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -269,12 +286,20 @@ class VirgoCallActivity : ComponentActivity() {
                             Text(peerId, color = VirgoMuted, fontSize = 13.sp)
                         }
                         Spacer(Modifier.height(8.dp))
-                        if (!inPipMode) {
+                        Text(
+                            text = statusText,
+                            color = if (isConnectedState) VirgoOnlineGreen else VirgoGold,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    } else if (callType != "video") {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = statusText,
-                                color = if (isConnectedState) VirgoOnlineGreen else VirgoGold,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
+                                text = displayPeerName.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                                color = VirgoGold,
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
