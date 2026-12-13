@@ -103,6 +103,26 @@ class VirgoWebSocketManager(private val context: Context) {
         })
     }
 
+    fun ensureConnectedAndSync(userId: String, token: String) {
+        val cleanId = userId.trim().lowercase()
+        if (cleanId.isBlank()) return
+        val ws = webSocket
+        if (ws == null || _connectionState.value != "Connected" || currentUserId != cleanId) {
+            connect(cleanId, token)
+            return
+        }
+        val sent = runCatching {
+            ws.send(JSONObject().apply {
+                put("type", "fetch_offline")
+                put("from", cleanId)
+            }.toString())
+        }.getOrDefault(false)
+        if (!sent) {
+            _connectionState.value = "Disconnected"
+            connect(cleanId, token)
+        }
+    }
+
     fun disconnect() {
         currentUserId = ""
         reconnectJob?.cancel()

@@ -587,8 +587,12 @@ class MainActivity : ComponentActivity() {
         VirgoForegroundService.isActivityInForeground = true
         val prefs = getSharedPreferences("virgo_native_auth", MODE_PRIVATE)
         val uid = prefs.getString("userId", "").orEmpty()
-        if (uid.isNotBlank() && prefs.getBoolean("privacy_last_seen", true)) {
-            lifecycleScope.launch { VirgoApiClient.setPresence(uid, true) }
+        val tok = prefs.getString("token", "").orEmpty()
+        if (uid.isNotBlank()) {
+            wsManager.ensureConnectedAndSync(uid, tok)
+            if (prefs.getBoolean("privacy_last_seen", true)) {
+                lifecycleScope.launch { VirgoApiClient.setPresence(uid, true) }
+            }
         }
     }
 
