@@ -51,7 +51,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.28.5"
+var serverBuildTime = "v3.28.6"
 
 func saveUserSessionToken(db *sql.DB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
@@ -2378,6 +2378,50 @@ func main() {
 	http.HandleFunc("/api/fcm/unregister", func(w http.ResponseWriter, r *http.Request) {
 		handleFCMUnregister(db, w, r)
 	})
+	http.HandleFunc("/api/messages/pull", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		userId := normalizeUserID(r.URL.Query().Get("userId"))
+		if userId == "" {
+			http.Error(w, "userId required", http.StatusBadRequest)
+			return
+		}
+		clientTag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("client")))
+		tagCol := "delivered_web"
+		if clientTag == "android" {
+			tagCol = "delivered_android"
+		}
+		query := fmt.Sprintf(`SELECT id, payload FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ? OR recipient_id = ? OR recipient_id = ?) AND COALESCE(%s, 0) = 0 ORDER BY timestamp ASC;`, tagCol)
+		hub.mutex.Lock()
+		rows, err := db.Query(query, userId, normalizeUserID(userId), "+91"+userId, "91"+userId)
+		var ids []string
+		var payloads []string
+		if err == nil {
+			for rows.Next() {
+				var id, payload string
+				if rows.Scan(&id, &payload) == nil {
+					ids = append(ids, id)
+					payloads = append(payloads, payload)
+				}
+			}
+			rows.Close()
+			for _, id := range ids {
+				db.Exec(fmt.Sprintf(`UPDATE pending_messages SET %s = 1 WHERE id = ?;`, tagCol), id)
+				db.Exec(`DELETE FROM pending_messages WHERE id = ? AND COALESCE(delivered_android, 0) = 1 AND COALESCE(delivered_web, 0) = 1;`, id)
+			}
+		}
+		hub.mutex.Unlock()
+		if payloads == nil {
+			payloads = []string{}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"messages": payloads})
+	})
+
 	http.HandleFunc("/api/fcm/status", func(w http.ResponseWriter, r *http.Request) {
 		handleFCMStatus(db, w, r)
 	})

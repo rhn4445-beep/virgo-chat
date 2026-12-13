@@ -68,7 +68,7 @@ class VirgoWebSocketManager(private val context: Context) {
             if (token.isNotBlank()) "&token=${Uri.encode(token)}" else ""
 
         val req = Request.Builder().url(url).build()
-        webSocket = VirgoApiClient.httpClient.newWebSocket(req, object : WebSocketListener() {
+        webSocket = VirgoApiClient.wsHttpClient.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 _connectionState.value = "Connected"
                 Log.d("VirgoWS", "Connected as $cleanId")
@@ -81,7 +81,10 @@ class VirgoWebSocketManager(private val context: Context) {
                 }
                 pendingSignalPackets.clear()
                 startHeartbeat(ws)
-                scope.launch { flushPendingOutbox() }
+                scope.launch {
+                    flushPendingOutbox()
+                    pullPendingMessagesHttp(cleanId, token)
+                }
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
@@ -120,6 +123,24 @@ class VirgoWebSocketManager(private val context: Context) {
         if (!sent) {
             _connectionState.value = "Disconnected"
             connect(cleanId, token)
+        } else {
+            scope.launch { pullPendingMessagesHttp(cleanId, token) }
+        }
+    }
+
+    private suspend fun pullPendingMessagesHttp(userId: String, token: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val url = "${VirgoApiClient.BASE_URL}/api/messages/pull?userId=${Uri.encode(userId)}&client=android" +
+                if (token.isNotBlank()) "&token=${Uri.encode(token)}" else ""
+            val req = Request.Builder().url(url).get().build()
+            VirgoApiClient.httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@use
+                val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("messages") ?: return@use
+                for (i in 0 until arr.length()) {
+                    val raw = arr.optString(i)
+                    if (raw.isNotBlank()) handleIncomingJson(raw)
+                }
+            }
         }
     }
 

@@ -70,6 +70,13 @@ object VirgoApiClient {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    val wsHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
     data class AuthResult(val ok: Boolean, val userId: String = "", val token: String = "", val error: String = "")
