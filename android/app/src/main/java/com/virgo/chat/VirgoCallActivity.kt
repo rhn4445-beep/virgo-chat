@@ -105,6 +105,7 @@ class VirgoCallActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         activeInstance = this
 
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -112,8 +113,7 @@ class VirgoCallActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
 
@@ -208,9 +208,9 @@ class VirgoCallActivity : ComponentActivity() {
                         AndroidView(
                             factory = { ctx ->
                                 SurfaceViewRenderer(ctx).apply {
+                                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
                                     setMirror(true)
                                     setZOrderMediaOverlay(true)
-                                    clipToOutline = true
                                     localRenderer = this
                                     rtcClient?.let {
                                         init(it.eglContext, null)
@@ -218,22 +218,11 @@ class VirgoCallActivity : ComponentActivity() {
                                     }
                                 }
                             },
-                            update = { view ->
-                                view.outlineProvider = object : android.view.ViewOutlineProvider() {
-                                    override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
-                                        val r = (if (inPipMode) 8f else 16f) * v.resources.displayMetrics.density
-                                        outline.setRoundRect(0, 0, v.width, v.height, r)
-                                    }
-                                }
-                                view.clipToOutline = true
-                            },
                             modifier = if (inPipMode) {
                                 Modifier
                                     .align(selfCorner)
                                     .padding(6.dp)
                                     .size(42.dp, 58.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(1.dp, VirgoGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                             } else {
                                 Modifier
                                     .align(selfCorner)
@@ -245,8 +234,6 @@ class VirgoCallActivity : ComponentActivity() {
                                         bottom = if (isBottomCorner) 114.dp else 16.dp
                                     )
                                     .size(110.dp, 155.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .border(1.5.dp, VirgoGold.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                                     .pointerInput(selfCorner, boxW, boxH) {
                                         detectDragGestures(
                                             onDragEnd = {
@@ -283,9 +270,8 @@ class VirgoCallActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Surface(
-                            color = VirgoSurfaceElevated.copy(alpha = 0.85f),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.border(1.dp, VirgoBorder, RoundedCornerShape(20.dp))
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(20.dp)
                         ) {
                             Text(
                                 text = if (callType == "video") "✦ VIRGO VIDEO CALL" else "✦ VIRGO VOICE CALL",
@@ -350,29 +336,14 @@ class VirgoCallActivity : ComponentActivity() {
                         }
                     }
 
-                    if (accepted && !inPipMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        IconButton(
-                            onClick = { enterPipIfSupported() },
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(top = 42.dp, start = 16.dp)
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(VirgoSurface.copy(alpha = 0.78f))
-                        ) {
-                            Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Picture in Picture", tint = VirgoText)
-                        }
-                    }
-
                     if (!inPipMode) {
                     Surface(
-                        color = VirgoSurface.copy(alpha = 0.92f),
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(36.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 20.dp, vertical = 28.dp)
                             .fillMaxWidth()
-                            .border(1.dp, VirgoBorder, RoundedCornerShape(36.dp))
                     ) {
                         Row(
                             modifier = Modifier
@@ -416,7 +387,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(CircleShape)
-                                    .background(if (muted) VirgoGold else VirgoSurfaceElevated)
+                                    .background(if (muted) VirgoGold else Color.Black.copy(alpha = 0.32f))
                             ) {
                                 Icon(
                                     imageVector = if (muted) Icons.Default.MicOff else Icons.Default.Mic,
@@ -427,7 +398,7 @@ class VirgoCallActivity : ComponentActivity() {
                             if (callType == "video") {
                                 IconButton(
                                     onClick = { rtcClient?.switchCamera() },
-                                    modifier = Modifier.size(54.dp).clip(CircleShape).background(VirgoSurfaceElevated)
+                                    modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))
                                 ) {
                                     Icon(Icons.Default.Cameraswitch, contentDescription = "Switch Camera", tint = VirgoText)
                                 }
@@ -454,7 +425,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(CircleShape)
-                                    .background(if (speaker) VirgoGold else VirgoSurfaceElevated)
+                                    .background(if (speaker) VirgoGold else Color.Black.copy(alpha = 0.32f))
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speaker", tint = if (speaker) VirgoBg else VirgoText)
                             }
