@@ -49,7 +49,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.26.4"
+var serverBuildTime = "v3.26.5"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))

@@ -448,6 +448,7 @@ class MainActivity : ComponentActivity() {
                         confirmButton = {
                             Button(
                                 onClick = {
+                                    prefs.edit().putBoolean("dismissed_fsi_prompt", true).apply()
                                     showFullScreenPermDialog = false
                                     runCatching {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
