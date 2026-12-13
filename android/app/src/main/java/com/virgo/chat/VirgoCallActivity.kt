@@ -184,11 +184,14 @@ class VirgoCallActivity : ComponentActivity() {
 
                 var localDragX by remember { mutableFloatStateOf(0f) }
                 var localDragY by remember { mutableFloatStateOf(0f) }
+                var selfCorner by remember { mutableStateOf(Alignment.TopEnd) }
 
                 VirgoGlassBackdrop {
-                Box(
+                BoxWithConstraints(
                     modifier = if (inPipMode) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding()
                 ) {
+                    val boxW = constraints.maxWidth.toFloat()
+                    val boxH = constraints.maxHeight.toFloat()
                     if (callType == "video") {
                         AndroidView(
                             factory = { ctx ->
@@ -200,11 +203,14 @@ class VirgoCallActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxSize()
                         )
+                        val isBottomCorner = selfCorner == Alignment.BottomStart || selfCorner == Alignment.BottomEnd
+                        val isStartCorner = selfCorner == Alignment.TopStart || selfCorner == Alignment.BottomStart
                         AndroidView(
                             factory = { ctx ->
                                 SurfaceViewRenderer(ctx).apply {
                                     setMirror(true)
                                     setZOrderMediaOverlay(true)
+                                    clipToOutline = true
                                     localRenderer = this
                                     rtcClient?.let {
                                         init(it.eglContext, null)
@@ -212,23 +218,56 @@ class VirgoCallActivity : ComponentActivity() {
                                     }
                                 }
                             },
+                            update = { view ->
+                                view.outlineProvider = object : android.view.ViewOutlineProvider() {
+                                    override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
+                                        val r = (if (inPipMode) 8f else 16f) * v.resources.displayMetrics.density
+                                        outline.setRoundRect(0, 0, v.width, v.height, r)
+                                    }
+                                }
+                                view.clipToOutline = true
+                            },
                             modifier = if (inPipMode) {
                                 Modifier
-                                    .align(Alignment.TopEnd)
+                                    .align(selfCorner)
                                     .padding(6.dp)
                                     .size(42.dp, 58.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(1.dp, VirgoGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                             } else {
                                 Modifier
-                                    .align(Alignment.TopEnd)
+                                    .align(selfCorner)
                                     .offset { IntOffset(localDragX.roundToInt(), localDragY.roundToInt()) }
-                                    .padding(16.dp)
+                                    .padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 16.dp,
+                                        bottom = if (isBottomCorner) 114.dp else 16.dp
+                                    )
                                     .size(110.dp, 155.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .border(1.5.dp, VirgoGold.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                                    .pointerInput(Unit) {
-                                        detectDragGestures { change, dragAmount ->
+                                    .border(1.5.dp, VirgoGold.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                    .pointerInput(selfCorner, boxW, boxH) {
+                                        detectDragGestures(
+                                            onDragEnd = {
+                                                val centerX = (if (isStartCorner) size.width / 2f else boxW - size.width / 2f) + localDragX
+                                                val centerY = (if (!isBottomCorner) size.height / 2f else boxH - size.height / 2f) + localDragY
+                                                val snapStart = centerX < boxW / 2f
+                                                val snapTop = centerY < boxH / 2f
+                                                selfCorner = when {
+                                                    snapTop && snapStart -> Alignment.TopStart
+                                                    snapTop && !snapStart -> Alignment.TopEnd
+                                                    !snapTop && snapStart -> Alignment.BottomStart
+                                                    else -> Alignment.BottomEnd
+                                                }
+                                                localDragX = 0f
+                                                localDragY = 0f
+                                            },
+                                            onDragCancel = {
+                                                localDragX = 0f
+                                                localDragY = 0f
+                                            }
+                                        ) { change, dragAmount ->
                                             change.consume()
                                             localDragX += dragAmount.x
                                             localDragY += dragAmount.y
