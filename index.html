@@ -4413,7 +4413,7 @@
       </div>
 
       <div class="ota-version-tag">
-        <span class="ota-version-pill" id="ota-modal-version-text">Version v3.28.2</span>
+        <span class="ota-version-pill" id="ota-modal-version-text">Version v3.28.4</span>
         <span class="ota-ready-badge">✦ Ready to Update</span>
       </div>
 
@@ -4735,7 +4735,7 @@
                 <div class="row-icon-tile icon-gold">⚡</div>
                 <div>
                   <div class="row-title">Virgo Messenger</div>
-                  <div class="row-desc" id="lbl-drawer-version-sub">v3.28.2 (Instant OTA)</div>
+                  <div class="row-desc" id="lbl-drawer-version-sub">v3.28.4 (Instant OTA)</div>
                 </div>
               </div>
               <button type="button" class="btn-check-updates" onclick="manualCheckForUpdates()" title="Check for instant updates">
@@ -5974,7 +5974,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = (!isCapacitor && window.location.origin && window.location.origin.startsWith("http")) ? window.location.origin : "https://virgo-chat-n860.onrender.com";
     
-    let activeClientVersion = "v3.28.2";
+    let activeClientVersion = "v3.28.4";
     localStorage.setItem("virgo_active_client_version", activeClientVersion);
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
@@ -12670,7 +12670,7 @@
 
       try {
         const savedToken = localStorage.getItem("virgo_auth_token") || "";
-        const wsUrl = `${WS_BASE}/ws?userId=${encodeURIComponent(myId)}${savedToken ? `&token=${encodeURIComponent(savedToken)}` : ""}`;
+        const wsUrl = `${WS_BASE}/ws?userId=${encodeURIComponent(myId)}&client=web${savedToken ? `&token=${encodeURIComponent(savedToken)}` : ""}`;
         ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {

@@ -64,7 +64,7 @@ class VirgoWebSocketManager(private val context: Context) {
         disconnectInternal()
 
         _connectionState.value = "Connecting..."
-        val url = "${VirgoApiClient.WS_BASE_URL}/ws?userId=${Uri.encode(cleanId)}" +
+        val url = "${VirgoApiClient.WS_BASE_URL}/ws?userId=${Uri.encode(cleanId)}&client=android" +
             if (token.isNotBlank()) "&token=${Uri.encode(token)}" else ""
 
         val req = Request.Builder().url(url).build()

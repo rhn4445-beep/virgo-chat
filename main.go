@@ -45,12 +45,13 @@ type Envelope struct {
 }
 
 type Client struct {
-	ID   string
-	Conn *websocket.Conn
-	Send chan []byte
+	ID        string
+	ClientTag string
+	Conn      *websocket.Conn
+	Send      chan []byte
 }
 
-var serverBuildTime = "v3.28.3"
+var serverBuildTime = "v3.28.4"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -1538,12 +1539,27 @@ func (h *Hub) run() {
 
 				// 3. DELIVER VIA ACTIVE WEBSOCKET IF RECIPIENT IS CONNECTED
 				if len(recipients) > 0 {
+					deliveredAndroid := false
+					deliveredWeb := false
 					for _, recipient := range recipients {
 						select {
 						case recipient.Send <- message:
-							log.Printf("📩 Delivered [%s] from %s to %s via active WS", env.Type, sender, target)
+							if recipient.ClientTag == "android" {
+								deliveredAndroid = true
+							} else if recipient.ClientTag == "web" {
+								deliveredWeb = true
+							}
+							log.Printf("📩 Delivered [%s] from %s to %s via active WS (%s)", env.Type, sender, target, recipient.ClientTag)
 						default:
 							log.Printf("⚠️ Active WS buffer full for %s", target)
+						}
+					}
+					if env.ID != "" && (env.Type == "chat" || env.Type == "media") {
+						if deliveredAndroid {
+							h.db.Exec(`UPDATE pending_messages SET delivered_android = 1 WHERE id = ?;`, env.ID)
+						}
+						if deliveredWeb {
+							h.db.Exec(`UPDATE pending_messages SET delivered_web = 1 WHERE id = ?;`, env.ID)
 						}
 					}
 					if (env.Type == "chat" || env.Type == "media") && env.ID != "" {
@@ -1674,7 +1690,11 @@ func (h *Hub) deliverPendingMessages(c *Client) {
 	time.Sleep(300 * time.Millisecond)
 
 	normID := normalizeUserID(c.ID)
-	query := `SELECT id, payload FROM pending_messages WHERE recipient_id = ? OR recipient_id = ? OR recipient_id = ? OR recipient_id = ? ORDER BY timestamp ASC;`
+	tagCol := "delivered_web"
+	if c.ClientTag == "android" {
+		tagCol = "delivered_android"
+	}
+	query := fmt.Sprintf(`SELECT id, payload FROM pending_messages WHERE (recipient_id = ? OR recipient_id = ? OR recipient_id = ? OR recipient_id = ?) AND COALESCE(%s, 0) = 0 ORDER BY timestamp ASC;`, tagCol)
 
 	type pendingMsg struct {
 		id      string
@@ -1740,8 +1760,11 @@ func (h *Hub) deliverPendingMessages(c *Client) {
 	}
 
 	for _, id := range deliveredIDs {
-		h.db.Exec(`DELETE FROM pending_messages WHERE id = ?;`, id)
+		h.db.Exec(fmt.Sprintf(`UPDATE pending_messages SET %s = 1 WHERE id = ?;`, tagCol), id)
+		h.db.Exec(`DELETE FROM pending_messages WHERE id = ? AND COALESCE(delivered_android, 0) = 1 AND COALESCE(delivered_web, 0) = 1;`, id)
 	}
+	cutoff := time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
+	h.db.Exec(`DELETE FROM pending_messages WHERE timestamp < ?;`, cutoff)
 	if len(deliveredIDs) > 0 {
 		log.Printf("📦 Delivered %d offline messages to %s", len(deliveredIDs), c.ID)
 	}
@@ -1947,7 +1970,9 @@ func initDatabase() (*sql.DB, error) {
 		recipient_id TEXT,
 		payload TEXT,
 		timestamp INTEGER,
-		notified INTEGER DEFAULT 0
+		notified INTEGER DEFAULT 0,
+		delivered_android INTEGER DEFAULT 0,
+		delivered_web INTEGER DEFAULT 0
 	);
 	CREATE TABLE IF NOT EXISTS push_subscriptions (
 		user_id TEXT PRIMARY KEY,
@@ -2015,6 +2040,8 @@ func initDatabase() (*sql.DB, error) {
 	}
 	// Migrate existing database to ensure notified column exists
 	db.Exec(`ALTER TABLE pending_messages ADD COLUMN notified INTEGER DEFAULT 0;`)
+	db.Exec(`ALTER TABLE pending_messages ADD COLUMN delivered_android INTEGER DEFAULT 0;`)
+	db.Exec(`ALTER TABLE pending_messages ADD COLUMN delivered_web INTEGER DEFAULT 0;`)
 	return db, nil
 }
 
@@ -2448,7 +2475,11 @@ func main() {
 			return
 		}
 
-		client := &Client{ID: userId, Conn: conn, Send: make(chan []byte, 256)}
+		clientTag := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("client")))
+		if clientTag != "android" {
+			clientTag = "web"
+		}
+		client := &Client{ID: userId, ClientTag: clientTag, Conn: conn, Send: make(chan []byte, 256)}
 		hub.register <- client
 
 		verEnv, _ := json.Marshal(Envelope{
