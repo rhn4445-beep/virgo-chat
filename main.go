@@ -50,7 +50,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.27.0"
+var serverBuildTime = "v3.28.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -2275,6 +2275,31 @@ func main() {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"gifs": gifs})
+	})
+
+	http.HandleFunc("/api/ice", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		servers := []map[string]any{
+			{"urls": "stun:stun.l.google.com:19302"},
+			{"urls": "stun:stun1.l.google.com:19302"},
+			{"urls": "turn:openrelay.metered.ca:80", "username": "openrelayproject", "credential": "openrelayproject"},
+			{"urls": "turn:openrelay.metered.ca:443", "username": "openrelayproject", "credential": "openrelayproject"},
+			{"urls": "turn:openrelay.metered.ca:443?transport=tcp", "username": "openrelayproject", "credential": "openrelayproject"},
+		}
+		if turnURL := strings.TrimSpace(os.Getenv("TURN_URL")); turnURL != "" {
+			servers = append(servers, map[string]any{
+				"urls":       turnURL,
+				"username":   os.Getenv("TURN_USER"),
+				"credential": os.Getenv("TURN_PASS"),
+			})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"iceServers": servers})
 	})
 
 	http.HandleFunc("/api/push/subscribe", func(w http.ResponseWriter, r *http.Request) {

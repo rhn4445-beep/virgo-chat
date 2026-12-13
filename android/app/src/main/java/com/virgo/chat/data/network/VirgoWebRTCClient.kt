@@ -1,6 +1,8 @@
 package com.virgo.chat.data.network
 
 import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjection
 import android.util.Log
 import org.json.JSONObject
 import org.webrtc.*
@@ -20,6 +22,7 @@ class VirgoWebRTCClient(
     private var audioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
     private var videoCapturer: CameraVideoCapturer? = null
+    private var screenCapturer: ScreenCapturerAndroid? = null
     private var surfaceHelper: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
     var localVideoTrack: VideoTrack? = null
@@ -42,10 +45,26 @@ class VirgoWebRTCClient(
 
         val iceServers = listOf(
             PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
-            PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()
+            PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
+            PeerConnection.IceServer.builder("turn:openrelay.metered.ca:80")
+                .setUsername("openrelayproject")
+                .setPassword("openrelayproject")
+                .createIceServer(),
+            PeerConnection.IceServer.builder("turn:openrelay.metered.ca:443")
+                .setUsername("openrelayproject")
+                .setPassword("openrelayproject")
+                .createIceServer(),
+            PeerConnection.IceServer.builder("turn:openrelay.metered.ca:443?transport=tcp")
+                .setUsername("openrelayproject")
+                .setPassword("openrelayproject")
+                .createIceServer()
         )
         val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            iceTransportsType = PeerConnection.IceTransportsType.ALL
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
 
         peerConnection = factory?.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
@@ -174,7 +193,43 @@ class VirgoWebRTCClient(
         runCatching { videoCapturer?.switchCamera(null) }
     }
 
+    fun startScreenShare(permissionData: Intent, onStopped: () -> Unit) {
+        val vs = videoSource ?: return
+        val sh = surfaceHelper ?: return
+        runCatching { videoCapturer?.stopCapture() }
+        runCatching { screenCapturer?.stopCapture() }
+        runCatching { screenCapturer?.dispose() }
+        val sc = ScreenCapturerAndroid(permissionData, object : MediaProjection.Callback() {
+            override fun onStop() {
+                onStopped()
+            }
+        })
+        screenCapturer = sc
+        runCatching {
+            sc.initialize(sh, context.applicationContext, vs.capturerObserver)
+            sc.startCapture(720, 1280, 15)
+        }.onFailure {
+            Log.w("VirgoRTC", "Screen capture failed", it)
+            stopScreenShare()
+            onStopped()
+        }
+    }
+
+    fun stopScreenShare() {
+        runCatching { screenCapturer?.stopCapture() }
+        runCatching { screenCapturer?.dispose() }
+        screenCapturer = null
+        val vs = videoSource ?: return
+        val sh = surfaceHelper ?: return
+        runCatching {
+            videoCapturer?.initialize(sh, context.applicationContext, vs.capturerObserver)
+            videoCapturer?.startCapture(640, 480, 24)
+        }
+    }
+
     fun release() {
+        runCatching { screenCapturer?.stopCapture() }
+        runCatching { screenCapturer?.dispose() }
         runCatching { videoCapturer?.stopCapture() }
         runCatching { videoCapturer?.dispose() }
         runCatching { surfaceHelper?.dispose() }

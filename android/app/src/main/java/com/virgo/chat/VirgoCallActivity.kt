@@ -1,14 +1,18 @@
 package com.virgo.chat
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -38,6 +42,8 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.ScreenShare
+import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -191,6 +197,32 @@ class VirgoCallActivity : ComponentActivity() {
                 var selfCorner by remember { mutableStateOf(Alignment.TopEnd) }
                 var controlsVisible by remember { mutableStateOf(true) }
                 var hideTimerKey by remember { mutableIntStateOf(0) }
+                var isScreenSharing by remember { mutableStateOf(false) }
+
+                val screenShareLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()
+                ) { res ->
+                    val data = res.data
+                    if (res.resultCode == Activity.RESULT_OK && data != null) {
+                        val svc = Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(svc)
+                        } else {
+                            startService(svc)
+                        }
+                        window.decorView.postDelayed({
+                            isScreenSharing = true
+                            localRenderer?.setMirror(false)
+                            rtcClient?.startScreenShare(data) {
+                                runOnUiThread {
+                                    isScreenSharing = false
+                                    localRenderer?.setMirror(true)
+                                    stopService(Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java))
+                                }
+                            }
+                        }, 150)
+                    }
+                }
 
                 LaunchedEffect(controlsVisible, hideTimerKey, isConnectedState, callType, inPipMode) {
                     if (callType == "video" && isConnectedState && !inPipMode && controlsVisible) {
@@ -436,12 +468,40 @@ class VirgoCallActivity : ComponentActivity() {
                             if (callType == "video") {
                                 IconButton(
                                     onClick = {
-                                        rtcClient?.switchCamera()
+                                        if (!isScreenSharing) {
+                                            rtcClient?.switchCamera()
+                                        }
                                         hideTimerKey++
                                     },
                                     modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))
                                 ) {
                                     Icon(Icons.Default.Cameraswitch, contentDescription = "Switch Camera", tint = VirgoText)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (isScreenSharing) {
+                                            rtcClient?.stopScreenShare()
+                                            isScreenSharing = false
+                                            localRenderer?.setMirror(true)
+                                            stopService(Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java))
+                                        } else {
+                                            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+                                            if (mpm != null) {
+                                                screenShareLauncher.launch(mpm.createScreenCaptureIntent())
+                                            }
+                                        }
+                                        hideTimerKey++
+                                    },
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isScreenSharing) VirgoGold else Color.Black.copy(alpha = 0.32f))
+                                ) {
+                                    Icon(
+                                        imageVector = if (isScreenSharing) Icons.Default.StopScreenShare else Icons.Default.ScreenShare,
+                                        contentDescription = "Screen Share",
+                                        tint = if (isScreenSharing) VirgoBg else VirgoText
+                                    )
                                 }
                             }
                             FloatingActionButton(
@@ -559,6 +619,7 @@ class VirgoCallActivity : ComponentActivity() {
         runCatching { remoteRenderer?.release() }
         runCatching { rtcClient?.release() }
         rtcClient = null
+        runCatching { stopService(Intent(this, VirgoScreenShareService::class.java)) }
         VirgoForegroundService.isCallActive = false
         if (activeInstance === this) activeInstance = null
         super.onDestroy()
