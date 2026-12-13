@@ -11,14 +11,18 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -185,10 +189,31 @@ class VirgoCallActivity : ComponentActivity() {
                 var localDragX by remember { mutableFloatStateOf(0f) }
                 var localDragY by remember { mutableFloatStateOf(0f) }
                 var selfCorner by remember { mutableStateOf(Alignment.TopEnd) }
+                var controlsVisible by remember { mutableStateOf(true) }
+                var hideTimerKey by remember { mutableIntStateOf(0) }
+
+                LaunchedEffect(controlsVisible, hideTimerKey, isConnectedState, callType, inPipMode) {
+                    if (callType == "video" && isConnectedState && !inPipMode && controlsVisible) {
+                        delay(5000)
+                        controlsVisible = false
+                    } else if (!isConnectedState || callType != "video") {
+                        controlsVisible = true
+                    }
+                }
 
                 VirgoGlassBackdrop {
                 BoxWithConstraints(
-                    modifier = if (inPipMode) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding()
+                    modifier = (if (inPipMode) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding())
+                        .pointerInput(callType, isConnectedState, inPipMode) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (callType == "video" && isConnectedState && !inPipMode) {
+                                        controlsVisible = !controlsVisible
+                                        if (controlsVisible) hideTimerKey++
+                                    }
+                                }
+                            )
+                        }
                 ) {
                     val boxW = constraints.maxWidth.toFloat()
                     val boxH = constraints.maxHeight.toFloat()
@@ -231,7 +256,7 @@ class VirgoCallActivity : ComponentActivity() {
                                         start = 16.dp,
                                         end = 16.dp,
                                         top = 16.dp,
-                                        bottom = if (isBottomCorner) 114.dp else 16.dp
+                                        bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
                                     )
                                     .size(110.dp, 155.dp)
                                     .pointerInput(selfCorner, boxW, boxH) {
@@ -265,8 +290,14 @@ class VirgoCallActivity : ComponentActivity() {
                     }
 
                     if (!inPipMode) {
+                    AnimatedVisibility(
+                        visible = controlsVisible || !isConnectedState || callType != "video",
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    ) {
                     Column(
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 44.dp),
+                        modifier = Modifier.padding(top = 44.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Surface(
@@ -325,6 +356,7 @@ class VirgoCallActivity : ComponentActivity() {
                             fontWeight = FontWeight.Medium
                         )
                     }
+                    }
                     } else if (callType != "video") {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
@@ -337,11 +369,16 @@ class VirgoCallActivity : ComponentActivity() {
                     }
 
                     if (!inPipMode) {
+                    AnimatedVisibility(
+                        visible = controlsVisible || !isConnectedState || callType != "video",
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
                     Surface(
                         color = Color.Transparent,
                         shape = RoundedCornerShape(36.dp),
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
                             .padding(horizontal = 20.dp, vertical = 28.dp)
                             .fillMaxWidth()
                     ) {
@@ -383,6 +420,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 onClick = {
                                     muted = !muted
                                     rtcClient?.setMuted(muted)
+                                    hideTimerKey++
                                 },
                                 modifier = Modifier
                                     .size(54.dp)
@@ -397,7 +435,10 @@ class VirgoCallActivity : ComponentActivity() {
                             }
                             if (callType == "video") {
                                 IconButton(
-                                    onClick = { rtcClient?.switchCamera() },
+                                    onClick = {
+                                        rtcClient?.switchCamera()
+                                        hideTimerKey++
+                                    },
                                     modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))
                                 ) {
                                     Icon(Icons.Default.Cameraswitch, contentDescription = "Switch Camera", tint = VirgoText)
@@ -421,6 +462,7 @@ class VirgoCallActivity : ComponentActivity() {
                                     val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                                     @Suppress("DEPRECATION")
                                     am?.isSpeakerphoneOn = speaker
+                                    hideTimerKey++
                                 },
                                 modifier = Modifier
                                     .size(54.dp)
@@ -430,6 +472,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speaker", tint = if (speaker) VirgoBg else VirgoText)
                             }
                         }
+                    }
                     }
                     }
                     }
