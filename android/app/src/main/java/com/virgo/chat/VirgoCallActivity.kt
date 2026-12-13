@@ -200,20 +200,27 @@ class VirgoCallActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxSize()
                         )
-                        if (!inPipMode) {
-                            AndroidView(
-                                factory = { ctx ->
-                                    SurfaceViewRenderer(ctx).apply {
-                                        setMirror(true)
-                                        setZOrderMediaOverlay(true)
-                                        localRenderer = this
-                                        rtcClient?.let {
-                                            init(it.eglContext, null)
-                                            it.localVideoTrack?.addSink(this)
-                                        }
+                        AndroidView(
+                            factory = { ctx ->
+                                SurfaceViewRenderer(ctx).apply {
+                                    setMirror(true)
+                                    setZOrderMediaOverlay(true)
+                                    localRenderer = this
+                                    rtcClient?.let {
+                                        init(it.eglContext, null)
+                                        it.localVideoTrack?.addSink(this)
                                     }
-                                },
-                                modifier = Modifier
+                                }
+                            },
+                            modifier = if (inPipMode) {
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(42.dp, 58.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, VirgoGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            } else {
+                                Modifier
                                     .align(Alignment.TopEnd)
                                     .offset { IntOffset(localDragX.roundToInt(), localDragY.roundToInt()) }
                                     .padding(16.dp)
@@ -227,8 +234,8 @@ class VirgoCallActivity : ComponentActivity() {
                                             localDragY += dragAmount.y
                                         }
                                     }
-                            )
-                        }
+                            }
+                        )
                     }
 
                     if (!inPipMode) {
