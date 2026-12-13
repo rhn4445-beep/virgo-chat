@@ -407,6 +407,15 @@ class MainActivity : ComponentActivity() {
                             onSetDisappearMs = { ms ->
                                 lifecycleScope.launch { db.contactDao().setDisappearMs(peer, ms) }
                             },
+                            onToggleBlock = { blocked ->
+                                lifecycleScope.launch { db.contactDao().setBlocked(peer, blocked) }
+                            },
+                            onSaveDraft = { draft ->
+                                lifecycleScope.launch { db.contactDao().setDraftText(peer, draft) }
+                            },
+                            onPinMessage = { msgId, text ->
+                                lifecycleScope.launch { db.contactDao().setPinnedMessage(peer, msgId, text) }
+                            },
                             onStartCall = { callType ->
                                 wsManager.startOutgoingCall(peer, callType)
                             }
@@ -556,8 +565,9 @@ class MainActivity : ComponentActivity() {
         isAppInForeground = true
         wsManager.isForeground = true
         VirgoForegroundService.isActivityInForeground = true
-        val uid = getSharedPreferences("virgo_native_auth", MODE_PRIVATE).getString("userId", "").orEmpty()
-        if (uid.isNotBlank()) {
+        val prefs = getSharedPreferences("virgo_native_auth", MODE_PRIVATE)
+        val uid = prefs.getString("userId", "").orEmpty()
+        if (uid.isNotBlank() && prefs.getBoolean("privacy_last_seen", true)) {
             lifecycleScope.launch { VirgoApiClient.setPresence(uid, true) }
         }
     }

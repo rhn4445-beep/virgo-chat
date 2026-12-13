@@ -40,7 +40,11 @@ data class ContactEntity(
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
     val isLocked: Boolean = false,
-    val disappearMs: Long = 0L
+    val disappearMs: Long = 0L,
+    val isBlocked: Boolean = false,
+    val draftText: String = "",
+    val pinnedMessageId: String = "",
+    val pinnedMessageText: String = ""
 )
 
 @Entity(tableName = "call_logs")

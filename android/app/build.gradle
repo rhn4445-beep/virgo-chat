@@ -10,8 +10,8 @@ android {
         applicationId "com.virgo.chat"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 115
-        versionName "3.25.8"
+        versionCode 116
+        versionName "3.26.0"
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
         }

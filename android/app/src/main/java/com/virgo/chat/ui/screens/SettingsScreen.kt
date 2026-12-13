@@ -22,11 +22,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,6 +72,13 @@ fun SettingsScreen(
     var avatarUrl by remember { mutableStateOf("") }
     var editingProfile by remember { mutableStateOf(false) }
     var showStarred by remember { mutableStateOf(false) }
+    var showBlockedDialog by remember { mutableStateOf(false) }
+    val prefs = remember(context) { context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE) }
+    var readReceiptsEnabled by remember { mutableStateOf(prefs.getBoolean("privacy_read_receipts", true)) }
+    var lastSeenEnabled by remember { mutableStateOf(prefs.getBoolean("privacy_last_seen", true)) }
+    val db = remember(context) { com.virgo.chat.data.local.VirgoDatabase.getInstance(context) }
+    val allDbContacts by db.contactDao().observeAll().collectAsState(initial = emptyList())
+    val blockedContacts = remember(allDbContacts) { allDbContacts.filter { it.isBlocked } }
     var saveMsg by remember { mutableStateOf("") }
     var checkingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
@@ -390,14 +401,91 @@ fun SettingsScreen(
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.DoneAll, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Read Receipts", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Send blue ticks when you read messages", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = readReceiptsEnabled,
+                        onCheckedChange = {
+                            readReceiptsEnabled = it
+                            prefs.edit().putBoolean("privacy_read_receipts", it).apply()
+                        }
+                    )
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Visibility, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Last Seen & Online", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Share your online presence with contacts", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = lastSeenEnabled,
+                        onCheckedChange = {
+                            lastSeenEnabled = it
+                            prefs.edit().putBoolean("privacy_last_seen", it).apply()
+                        }
+                    )
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { showBlockedDialog = true }
+                ) {
+                    Icon(Icons.Default.Block, contentDescription = null, tint = VirgoDangerRed)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Blocked Contacts", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("${blockedContacts.size} blocked", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = VirgoMuted)
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.25.8 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.26.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }
+        }
+
+        if (showBlockedDialog) {
+            AlertDialog(
+                containerColor = VirgoSurface,
+                onDismissRequest = { showBlockedDialog = false },
+                title = { Text("Blocked Contacts", color = VirgoGold, fontWeight = FontWeight.Bold) },
+                text = {
+                    if (blockedContacts.isEmpty()) {
+                        Text("No blocked contacts", color = VirgoMuted)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            blockedContacts.forEach { bc ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(bc.displayName.ifBlank { bc.userId }, color = VirgoText, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = {
+                                        scope.launch { db.contactDao().setBlocked(bc.userId, false) }
+                                    }) {
+                                        Text("Unblock", color = VirgoGold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBlockedDialog = false }) { Text("Close", color = VirgoMuted) }
+                }
+            )
         }
 
         Button(

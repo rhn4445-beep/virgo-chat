@@ -191,7 +191,7 @@ fun ContactRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = (if (contact.isPinned) "📌 " else "") + (if (contact.isLocked) "🔒 " else "") + label,
+                            text = (if (contact.isPinned) "📌 " else "") + (if (contact.isLocked) "🔒 " else "") + (if (contact.isBlocked) "🚫 " else "") + label,
                             color = VirgoText,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 16.sp,
@@ -210,9 +210,14 @@ fun ContactRow(
                     }
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val hasDraft = contact.draftText.isNotBlank() && !contact.isLocked
                         Text(
-                            text = if (contact.isLocked) "Locked chat" else contact.lastMessage.ifBlank { "Tap to start chatting" },
-                            color = VirgoMuted,
+                            text = when {
+                                contact.isLocked -> "Locked chat"
+                                hasDraft -> "Draft: ${contact.draftText}"
+                                else -> contact.lastMessage.ifBlank { "Tap to start chatting" }
+                            },
+                            color = if (hasDraft) VirgoGold else VirgoMuted,
                             fontSize = 13.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

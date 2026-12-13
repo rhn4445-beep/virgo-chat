@@ -609,6 +609,8 @@ class VirgoWebSocketManager(private val context: Context) {
     }
 
     fun sendReadReceipt(peerId: String, msgId: String? = null) {
+        val prefs = context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("privacy_read_receipts", true)) return
         val ws = webSocket ?: return
         val pkt = JSONObject().apply {
             if (!msgId.isNullOrBlank()) put("id", msgId)
@@ -702,6 +704,7 @@ class VirgoWebSocketManager(private val context: Context) {
                 }
                 "call_request" -> {
                     if (from.isBlank()) return
+                    if (db.contactDao().getById(from)?.isBlocked == true) return
                     val payload = env.optJSONObject("payload") ?: JSONObject()
                     val callId = payload.optString("callId", msgId)
                     val callType = payload.optString("callType", "audio")
@@ -890,6 +893,7 @@ class VirgoWebSocketManager(private val context: Context) {
                 }
                 "chat" -> {
                     if (from.isBlank()) return
+                    if (db.contactDao().getById(from)?.isBlocked == true) return
                     val payload = env.optJSONObject("payload") ?: return
                     val senderJwk = payload.optJSONObject("senderJwk")
                     if (senderJwk != null) {

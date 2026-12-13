@@ -70,6 +70,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Poll
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
@@ -151,18 +154,26 @@ fun ChatScreen(
     onEditMessage: (String, String) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onSetDisappearMs: (Long) -> Unit,
+    onToggleBlock: (Boolean) -> Unit = {},
+    onSaveDraft: (String) -> Unit = {},
+    onPinMessage: (String, String) -> Unit = { _, _ -> },
     onStartCall: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var inputText by remember { mutableStateOf("") }
+    var inputText by remember(peerId) { mutableStateOf(contact?.draftText.orEmpty()) }
+    LaunchedEffect(peerId, inputText) {
+        kotlinx.coroutines.delay(250L)
+        onSaveDraft(inputText)
+    }
     var lightboxUrl by remember { mutableStateOf<String?>(null) }
     var lightboxName by remember { mutableStateOf("photo.jpg") }
     var lightboxCanSave by remember { mutableStateOf(true) }
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var editTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var forwardTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var showContactShareDialog by remember { mutableStateOf(false) }
     var infoTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var actionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var showEmojiPicker by remember { mutableStateOf(false) }
@@ -411,6 +422,25 @@ fun ChatScreen(
                                         showContactInfo = true
                                     }
                                 )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (contact?.isBlocked == true) "Unblock Contact" else "Block Contact",
+                                            color = if (contact?.isBlocked == true) VirgoGold else VirgoDangerRed
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Block,
+                                            contentDescription = null,
+                                            tint = if (contact?.isBlocked == true) VirgoGold else VirgoDangerRed
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onToggleBlock(!(contact?.isBlocked == true))
+                                    }
+                                )
                             }
                         }
                     }
@@ -431,6 +461,42 @@ fun ChatScreen(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                val pinnedId = contact?.pinnedMessageId.orEmpty()
+                val pinnedText = contact?.pinnedMessageText.orEmpty()
+                if (pinnedId.isNotBlank() && pinnedText.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(VirgoSurfaceElevated)
+                            .clickable {
+                                val targetIdx = visibleMessages.indexOfFirst { it.id == pinnedId }
+                                if (targetIdx >= 0) {
+                                    scope.launch {
+                                        listState.animateScrollToItem(targetIdx)
+                                        highlightedMsgId = pinnedId
+                                        kotlinx.coroutines.delay(1600L)
+                                        if (highlightedMsgId == pinnedId) highlightedMsgId = null
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = VirgoGold, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = pinnedText,
+                            color = VirgoText,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onPinMessage("", "") }, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Unpin", tint = VirgoMuted, modifier = Modifier.size(15.dp))
+                        }
+                    }
                 }
             }
         }
@@ -561,6 +627,20 @@ fun ChatScreen(
                 .background(VirgoSurface)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         ) {
+            if (contact?.isBlocked == true) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleBlock(false) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Block, contentDescription = null, tint = VirgoDangerRed, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("You blocked this contact. Tap to unblock.", color = VirgoMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            } else {
                 val rep = replyTarget
                 if (rep != null) {
                     Row(
@@ -868,6 +948,7 @@ fun ChatScreen(
                     }
                 }
             }
+            }
         }
         }
     }
@@ -931,7 +1012,10 @@ fun ChatScreen(
                             showAttachMenu = false
                             viewOncePicker.launch("image/*")
                         }
-                        Spacer(Modifier.width(56.dp))
+                        AttachGridItem("Contact", Icons.Default.Person, Color(0xFF14B8A6)) {
+                            showAttachMenu = false
+                            showContactShareDialog = true
+                        }
                     }
                 }
             }
@@ -1408,6 +1492,25 @@ fun ChatScreen(
                                 onToggleStar(act)
                                 actionTarget = null
                             }
+                            if (!act.isDeleted) {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                val isPinned = contact?.pinnedMessageId == act.id
+                                ContextMenuActionRow(
+                                    label = if (isPinned) "Unpin" else "Pin",
+                                    icon = Icons.Default.PushPin,
+                                    tint = VirgoGold
+                                ) {
+                                    val preview = when (act.mediaType) {
+                                        "image" -> "📷 Photo"
+                                        "video" -> "🎥 Video"
+                                        "audio" -> "🎤 Voice Note"
+                                        "file" -> "📄 ${act.fileName ?: "File"}"
+                                        else -> act.content.take(80)
+                                    }
+                                    if (isPinned) onPinMessage("", "") else onPinMessage(act.id, preview)
+                                    actionTarget = null
+                                }
+                            }
                             if (isSentAct && !act.isDeleted && act.mediaType == null) {
                                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                                 ContextMenuActionRow("Edit", Icons.Default.Edit, VirgoText) {
@@ -1459,6 +1562,43 @@ fun ChatScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { forwardTarget = null }) { Text("Cancel", color = VirgoMuted) } }
+        )
+    }
+
+    if (showContactShareDialog) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { showContactShareDialog = false },
+            title = { Text("Share Contact Card", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                if (allContacts.isEmpty()) {
+                    Text("No contacts available", color = VirgoMuted)
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                        items(allContacts, key = { it.userId }) { c ->
+                            val cName = c.displayName.ifBlank { c.userId }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showContactShareDialog = false
+                                        onSendText("📇 Contact: $cName\n📞 ${c.userId}", null)
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Person, contentDescription = null, tint = VirgoGold, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(cName, color = VirgoText, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                                    Text(c.userId, color = VirgoMuted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showContactShareDialog = false }) { Text("Cancel", color = VirgoMuted) } }
         )
     }
 

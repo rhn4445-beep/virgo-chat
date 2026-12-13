@@ -90,6 +90,15 @@ interface ContactDao {
     @Query("UPDATE contacts SET disappearMs = :ms WHERE userId = :userId")
     suspend fun setDisappearMs(userId: String, ms: Long)
 
+    @Query("UPDATE contacts SET isBlocked = :blocked WHERE userId = :userId")
+    suspend fun setBlocked(userId: String, blocked: Boolean)
+
+    @Query("UPDATE contacts SET draftText = :draft WHERE userId = :userId")
+    suspend fun setDraftText(userId: String, draft: String)
+
+    @Query("UPDATE contacts SET pinnedMessageId = :msgId, pinnedMessageText = :text WHERE userId = :userId")
+    suspend fun setPinnedMessage(userId: String, msgId: String, text: String)
+
     @Query("DELETE FROM contacts WHERE userId = :userId")
     suspend fun deleteById(userId: String)
 }
@@ -105,7 +114,7 @@ interface CallLogDao {
 
 @Database(
     entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class VirgoDatabase : RoomDatabase() {
@@ -124,13 +133,22 @@ abstract class VirgoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE contacts ADD COLUMN isBlocked INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE contacts ADD COLUMN draftText TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE contacts ADD COLUMN pinnedMessageId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE contacts ADD COLUMN pinnedMessageText TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): VirgoDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     VirgoDatabase::class.java,
                     "virgo_native.db"
-                ).addMigrations(MIGRATION_4_5).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_4_5, MIGRATION_5_6).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }
     }
