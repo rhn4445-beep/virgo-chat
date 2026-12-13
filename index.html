@@ -4409,7 +4409,7 @@
       </div>
 
       <div class="ota-version-tag">
-        <span class="ota-version-pill" id="ota-modal-version-text">Version v3.28.1</span>
+        <span class="ota-version-pill" id="ota-modal-version-text">Version v3.28.2</span>
         <span class="ota-ready-badge">✦ Ready to Update</span>
       </div>
 
@@ -4731,7 +4731,7 @@
                 <div class="row-icon-tile icon-gold">⚡</div>
                 <div>
                   <div class="row-title">Virgo Messenger</div>
-                  <div class="row-desc" id="lbl-drawer-version-sub">v3.28.1 (Instant OTA)</div>
+                  <div class="row-desc" id="lbl-drawer-version-sub">v3.28.2 (Instant OTA)</div>
                 </div>
               </div>
               <button type="button" class="btn-check-updates" onclick="manualCheckForUpdates()" title="Check for instant updates">
@@ -5970,7 +5970,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = (!isCapacitor && window.location.origin && window.location.origin.startsWith("http")) ? window.location.origin : "https://virgo-chat-n860.onrender.com";
     
-    let activeClientVersion = "v3.28.1";
+    let activeClientVersion = "v3.28.2";
     localStorage.setItem("virgo_active_client_version", activeClientVersion);
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
@@ -6693,19 +6693,28 @@
       }, 12000);
     }
 
+    let lastHiddenAt = 0;
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
+        lastHiddenAt = Date.now();
         console.log("Document hidden -> notifying instant offline");
         notifyUserGoingOffline();
       } else if (myId) {
-        console.log("Document visible -> reconnecting");
+        console.log("Document visible -> reconnecting & fetching offline");
         isAppInBackground = false;
         try {
           if (window.AndroidNative && typeof window.AndroidNative.markOnline === "function") {
             window.AndroidNative.markOnline();
           }
         } catch(e) {}
+        if (ws && ws.readyState === WebSocket.OPEN && lastHiddenAt && (Date.now() - lastHiddenAt) > 2500) {
+          try { ws.close(); } catch(e) {}
+          ws = null;
+        }
         connectWebSocket();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          try { ws.send(JSON.stringify({ type: "fetch_offline", from: myId })); } catch(e) {}
+        }
         if (activeChatId) {
           fetch(`${BACKEND_BASE}/api/presence?userId=${encodeURIComponent(activeChatId)}`)
             .then(r => r.json())
@@ -12857,7 +12866,8 @@
 
     async function processInboundChatMessage(env) {
       if (!env || !env.from) return;
-      const senderId = env.from.toLowerCase().trim();
+      const rawSender = env.from.toLowerCase().trim();
+      const senderId = normalizeUserId(rawSender) || rawSender;
       setPeerPresence(senderId, "online");
       const safeMsgId = env.id || ("msg-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5));
 
@@ -13015,7 +13025,8 @@
 
     async function processInboundMediaMessage(env) {
       if (!env || !env.from) return;
-      const senderId = env.from.toLowerCase().trim();
+      const rawSender = env.from.toLowerCase().trim();
+      const senderId = normalizeUserId(rawSender) || rawSender;
       setPeerPresence(senderId, "online");
       const safeMsgId = env.id || ("media-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5));
 
@@ -13877,7 +13888,8 @@
 
     async function handleIncomingPoll(env) {
       if (!env || !env.from) return;
-      const senderId = env.from.toLowerCase().trim();
+      const rawSender = env.from.toLowerCase().trim();
+      const senderId = normalizeUserId(rawSender) || rawSender;
       setPeerPresence(senderId, "online");
       const pollData = env.payload;
       if (!pollData || !pollData.id) return;
@@ -13972,7 +13984,8 @@
 
     async function handleIncomingLocation(env) {
       if (!env || !env.from) return;
-      const senderId = env.from.toLowerCase().trim();
+      const rawSender = env.from.toLowerCase().trim();
+      const senderId = normalizeUserId(rawSender) || rawSender;
       setPeerPresence(senderId, "online");
       const payload = env.payload || {};
       const safeMsgId = payload.msgId || env.id || ("loc-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5));
@@ -14126,7 +14139,8 @@
 
     async function handleIncomingViewOnce(env) {
       if (!env || !env.from) return;
-      const senderId = env.from.toLowerCase().trim();
+      const rawSender = env.from.toLowerCase().trim();
+      const senderId = normalizeUserId(rawSender) || rawSender;
       setPeerPresence(senderId, "online");
       const payload = env.payload || {};
       const safeMsgId = payload.msgId || env.id || ("vo-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5));

@@ -673,7 +673,11 @@ class VirgoWebSocketManager(private val context: Context) {
         try {
             val env = JSONObject(raw)
             val type = env.optString("type", "")
-            val from = env.optString("from", "").trim().lowercase()
+            val rawFrom = env.optString("from", "").trim().lowercase()
+            val from = if (!rawFrom.contains("@") && !rawFrom.startsWith("group-")) {
+                val digits = rawFrom.filter { it.isDigit() }
+                if (digits.length >= 10) digits.takeLast(10) else rawFrom
+            } else rawFrom
             val msgId = env.optString("id", "").ifBlank { "in-${System.currentTimeMillis()}" }
             val ts = env.optLong("timestamp", System.currentTimeMillis())
 

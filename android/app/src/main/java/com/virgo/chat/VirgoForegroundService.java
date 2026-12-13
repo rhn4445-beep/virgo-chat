@@ -253,7 +253,7 @@ public class VirgoForegroundService extends Service {
 
                     acquireLocks();
 
-                    String targetUrl = "https://virgo-chat.onrender.com/api/notifications/poll?userId=" + URLEncoder.encode(userId, "UTF-8");
+                    String targetUrl = com.virgo.chat.data.network.VirgoApiClient.INSTANCE.getBASE_URL() + "/api/notifications/poll?userId=" + URLEncoder.encode(userId, "UTF-8");
                     URL url = new URL(targetUrl);
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setRequestMethod("GET");
