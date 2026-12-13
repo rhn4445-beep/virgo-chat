@@ -119,6 +119,9 @@ import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.virgo.chat.data.local.ContactEntity
 import com.virgo.chat.data.local.MessageEntity
+import androidx.compose.material.icons.filled.GifBox
+import com.virgo.chat.ui.components.GifPickerSheet
+import com.virgo.chat.ui.components.PhotoEditorDialog
 import com.virgo.chat.ui.theme.*
 import com.virgo.chat.util.EmojiPack
 import com.virgo.chat.util.NativeFileHelper
@@ -196,6 +199,8 @@ fun ChatScreen(
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recFile by remember { mutableStateOf<File?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingEditPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var showGifPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(isRecording) {
         if (isRecording) {
@@ -225,7 +230,14 @@ fun ChatScreen(
         if (uri != null) onSendMediaUri(uri)
     }
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onSendMediaUri(uri)
+        if (uri != null) {
+            val mime = context.contentResolver.getType(uri) ?: ""
+            if (mime.startsWith("image/") && !mime.contains("gif")) {
+                pendingEditPhotoUri = uri
+            } else {
+                onSendMediaUri(uri)
+            }
+        }
     }
     val chatWpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -244,7 +256,7 @@ fun ChatScreen(
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val u = cameraUri
-        if (ok && u != null) onSendMediaUri(u)
+        if (ok && u != null) pendingEditPhotoUri = u
     }
     fun launchCameraCapture() {
         runCatching {
@@ -1017,9 +1029,41 @@ fun ChatScreen(
                             showContactShareDialog = true
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        Box(modifier = Modifier.padding(start = 10.dp)) {
+                            AttachGridItem("GIF", Icons.Default.GifBox, Color(0xFFEC4899)) {
+                                showAttachMenu = false
+                                showGifPicker = true
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    pendingEditPhotoUri?.let { editUri ->
+        PhotoEditorDialog(
+            imageUri = editUri,
+            onDismiss = { pendingEditPhotoUri = null },
+            onSend = { editedUri ->
+                pendingEditPhotoUri = null
+                onSendMediaUri(editedUri)
+            }
+        )
+    }
+
+    if (showGifPicker) {
+        GifPickerSheet(
+            onDismiss = { showGifPicker = false },
+            onSelectGif = { gifUri ->
+                showGifPicker = false
+                onSendMediaUri(gifUri)
+            }
+        )
     }
 
     if (showContactInfo) {

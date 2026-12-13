@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -49,7 +50,7 @@ type Client struct {
 	Send chan []byte
 }
 
-var serverBuildTime = "v3.26.7"
+var serverBuildTime = "v3.27.0"
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -2226,6 +2227,54 @@ func main() {
 			return
 		}
 		w.Write([]byte(fmt.Sprintf(`{"version":"%s"}`, serverBuildTime)))
+	})
+
+	http.HandleFunc("/api/gifs", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		q := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("q")))
+		if q == "" {
+			q = "trending"
+		}
+		slugRe := regexp.MustCompile(`[^a-z0-9]+`)
+		slug := strings.Trim(slugRe.ReplaceAllString(q, "-"), "-")
+		if slug == "" {
+			slug = "trending"
+		}
+		targetURL := fmt.Sprintf("https://tenor.com/search/%s-gifs", slug)
+		client := &http.Client{Timeout: 8 * time.Second}
+		req, _ := http.NewRequest("GET", targetURL, nil)
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+		var gifs []string
+		seen := map[string]bool{}
+		if resp, err := client.Do(req); err == nil {
+			defer resp.Body.Close()
+			if body, err := io.ReadAll(io.LimitReader(resp.Body, 1024*1024)); err == nil {
+				gifRe := regexp.MustCompile(`https://media\d*\.tenor\.com/[^"'\s<>\\]+\.gif`)
+				for _, match := range gifRe.FindAllString(string(body), -1) {
+					if !seen[match] {
+						seen[match] = true
+						gifs = append(gifs, match)
+						if len(gifs) >= 24 {
+							break
+						}
+					}
+				}
+			}
+		}
+		if len(gifs) == 0 {
+			gifs = []string{
+				"https://media1.tenor.com/m/gotOLnyvy4YAAAAC/bubu-dancing-dance.gif",
+				"https://media.tenor.com/qsvu86PKZksAAAAM/happy-baby.gif",
+				"https://media.tenor.com/AIOybpaSLJ8AAAAM/excited-exciting.gif",
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"gifs": gifs})
 	})
 
 	http.HandleFunc("/api/push/subscribe", func(w http.ResponseWriter, r *http.Request) {

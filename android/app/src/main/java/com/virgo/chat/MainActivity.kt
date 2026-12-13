@@ -76,6 +76,17 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         db = VirgoDatabase.getInstance(this)
+        coil.Coil.setImageLoader {
+            coil.ImageLoader.Builder(this)
+                .components {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        add(coil.decode.ImageDecoderDecoder.Factory())
+                    } else {
+                        add(coil.decode.GifDecoder.Factory())
+                    }
+                }
+                .build()
+        }
         InAppUpdater.cleanupOldUpdateApk(this)
         wsManager = VirgoWebSocketManager(this)
         NotificationHelper.createNotificationChannel(this)
