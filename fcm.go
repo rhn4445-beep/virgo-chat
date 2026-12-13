@@ -223,23 +223,6 @@ func (h *Hub) sendFCMPushForEnvelope(targetUser, fromUser, msgID string, raw []b
 		},
 	}
 
-	if env.Type == "chat" || env.Type == "media" {
-		msgObj["notification"] = map[string]string{
-			"title": fromUser,
-			"body":  text,
-		}
-		msgObj["android"] = map[string]interface{}{
-			"priority": "HIGH",
-			"ttl":      "60s",
-			"notification": map[string]interface{}{
-				"channel_id":            "virgo_chat_messages",
-				"sound":                 "default",
-				"notification_priority": "PRIORITY_MAX",
-				"visibility":            "PUBLIC",
-			},
-		}
-	}
-
 	fcmPayload := map[string]interface{}{
 		"message": msgObj,
 	}

@@ -51,7 +51,20 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.28.4"
+var serverBuildTime = "v3.28.5"
+
+func saveUserSessionToken(db *sql.DB, userID, token, provider string, now int64) {
+	norm := normalizeUserID(userID)
+	if norm == "" {
+		norm = strings.ToLower(strings.TrimSpace(userID))
+	}
+	db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at)
+	         VALUES (?, ?, ?, ?)
+	         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
+		norm, token, provider, now)
+	db.Exec(`INSERT OR REPLACE INTO session_tokens (token, user_id, auth_provider, created_at) VALUES (?, ?, ?, ?);`,
+		token, norm, provider, now)
+}
 
 func sanitizeEmail(raw string) string {
 	e := strings.ToLower(strings.TrimSpace(raw))
@@ -243,9 +256,7 @@ func handleGoogleAuth(db *sql.DB) http.HandlerFunc {
 		token := fmt.Sprintf("tok-%d", time.Now().UnixNano())
 
 		now := time.Now().UnixMilli()
-		_, err = db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at) 
-		                  VALUES (?, ?, 'google', ?)
-		                  ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, created_at = excluded.created_at;`, target, token, now)
+		saveUserSessionToken(db, target, token, "google", now)
 		if err != nil {
 			log.Printf("⚠️ Failed to store user token: %v", err)
 		}
@@ -332,9 +343,7 @@ func handleAuthRegisterOrLogin(db *sql.DB) http.HandlerFunc {
 			}
 
 			token := generateSecureToken()
-			db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at)
-			         VALUES (?, ?, 'pin', ?)
-			         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, created_at = excluded.created_at;`, userID, token, now)
+			saveUserSessionToken(db, userID, token, "pin", now)
 
 			log.Printf("🔐 User registered & account protected: %s", userID)
 			w.Header().Set("Content-Type", "application/json")
@@ -368,9 +377,7 @@ func handleAuthRegisterOrLogin(db *sql.DB) http.HandlerFunc {
 		// PIN verified! Issue fresh secure session token
 		token := generateSecureToken()
 		db.Exec(`UPDATE user_credentials SET last_login = ? WHERE user_id = ?;`, now, userID)
-		db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at)
-		         VALUES (?, ?, 'pin', ?)
-		         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, created_at = excluded.created_at;`, userID, token, now)
+		saveUserSessionToken(db, userID, token, "pin", now)
 
 		log.Printf("✅ User authenticated with verified PIN: %s", userID)
 		w.Header().Set("Content-Type", "application/json")
@@ -415,9 +422,7 @@ func handleAuthPhoneLogin(db *sql.DB) http.HandlerFunc {
 		db.Exec(`INSERT INTO user_credentials (user_id, pin_hash, salt, created_at, last_login)
 		         VALUES (?, '', '', ?, ?)
 		         ON CONFLICT(user_id) DO UPDATE SET last_login = excluded.last_login;`, phone, now, now)
-		db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at) VALUES (?, ?, 'phone', ?)
-		         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
-			phone, token, now)
+		saveUserSessionToken(db, phone, token, "phone", now)
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
@@ -462,9 +467,7 @@ func issuePhoneSession(db *sql.DB, fullPhone string) string {
 	db.Exec(`INSERT INTO user_credentials (user_id, pin_hash, salt, created_at, last_login)
 	         VALUES (?, '', '', ?, ?)
 	         ON CONFLICT(user_id) DO UPDATE SET last_login = excluded.last_login;`, fullPhone, now, now)
-	db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at) VALUES (?, ?, 'phone_email', ?)
-	         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
-		fullPhone, token, now)
+	saveUserSessionToken(db, fullPhone, token, "phone_email", now)
 	return token
 }
 
@@ -1004,9 +1007,7 @@ func handleAuthVerifyOTP(db *sql.DB) http.HandlerFunc {
 
 		// Generate cryptographically secure session token
 		token := generateSecureToken()
-		db.Exec(`INSERT INTO user_tokens (user_id, token, auth_provider, created_at)
-		         VALUES (?, ?, 'email_otp', ?)
-		         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, created_at = excluded.created_at;`, email, token, now)
+		saveUserSessionToken(db, email, token, "email_otp", now)
 
 		db.Exec(`INSERT INTO user_credentials (user_id, salt, password_hash, created_at, last_login)
 		         VALUES (?, 'email_verified', 'email_verified', ?, ?)
@@ -2003,6 +2004,12 @@ func initDatabase() (*sql.DB, error) {
 		auth_provider TEXT,
 		created_at INTEGER
 	);
+	CREATE TABLE IF NOT EXISTS session_tokens (
+		token TEXT PRIMARY KEY,
+		user_id TEXT,
+		auth_provider TEXT,
+		created_at INTEGER
+	);
 	CREATE TABLE IF NOT EXISTS email_otps (
 		email TEXT PRIMARY KEY,
 		otp_hash TEXT NOT NULL,
@@ -2445,28 +2452,21 @@ func main() {
 
 		token := strings.TrimSpace(r.URL.Query().Get("token"))
 
-		var count int
-		db.QueryRow(`SELECT COUNT(1) FROM user_credentials WHERE user_id = ?;`, userId).Scan(&count)
-		if count > 0 {
-			var expectedToken string
-			err := db.QueryRow(`SELECT token FROM user_tokens WHERE user_id = ?;`, userId).Scan(&expectedToken)
-			if err != nil || expectedToken == "" || token == "" || token != expectedToken {
-				log.Printf("❌ WebSocket rejected: unauthorized attempt for PIN-protected account %s", userId)
-				http.Error(w, "Unauthorized: valid session token required for this protected account", http.StatusUnauthorized)
-				return
-			}
-			log.Printf("🔒 WebSocket verified token accepted for PIN-protected account: %s", userId)
-		} else {
-			var expectedToken string
-			err := db.QueryRow(`SELECT token FROM user_tokens WHERE user_id = ?;`, userId).Scan(&expectedToken)
-			if err == nil && expectedToken != "" {
-				if token == "" || token != expectedToken {
-					log.Printf("❌ WebSocket rejected: unauthorized attempt for verified account %s", userId)
-					http.Error(w, "Unauthorized: verified token required", http.StatusUnauthorized)
+		var hasAuthRows int
+		db.QueryRow(`SELECT COUNT(1) FROM user_tokens WHERE user_id = ?;`, userId).Scan(&hasAuthRows)
+		if hasAuthRows > 0 {
+			var validCount int
+			db.QueryRow(`SELECT COUNT(1) FROM session_tokens WHERE user_id = ? AND token = ?;`, userId, token).Scan(&validCount)
+			if validCount == 0 {
+				var expectedToken string
+				db.QueryRow(`SELECT token FROM user_tokens WHERE user_id = ?;`, userId).Scan(&expectedToken)
+				if expectedToken == "" || token == "" || token != expectedToken {
+					log.Printf("❌ WebSocket rejected: unauthorized token for %s", userId)
+					http.Error(w, "Unauthorized: valid session token required", http.StatusUnauthorized)
 					return
 				}
-				log.Printf("🔒 WebSocket verified token accepted for: %s", userId)
 			}
+			log.Printf("🔒 WebSocket verified token accepted for: %s", userId)
 		}
 
 		conn, err := upgrader.Upgrade(w, r, nil)

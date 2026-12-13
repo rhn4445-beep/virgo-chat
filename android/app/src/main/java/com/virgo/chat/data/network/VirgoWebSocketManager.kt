@@ -95,9 +95,9 @@ class VirgoWebSocketManager(private val context: Context) {
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                _connectionState.value = "Offline"
+                _connectionState.value = if (response?.code == 401) "Session Expired (Re-login)" else "Offline"
                 heartbeatJob?.cancel()
-                Log.w("VirgoWS", "WS failure: ${t.message}")
+                Log.w("VirgoWS", "WS failure (${response?.code}): ${t.message}")
                 scheduleReconnect()
             }
         })
