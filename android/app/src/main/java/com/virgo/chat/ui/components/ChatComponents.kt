@@ -130,7 +130,8 @@ fun MessageBubble(
     val context = LocalContext.current
     val isSent = msg.direction == "sent"
     val timeStr = remember(msg.timestamp) {
-        SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(msg.timestamp))
+        val safeTs = if (msg.timestamp <= 0L) System.currentTimeMillis() else msg.timestamp
+        SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(safeTs))
     }
 
     var isPlaying by remember { mutableStateOf(false) }

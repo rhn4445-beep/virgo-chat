@@ -291,7 +291,11 @@ class VirgoWebSocketManager(private val context: Context) {
                     put("fileSize", fileSize)
                 })
             }.toString()
-            webSocket?.send(pkt)
+            val sent = runCatching { webSocket?.send(pkt) == true }.getOrDefault(false)
+            if (!sent) {
+                db.messageDao().updateStatus(msgId, "pending")
+                ensureConnectedAndSync(currentUserId, currentToken)
+            }
         }
     }
 
@@ -720,7 +724,8 @@ class VirgoWebSocketManager(private val context: Context) {
                 if (digits.length >= 10) digits.takeLast(10) else rawFrom
             } else rawFrom
             val msgId = env.optString("id", "").ifBlank { "in-${System.currentTimeMillis()}" }
-            val ts = env.optLong("timestamp", System.currentTimeMillis())
+            val rawTs = env.optLong("timestamp", 0L)
+            val ts = if (rawTs <= 0L) System.currentTimeMillis() else rawTs
 
             when (type) {
                 "heartbeat_ack", "app_version" -> return

@@ -51,7 +51,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.28.6"
+var serverBuildTime = "v3.28.7"
 
 func saveUserSessionToken(db *sql.DB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
@@ -1799,6 +1799,9 @@ func (c *Client) readPump(hub *Hub) {
 		env.From = c.ID
 		target := normalizeUserID(env.To)
 		env.To = target
+		if env.Timestamp <= 0 {
+			env.Timestamp = time.Now().UnixMilli()
+		}
 
 		hub.touchUserActivity(c.ID)
 

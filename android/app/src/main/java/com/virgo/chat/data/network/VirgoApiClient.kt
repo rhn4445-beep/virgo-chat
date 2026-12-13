@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -75,6 +76,12 @@ object VirgoApiClient {
         .readTimeout(0, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+
+    private val uploadHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
         .build()
 
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -239,14 +246,15 @@ object VirgoApiClient {
 
     suspend fun uploadBytes(bytes: ByteArray, fileName: String, mime: String): UploadResult = withContext(Dispatchers.IO) {
         try {
-            val filePart = bytes.toRequestBody(mime.toMediaType())
+            val mediaType = mime.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
+            val filePart = bytes.toRequestBody(mediaType)
             val multipart = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
                 .addFormDataPart("file", fileName, filePart)
                 .build()
 
             val req = Request.Builder().url("$BASE_URL/upload").post(multipart).build()
-            httpClient.newCall(req).execute().use { res ->
+            uploadHttpClient.newCall(req).execute().use { res ->
                 val raw = res.body?.string().orEmpty()
                 if (!res.isSuccessful) return@withContext UploadResult(false, error = "Upload HTTP ${res.code}")
                 val json = JSONObject(raw)

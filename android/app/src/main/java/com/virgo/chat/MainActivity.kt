@@ -648,10 +648,11 @@ class MainActivity : ComponentActivity() {
             val res = VirgoApiClient.uploadFile(this@MainActivity, uri)
             if (res.ok) {
                 val mime = contentResolver.getType(uri).orEmpty().lowercase()
+                val fn = res.fileName.lowercase()
                 val mediaType = when {
-                    mime.startsWith("image/") -> "image"
-                    mime.startsWith("video/") -> "video"
-                    mime.startsWith("audio/") -> "audio"
+                    mime.startsWith("image/") || fn.endsWith(".jpg") || fn.endsWith(".jpeg") || fn.endsWith(".png") || fn.endsWith(".gif") || fn.endsWith(".webp") -> "image"
+                    mime.startsWith("video/") || fn.endsWith(".mp4") || fn.endsWith(".mkv") || fn.endsWith(".webm") || fn.endsWith(".mov") -> "video"
+                    mime.startsWith("audio/") || fn.endsWith(".mp3") || fn.endsWith(".m4a") || fn.endsWith(".ogg") || fn.endsWith(".wav") -> "audio"
                     else -> "file"
                 }
                 wsManager.sendMediaMessage(
