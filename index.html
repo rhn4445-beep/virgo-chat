@@ -4413,7 +4413,7 @@
       </div>
 
       <div class="ota-version-tag">
-        <span class="ota-version-pill" id="ota-modal-version-text">Version v3.29.0</span>
+        <span class="ota-version-pill" id="ota-modal-version-text">Version v3.30.0</span>
         <span class="ota-ready-badge">✦ Ready to Update</span>
       </div>
 
@@ -4742,7 +4742,7 @@
                 <div class="row-icon-tile icon-gold">⚡</div>
                 <div>
                   <div class="row-title">Virgo Messenger</div>
-                  <div class="row-desc" id="lbl-drawer-version-sub">v3.29.0 (Instant OTA)</div>
+                  <div class="row-desc" id="lbl-drawer-version-sub">v3.30.0 (Instant OTA)</div>
                 </div>
               </div>
               <button type="button" class="btn-check-updates" onclick="manualCheckForUpdates()" title="Check for instant updates">
@@ -4989,6 +4989,9 @@
 
           <button class="capsule-btn" onclick="triggerAttachInput('camera')" title="Camera">
             <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+          </button>
+          <button class="capsule-btn" onclick="askLibraSummarizeWeb()" title="Summarize with Libra AI" style="color:var(--virgo-gold-bright);">
+            <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>
           </button>
 
           <input type="file" id="file-upload-input" style="display:none;" accept="*/*" onchange="handleFileUpload(event)">
@@ -5540,6 +5543,14 @@
           <svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
           <span>Copy Text</span>
         </div>
+        <div class="action-sheet-row" onclick="handleActionSheetAskLibra()" style="color:var(--virgo-gold-bright);">
+          <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>
+          <span>Ask Libra AI</span>
+        </div>
+        <div class="action-sheet-row" onclick="handleActionSheetSaveMemory()" style="color:var(--virgo-gold-bright);">
+          <svg viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>
+          <span>Save to Libra Memory</span>
+        </div>
         <div class="action-sheet-row" onclick="handleActionSheetForward()">
           <svg viewBox="0 0 24 24"><path d="M12 8V4l8 8-8 8v-4H4V8z"/></svg>
           <span>Forward Message</span>
@@ -5981,7 +5992,7 @@
     const isLocalDev = !isCapacitor && window.location.protocol === "http:" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && (window.location.port !== "");
     const BACKEND_BASE = (!isCapacitor && window.location.origin && window.location.origin.startsWith("http")) ? window.location.origin : "https://virgo-chat-n860.onrender.com";
     
-    let activeClientVersion = "v3.29.0";
+    let activeClientVersion = "v3.30.0";
     localStorage.setItem("virgo_active_client_version", activeClientVersion);
     try { localStorage.setItem("virgo_active_client_version", activeClientVersion); } catch(e) {}
     let updateBannerDismissed = false;
@@ -13192,6 +13203,15 @@
         return;
       }
 
+      if (text.toLowerCase().startsWith("@libra")) {
+        const q = text.slice(6).trim() || "Help me with this conversation";
+        input.value = "";
+        document.getElementById("btn-send").style.display = "none";
+        document.getElementById("btn-mic").style.display = "flex";
+        runWebLibraAsk(q, getRecentChatContextWeb(12), "ask");
+        return;
+      }
+
       const replyContext = activeReplyContext ? { ...activeReplyContext } : null;
       cancelReplyContext();
 
@@ -15241,7 +15261,110 @@
     function closeLibraAI() {
       document.getElementById('libra-ai-overlay').style.display = 'none';
     }
+
+    function getRecentChatContextWeb(limit = 12) {
+      const nodes = Array.from(document.querySelectorAll("#chat-messages .msg-bubble")).slice(-limit);
+      return nodes.map(n => {
+        const who = n.classList.contains("sent") ? "Me" : (activeChatId || "Peer");
+        const txt = (n.querySelector(".msg-text")?.innerText || "").trim();
+        return txt ? `${who}: ${txt}` : "";
+      }).filter(Boolean).join("\n");
+    }
+
+    async function runWebLibraAsk(promptText, ctxText, action) {
+      const modal = document.getElementById("web-libra-modal");
+      const body = document.getElementById("web-libra-body");
+      const actions = document.getElementById("web-libra-actions");
+      if (!modal || !body) return;
+      modal.style.display = "flex";
+      if (actions) actions.style.display = "none";
+      body.textContent = "✦ Thinking...";
+      window._lastLibraReply = "";
+      try {
+        const pin = localStorage.getItem("virgo_libra_pin") || "";
+        const res = await fetch(`${BACKEND_BASE}/api/libra/ask`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: myId || "", prompt: promptText, context: ctxText || "", action: action || "ask", pin })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          window._lastLibraReply = data.reply || "";
+          body.textContent = window._lastLibraReply;
+          if (actions) actions.style.display = "flex";
+        } else if (data.pinRequired) {
+          const entered = prompt("Enter your Libra AI PIN to unlock:");
+          if (entered) {
+            localStorage.setItem("virgo_libra_pin", entered.trim());
+            runWebLibraAsk(promptText, ctxText, action);
+          } else {
+            modal.style.display = "none";
+          }
+        } else {
+          body.textContent = "⚠️ " + (data.error || "Libra AI unavailable");
+        }
+      } catch (e) {
+        body.textContent = "⚠️ " + e.message;
+      }
+    }
+
+    function askLibraSummarizeWeb() {
+      if (!activeChatId) return showToast("Open a chat first");
+      runWebLibraAsk("Summarize the recent messages in this chat.", getRecentChatContextWeb(15), "summarize");
+    }
+
+    function handleActionSheetAskLibra() {
+      const content = (currentActionMsg && currentActionMsg.content) || "";
+      closeMessageActionSheet();
+      if (!content) return showToast("Select a text message");
+      const choice = prompt("Type action: translate, explain, reply, or summarize", "translate");
+      if (!choice) return;
+      const c = choice.trim().toLowerCase();
+      const action = c.startsWith("rep") ? "draft_reply" : (c.startsWith("exp") ? "explain" : (c.startsWith("sum") ? "summarize" : "translate"));
+      const ctx = action === "summarize" ? getRecentChatContextWeb(15) : content;
+      runWebLibraAsk(choice, ctx, action);
+    }
+
+    async function handleActionSheetSaveMemory() {
+      const content = (currentActionMsg && currentActionMsg.content) || "";
+      closeMessageActionSheet();
+      if (!content) return showToast("Select a text message");
+      try {
+        const res = await fetch(`${BACKEND_BASE}/api/libra/memories`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: myId || "", category: "chat", fact: content })
+        });
+        const d = await res.json();
+        showToast(d.ok ? "Saved to Libra Memory ✦" : "Could not save memory");
+      } catch (e) {
+        showToast("Could not save memory");
+      }
+    }
+
+    function insertLibraReplyWeb() {
+      const inp = document.getElementById("chat-msg-input");
+      if (inp && window._lastLibraReply) {
+        inp.value = window._lastLibraReply;
+        inp.focus();
+      }
+      document.getElementById("web-libra-modal").style.display = "none";
+    }
   </script>
+
+  <!-- WEB LIBRA RESULT MODAL -->
+  <div class="virgo-modal" id="web-libra-modal" style="display:none;align-items:center;justify-content:center;z-index:10070;">
+    <div class="virgo-dialog" style="max-width:420px;width:92%;padding:20px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;color:var(--virgo-gold-bright);font-size:16px;">✦ Libra Personal AI</h3>
+        <button onclick="document.getElementById('web-libra-modal').style.display='none'" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+      </div>
+      <div id="web-libra-body" style="color:var(--text-main);font-size:14px;line-height:1.5;max-height:50vh;overflow-y:auto;white-space:pre-wrap;"></div>
+      <div id="web-libra-actions" style="display:none;justify-content:flex-end;gap:10px;">
+        <button onclick="insertLibraReplyWeb()" style="background:var(--virgo-gold-bright);color:#000;border:none;border-radius:12px;padding:8px 16px;font-weight:700;cursor:pointer;">Insert Reply</button>
+      </div>
+    </div>
+  </div>
 
   <!-- LIBRA PERSONAL AI OVERLAY -->
   <div id="libra-ai-overlay" style="display:none;position:fixed;inset:0;z-index:9999;flex-direction:column;background:#0d0f14;">

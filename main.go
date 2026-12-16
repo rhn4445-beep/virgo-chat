@@ -51,7 +51,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.29.0"
+var serverBuildTime = "v3.30.0"
 
 func saveUserSessionToken(db *sql.DB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
@@ -2254,6 +2254,8 @@ func main() {
 	http.HandleFunc("/api/moments/view", hub.handleMomentView)
 	http.HandleFunc("/api/moments/like", hub.handleMomentLike)
 	http.HandleFunc("/api/moments/viewers", hub.handleMomentViewers)
+
+	registerLibraRoutes(db)
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")

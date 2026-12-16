@@ -89,6 +89,8 @@ object VirgoApiClient {
     data class AuthResult(val ok: Boolean, val userId: String = "", val token: String = "", val error: String = "")
     data class UploadResult(val ok: Boolean, val url: String = "", val fileName: String = "", val fileSize: Long = 0L, val error: String = "")
     data class MomentItem(val id: String, val userId: String, val displayName: String, val text: String, val mediaUrl: String, val createdAt: Long)
+    data class LibraResult(val ok: Boolean, val reply: String = "", val pinRequired: Boolean = false, val error: String = "")
+    data class LibraMemoryItem(val id: String, val category: String, val fact: String, val createdAt: Long)
 
     suspend fun loginWithPin(userId: String, pin: String): AuthResult = withContext(Dispatchers.IO) {
         try {
@@ -505,6 +507,82 @@ object VirgoApiClient {
                 put("userId", uid)
             }.toString().toRequestBody(JSON_MEDIA)
             val req = Request.Builder().url("$BASE_URL/api/fcm/unregister").post(body).build()
+            httpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun askLibra(
+        userId: String,
+        prompt: String,
+        context: String = "",
+        action: String = "ask",
+        pin: String = ""
+    ): LibraResult = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("userId", userId)
+                put("prompt", prompt)
+                put("context", context)
+                put("action", action)
+                if (pin.isNotBlank()) put("pin", pin)
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/libra/ask").post(body).build()
+            uploadHttpClient.newCall(req).execute().use { res ->
+                val obj = JSONObject(res.body?.string().orEmpty())
+                LibraResult(
+                    ok = obj.optBoolean("ok", false),
+                    reply = obj.optString("reply", ""),
+                    pinRequired = obj.optBoolean("pinRequired", false),
+                    error = obj.optString("error", "")
+                )
+            }
+        } catch (e: Exception) {
+            LibraResult(false, error = e.message ?: "Libra request failed")
+        }
+    }
+
+    suspend fun getLibraMemories(userId: String): List<LibraMemoryItem> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$BASE_URL/api/libra/memories?userId=${Uri.encode(userId)}").get().build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("memories") ?: return@withContext emptyList()
+                (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    LibraMemoryItem(
+                        id = o.optString("id", ""),
+                        category = o.optString("category", "note"),
+                        fact = o.optString("fact", ""),
+                        createdAt = o.optLong("createdAt", 0L)
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun saveLibraMemory(userId: String, fact: String, category: String = "chat"): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("userId", userId)
+                put("category", category)
+                put("fact", fact)
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/libra/memories").post(body).build()
+            httpClient.newCall(req).execute().use { res ->
+                res.isSuccessful && JSONObject(res.body?.string().orEmpty()).optBoolean("ok", false)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun deleteLibraMemory(id: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$BASE_URL/api/libra/memories?id=${Uri.encode(id)}").delete().build()
             httpClient.newCall(req).execute().use { it.isSuccessful }
         } catch (_: Exception) {
             false

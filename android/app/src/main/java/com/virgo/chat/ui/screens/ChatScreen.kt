@@ -52,6 +52,8 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
@@ -201,6 +203,36 @@ fun ChatScreen(
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingEditPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var showGifPicker by remember { mutableStateOf(false) }
+    var libraLoading by remember { mutableStateOf(false) }
+    var libraResultText by remember { mutableStateOf<String?>(null) }
+    var libraAskTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var libraPinPrompt by remember { mutableStateOf(false) }
+    val libraPrefs = remember { context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE) }
+    val libraMyUid = remember { libraPrefs.getString("userId", "").orEmpty() }
+
+    fun recentChatContext(limit: Int = 10): String {
+        return messages.takeLast(limit).filter { !it.isDeleted && it.mediaType == null }.joinToString("\n") { m ->
+            val who = if (m.direction == "sent") "Me" else (contact?.displayName?.ifBlank { peerId } ?: peerId)
+            "$who: ${m.content}"
+        }
+    }
+
+    fun runLibraInChat(prompt: String, ctxText: String, action: String) {
+        libraLoading = true
+        libraResultText = null
+        scope.launch {
+            val pin = libraPrefs.getString("libra_pin", "").orEmpty()
+            val res = VirgoApiClient.askLibra(libraMyUid, prompt, ctxText, action, pin)
+            libraLoading = false
+            if (res.ok) {
+                libraResultText = res.reply
+            } else if (res.pinRequired) {
+                libraPinPrompt = true
+            } else {
+                Toast.makeText(context, res.error.ifBlank { "Libra AI unavailable" }, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     LaunchedEffect(isRecording) {
         if (isRecording) {
@@ -860,8 +892,14 @@ fun ChatScreen(
                                     .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
                             )
                             IconButton(
+                                onClick = { runLibraInChat("Summarize the recent messages in this chat.", recentChatContext(15), "summarize") },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = "Ask Libra AI", tint = VirgoGold, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(
                                 onClick = { showAttachMenu = !showAttachMenu },
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = VirgoMuted)
                             }
@@ -892,6 +930,9 @@ fun ChatScreen(
                                     replyTarget = null
                                     if (editing != null) {
                                         onEditMessage(editing.id, txt)
+                                    } else if (txt.startsWith("@libra", ignoreCase = true)) {
+                                        val q = txt.substring(6).trim().ifBlank { "Help me with this conversation" }
+                                        runLibraInChat(q, recentChatContext(12), "ask")
                                     } else {
                                         onSendText(txt, repMsg)
                                     }
@@ -1555,6 +1596,26 @@ fun ChatScreen(
                                     actionTarget = null
                                 }
                             }
+                            if (!act.isDeleted && act.mediaType == null) {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Ask Libra AI", Icons.Default.AutoAwesome, VirgoGold) {
+                                    libraAskTarget = act
+                                    actionTarget = null
+                                }
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Save to Libra Memory", Icons.Default.Bookmark, VirgoGold) {
+                                    val factText = act.content
+                                    actionTarget = null
+                                    scope.launch {
+                                        val ok = VirgoApiClient.saveLibraMemory(libraMyUid, factText, "chat")
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) "Saved to Libra Memory ✦" else "Could not save memory",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
                             if (isSentAct && !act.isDeleted && act.mediaType == null) {
                                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                                 ContextMenuActionRow("Edit", Icons.Default.Edit, VirgoText) {
@@ -1911,5 +1972,116 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (libraLoading) {
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = {},
+            title = { Text("✦ Libra AI", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(color = VirgoGold, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Thinking...", color = VirgoText)
+                }
+            },
+            confirmButton = {}
+        )
+    }
+
+    libraAskTarget?.let { targetMsg ->
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { libraAskTarget = null },
+            title = { Text("✦ Ask Libra AI", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(targetMsg.content.take(120), color = VirgoMuted, fontSize = 12.sp)
+                    listOf(
+                        "Translate" to "translate",
+                        "Explain" to "explain",
+                        "Draft Reply" to "draft_reply",
+                        "Summarize Recent Chat" to "summarize"
+                    ).forEach { (label, action) ->
+                        Button(
+                            onClick = {
+                                val ctx = if (action == "summarize") recentChatContext(15) else targetMsg.content
+                                libraAskTarget = null
+                                runLibraInChat(label, ctx, action)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = VirgoSurfaceElevated, contentColor = VirgoText)
+                        ) {
+                            Text(label, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { libraAskTarget = null }) { Text("Cancel", color = VirgoMuted) }
+            }
+        )
+    }
+
+    libraResultText?.let { reply ->
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { libraResultText = null },
+            title = { Text("✦ Libra AI", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 320.dp)) {
+                    Text(reply, color = VirgoText, fontSize = 14.sp)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        inputText = reply
+                        libraResultText = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = Color.Black)
+                ) { Text("Insert Reply") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        onSendText(reply, null)
+                        libraResultText = null
+                    }) { Text("Send", color = VirgoGold) }
+                    TextButton(onClick = { libraResultText = null }) { Text("Close", color = VirgoMuted) }
+                }
+            }
+        )
+    }
+
+    if (libraPinPrompt) {
+        var pinInput by remember { mutableStateOf("") }
+        AlertDialog(
+            containerColor = VirgoSurface,
+            onDismissRequest = { libraPinPrompt = false },
+            title = { Text("Enter Libra AI PIN", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { pinInput = it },
+                    placeholder = { Text("Libra PIN", color = VirgoMuted) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        libraPrefs.edit().putString("libra_pin", pinInput.trim()).apply()
+                        libraPinPrompt = false
+                        Toast.makeText(context, "Libra PIN saved — try again", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = Color.Black)
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { libraPinPrompt = false }) { Text("Cancel", color = VirgoMuted) }
+            }
+        )
     }
 }

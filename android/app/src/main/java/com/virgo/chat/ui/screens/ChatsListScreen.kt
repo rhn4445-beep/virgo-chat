@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
@@ -186,7 +187,9 @@ fun ChatsListScreen(
                             text = when (selectedTab) {
                                 0 -> "Virgo"
                                 1 -> "Updates"
-                                else -> "Calls"
+                                2 -> "Calls"
+                                4 -> "Libra AI"
+                                else -> "Settings"
                             },
                             color = if (selectedTab == 0) VirgoGold else VirgoText,
                             fontSize = 23.sp,
@@ -260,6 +263,7 @@ fun ChatsListScreen(
                         Triple(0, "Chats", Icons.AutoMirrored.Filled.Chat),
                         Triple(1, "Updates", Icons.Default.Update),
                         Triple(2, "Calls", Icons.Default.Call),
+                        Triple(4, "Libra AI", Icons.Default.AutoAwesome),
                         Triple(3, "Settings", Icons.Default.Settings)
                     )
                     navItems.forEach { (idx, label, icon) ->
@@ -663,6 +667,11 @@ fun ChatsListScreen(
                             }
                         }
                     }
+                }
+            }
+            4 -> {
+                Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                    LibraTabContent(myUserId = myUserId)
                 }
             }
             3 -> {
