@@ -78,6 +78,9 @@ class VirgoCallActivity : ComponentActivity() {
     private var rtcClient: VirgoWebRTCClient? = null
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
+    private var remoteSecondaryRenderer: SurfaceViewRenderer? = null
+    private var hasSecondaryRemoteTrack by mutableStateOf(false)
+    private var pendingSecondaryTrack: org.webrtc.VideoTrack? = null
 
     private var peerId: String = ""
     private var callId: String = ""
@@ -212,14 +215,20 @@ class VirgoCallActivity : ComponentActivity() {
                         }
                         window.decorView.postDelayed({
                             isScreenSharing = true
-                            localRenderer?.setMirror(false)
-                            rtcClient?.startScreenShare(data) {
-                                runOnUiThread {
-                                    isScreenSharing = false
-                                    localRenderer?.setMirror(true)
-                                    stopService(Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java))
+                            rtcClient?.startScreenShare(
+                                permissionData = data,
+                                onRenegotiate = { sdp ->
+                                    onSendOfferCallback?.invoke(peerId, callId, callType, sdp)
+                                },
+                                onStopped = {
+                                    runOnUiThread {
+                                        if (isScreenSharing) {
+                                            isScreenSharing = false
+                                            stopService(Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java))
+                                        }
+                                    }
                                 }
-                            }
+                            )
                         }, 150)
                     }
                 }
@@ -260,6 +269,23 @@ class VirgoCallActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxSize()
                         )
+                        if (hasSecondaryRemoteTrack && !inPipMode) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    SurfaceViewRenderer(ctx).apply {
+                                        setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                                        setZOrderMediaOverlay(true)
+                                        remoteSecondaryRenderer = this
+                                        rtcClient?.let { init(it.eglContext, null) }
+                                        pendingSecondaryTrack?.addSink(this)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(16.dp)
+                                    .size(100.dp, 145.dp)
+                            )
+                        }
                         val isBottomCorner = selfCorner == Alignment.BottomStart || selfCorner == Alignment.BottomEnd
                         val isStartCorner = selfCorner == Alignment.TopStart || selfCorner == Alignment.BottomStart
                         AndroidView(
@@ -468,9 +494,7 @@ class VirgoCallActivity : ComponentActivity() {
                             if (callType == "video") {
                                 IconButton(
                                     onClick = {
-                                        if (!isScreenSharing) {
-                                            rtcClient?.switchCamera()
-                                        }
+                                        rtcClient?.switchCamera()
                                         hideTimerKey++
                                     },
                                     modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))
@@ -480,9 +504,10 @@ class VirgoCallActivity : ComponentActivity() {
                                 IconButton(
                                     onClick = {
                                         if (isScreenSharing) {
-                                            rtcClient?.stopScreenShare()
+                                            rtcClient?.stopScreenShare { sdp ->
+                                                onSendOfferCallback?.invoke(peerId, callId, callType, sdp)
+                                            }
                                             isScreenSharing = false
-                                            localRenderer?.setMirror(true)
                                             stopService(Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java))
                                         } else {
                                             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
@@ -561,11 +586,20 @@ class VirgoCallActivity : ComponentActivity() {
             context = this,
             isVideo = (callType == "video"),
             onLocalIceCandidate = { cand -> onSendIceCallback?.invoke(peerId, callId, cand) },
-            onRemoteVideoTrack = { track ->
+            onRemoteVideoTrack = { track, isSecondary ->
                 runOnUiThread {
-                    remoteRenderer?.let { r ->
-                        runCatching { r.init(rtcClient!!.eglContext, null) }
-                        track.addSink(r)
+                    if (isSecondary) {
+                        pendingSecondaryTrack = track
+                        hasSecondaryRemoteTrack = true
+                        remoteSecondaryRenderer?.let { r ->
+                            runCatching { r.init(rtcClient!!.eglContext, null) }
+                            track.addSink(r)
+                        }
+                    } else {
+                        remoteRenderer?.let { r ->
+                            runCatching { r.init(rtcClient!!.eglContext, null) }
+                            track.addSink(r)
+                        }
                     }
                 }
             },
@@ -617,6 +651,7 @@ class VirgoCallActivity : ComponentActivity() {
         stopRing()
         runCatching { localRenderer?.release() }
         runCatching { remoteRenderer?.release() }
+        runCatching { remoteSecondaryRenderer?.release() }
         runCatching { rtcClient?.release() }
         rtcClient = null
         runCatching { stopService(Intent(this, VirgoScreenShareService::class.java)) }

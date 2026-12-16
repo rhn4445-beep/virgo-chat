@@ -51,7 +51,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.28.7"
+var serverBuildTime = "v3.29.0"
 
 func saveUserSessionToken(db *sql.DB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)

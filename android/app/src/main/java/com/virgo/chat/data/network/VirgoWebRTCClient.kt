@@ -11,7 +11,7 @@ class VirgoWebRTCClient(
     private val context: Context,
     private val isVideo: Boolean,
     private val onLocalIceCandidate: (JSONObject) -> Unit,
-    private val onRemoteVideoTrack: (VideoTrack) -> Unit,
+    private val onRemoteVideoTrack: (VideoTrack, Boolean) -> Unit,
     private val onConnected: () -> Unit
 ) {
     private val eglBase: EglBase = EglBase.create()
@@ -23,6 +23,11 @@ class VirgoWebRTCClient(
     private var localAudioTrack: AudioTrack? = null
     private var videoCapturer: CameraVideoCapturer? = null
     private var screenCapturer: ScreenCapturerAndroid? = null
+    private var screenSurfaceHelper: SurfaceTextureHelper? = null
+    private var screenVideoSource: VideoSource? = null
+    private var screenVideoTrack: VideoTrack? = null
+    private var screenRtpSender: RtpSender? = null
+    private var remoteVideoCount = 0
     private var surfaceHelper: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
     var localVideoTrack: VideoTrack? = null
@@ -84,14 +89,20 @@ class VirgoWebRTCClient(
             }
             override fun onIceCandidatesRemoved(arr: Array<out IceCandidate>?) {}
             override fun onAddStream(stream: MediaStream?) {
-                stream?.videoTracks?.firstOrNull()?.let { onRemoteVideoTrack(it) }
+                stream?.videoTracks?.forEachIndexed { idx, track ->
+                    onRemoteVideoTrack(track, idx > 0)
+                }
             }
             override fun onRemoveStream(stream: MediaStream?) {}
             override fun onDataChannel(dc: DataChannel?) {}
             override fun onRenegotiationNeeded() {}
             override fun onTrack(transceiver: RtpTransceiver?) {
                 val track = transceiver?.receiver?.track()
-                if (track is VideoTrack) onRemoteVideoTrack(track)
+                if (track is VideoTrack) {
+                    val isSecondary = remoteVideoCount > 0
+                    remoteVideoCount++
+                    onRemoteVideoTrack(track, isSecondary)
+                }
             }
         })
 
@@ -193,12 +204,10 @@ class VirgoWebRTCClient(
         runCatching { videoCapturer?.switchCamera(null) }
     }
 
-    fun startScreenShare(permissionData: Intent, onStopped: () -> Unit) {
-        val vs = videoSource ?: return
-        val sh = surfaceHelper ?: return
-        runCatching { videoCapturer?.stopCapture() }
-        runCatching { screenCapturer?.stopCapture() }
-        runCatching { screenCapturer?.dispose() }
+    fun startScreenShare(permissionData: Intent, onRenegotiate: (String) -> Unit, onStopped: () -> Unit) {
+        val pc = peerConnection ?: return
+        val fac = factory ?: return
+        stopScreenShareInternal()
         val sc = ScreenCapturerAndroid(permissionData, object : MediaProjection.Callback() {
             override fun onStop() {
                 onStopped()
@@ -206,25 +215,47 @@ class VirgoWebRTCClient(
         })
         screenCapturer = sc
         runCatching {
-            sc.initialize(sh, context.applicationContext, vs.capturerObserver)
+            val sh = SurfaceTextureHelper.create("VirgoScreenCapture", eglBase.eglBaseContext)
+            screenSurfaceHelper = sh
+            val svs = fac.createVideoSource(true)
+            screenVideoSource = svs
+            sc.initialize(sh, context.applicationContext, svs.capturerObserver)
             sc.startCapture(720, 1280, 15)
+            val svt = fac.createVideoTrack("ARDAMSs0", svs)?.apply { setEnabled(true) }
+            screenVideoTrack = svt
+            if (svt != null) {
+                screenRtpSender = pc.addTrack(svt, listOf("ARDAMS"))
+                createOffer(onRenegotiate)
+            }
         }.onFailure {
             Log.w("VirgoRTC", "Screen capture failed", it)
-            stopScreenShare()
+            stopScreenShareInternal()
             onStopped()
         }
     }
 
-    fun stopScreenShare() {
+    private fun stopScreenShareInternal() {
+        screenRtpSender?.let { runCatching { peerConnection?.removeTrack(it) } }
+        screenRtpSender = null
+        runCatching { screenVideoTrack?.setEnabled(false) }
+        runCatching { screenVideoTrack?.dispose() }
+        screenVideoTrack = null
         runCatching { screenCapturer?.stopCapture() }
         runCatching { screenCapturer?.dispose() }
         screenCapturer = null
-        runCatching { videoCapturer?.startCapture(640, 480, 24) }
+        runCatching { screenSurfaceHelper?.dispose() }
+        screenSurfaceHelper = null
+        runCatching { screenVideoSource?.dispose() }
+        screenVideoSource = null
+    }
+
+    fun stopScreenShare(onRenegotiate: (String) -> Unit) {
+        stopScreenShareInternal()
+        createOffer(onRenegotiate)
     }
 
     fun release() {
-        runCatching { screenCapturer?.stopCapture() }
-        runCatching { screenCapturer?.dispose() }
+        stopScreenShareInternal()
         runCatching { videoCapturer?.stopCapture() }
         runCatching { videoCapturer?.dispose() }
         runCatching { surfaceHelper?.dispose() }
