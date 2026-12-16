@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -11,8 +13,10 @@ import com.virgo.chat.data.network.VirgoApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 object InAppUpdater {
     private const val UPDATE_APK_NAME = "virgo_update.apk"
@@ -55,9 +59,18 @@ object InAppUpdater {
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 if (apkFile.exists()) apkFile.delete()
-                val url = "https://github.com/rhn4445-beep/virgo-chat/raw/main/virgo.apk?t=${System.currentTimeMillis()}"
-                val req = Request.Builder().url(url).get().build()
-                VirgoApiClient.httpClient.newCall(req).execute().use { res ->
+                val url = "https://raw.githubusercontent.com/rhn4445-beep/virgo-chat/main/virgo.apk"
+                val dlClient = VirgoApiClient.httpClient.newBuilder()
+                    .connectTimeout(20, TimeUnit.SECONDS)
+                    .readTimeout(120, TimeUnit.SECONDS)
+                    .build()
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Cache-Control", "no-cache")
+                    .get()
+                    .build()
+                val mainHandler = Handler(Looper.getMainLooper())
+                dlClient.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) {
                         error("Download failed (HTTP ${res.code})")
                     }
@@ -67,8 +80,8 @@ object InAppUpdater {
                     var lastPct = -1
 
                     body.byteStream().use { input ->
-                        FileOutputStream(apkFile).use { output ->
-                            val buf = ByteArray(16 * 1024)
+                        BufferedOutputStream(FileOutputStream(apkFile), 64 * 1024).use { output ->
+                            val buf = ByteArray(64 * 1024)
                             while (true) {
                                 val read = input.read(buf)
                                 if (read == -1) break
@@ -78,7 +91,7 @@ object InAppUpdater {
                                     val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
                                     if (pct != lastPct) {
                                         lastPct = pct
-                                        withContext(Dispatchers.Main) { onProgress(pct) }
+                                        mainHandler.post { onProgress(pct) }
                                     }
                                 }
                             }
