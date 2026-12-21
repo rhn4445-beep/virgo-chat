@@ -70,8 +70,8 @@ class VirgoWebRTCClient(
         PeerConnectionFactory.initialize(initOpts)
 
         val adm = JavaAudioDeviceModule.builder(context.applicationContext)
-            .setUseHardwareAcousticEchoCanceler(true)
-            .setUseHardwareNoiseSuppressor(true)
+            .setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported())
+            .setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
             .setAudioRecordDataCallback(object : AudioRecordDataCallback {
                 override fun onAudioDataRecorded(
                     audioFormat: Int,
@@ -211,7 +211,11 @@ class VirgoWebRTCClient(
                 peerConnection?.createAnswer(object : SdpAdapter() {
                     override fun onCreateSuccess(ans: SessionDescription?) {
                         ans ?: return
-                        peerConnection?.setLocalDescription(SdpAdapter(), ans)
+                        peerConnection?.setLocalDescription(object : SdpAdapter() {
+                            override fun onSetSuccess() {
+                                checkSecondaryTrackRemoval()
+                            }
+                        }, ans)
                         onAnswerReady(ans.description)
                     }
                 }, constraints)

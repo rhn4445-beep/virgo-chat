@@ -310,6 +310,12 @@ class VirgoCallActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize()
                         )
                         if (remoteSecondaryTrack != null) {
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    runCatching { remoteSecondaryRenderer?.release() }
+                                    remoteSecondaryRenderer = null
+                                }
+                            }
                             ResizablePipBox(
                                 corner = remotePipCorner,
                                 onCornerChange = { remotePipCorner = it },
@@ -710,7 +716,6 @@ private fun BoxScope.ResizablePipBox(
                 bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
             )
             .size((110f * scale).dp, (155f * scale).dp)
-            .border(1.dp, VirgoGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .pointerInput(boxW, boxH) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
