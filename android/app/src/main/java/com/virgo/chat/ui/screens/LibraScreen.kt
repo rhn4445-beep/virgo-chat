@@ -1,8 +1,10 @@
 package com.virgo.chat.ui.screens
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -13,18 +15,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.emoji2.emojipicker.EmojiPickerView
 import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.ui.theme.*
 import kotlinx.coroutines.launch
@@ -41,6 +51,10 @@ fun LibraTabContent(myUserId: String) {
     var showMemoriesDialog by remember { mutableStateOf(false) }
     var memories by remember { mutableStateOf<List<VirgoApiClient.LibraMemoryItem>>(emptyList()) }
 
+    var showEmojiPicker by remember { mutableStateOf(false) }
+    val inputFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     val messages = remember {
         mutableStateListOf(
             LibraMsg(false, "✦ Hi! I'm Libra, your Personal AI inside Virgo. Ask me anything, or tap Memories to see what you've saved from chats.")
@@ -54,11 +68,18 @@ fun LibraTabContent(myUserId: String) {
         listOf("What do you remember about me?", "Draft a polite message", "Give me 3 productivity tips")
     }
 
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
     fun sendToLibra(promptText: String) {
         val clean = promptText.trim()
         if (clean.isBlank() || loading) return
         messages.add(LibraMsg(true, clean))
         input = ""
+        showEmojiPicker = false
         loading = true
         scope.launch {
             val res = VirgoApiClient.askLibra(myUserId, clean, action = "ask", pin = savedPin)
@@ -71,7 +92,6 @@ fun LibraTabContent(myUserId: String) {
             } else {
                 messages.add(LibraMsg(false, "⚠️ ${res.error.ifBlank { "Unable to reach Libra" }}"))
             }
-            if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
         }
     }
 
@@ -154,32 +174,98 @@ fun LibraTabContent(myUserId: String) {
             }
         }
 
+        if (showEmojiPicker) {
+            BackHandler { showEmojiPicker = false }
+            Surface(
+                color = VirgoSurface,
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                modifier = Modifier.fillMaxWidth().height(260.dp)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        EmojiPickerView(ctx).apply {
+                            emojiGridColumns = 8
+                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            setOnEmojiPickedListener { item -> input += item.emoji }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        // Virgo Glass Input Capsule Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text("Ask Libra anything...", color = VirgoMuted, fontSize = 14.sp) },
-                modifier = Modifier.weight(1f),
+            Surface(
+                color = VirgoSurface,
                 shape = RoundedCornerShape(24.dp),
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = VirgoGold,
-                    unfocusedBorderColor = VirgoBorder,
-                    focusedTextColor = VirgoText,
-                    unfocusedTextColor = VirgoText
-                )
-            )
-            Spacer(Modifier.width(8.dp))
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .border(0.8.dp, VirgoGlassHighlight, RoundedCornerShape(24.dp))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (showEmojiPicker) {
+                                showEmojiPicker = false
+                                inputFocusRequester.requestFocus()
+                                keyboardController?.show()
+                            } else {
+                                keyboardController?.hide()
+                                showEmojiPicker = true
+                            }
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (showEmojiPicker) Icons.Default.Close else Icons.Default.EmojiEmotions,
+                            contentDescription = "Emojis",
+                            tint = if (showEmojiPicker) VirgoGold else VirgoMuted
+                        )
+                    }
+                    TextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = { Text("Ask Libra anything...", color = VirgoMuted, fontSize = 15.sp) },
+                        maxLines = 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = VirgoText,
+                            unfocusedTextColor = VirgoText
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(inputFocusRequester)
+                            .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
+                    )
+                }
+            }
+            Spacer(Modifier.width(6.dp))
             IconButton(
                 onClick = { sendToLibra(input) },
-                modifier = Modifier.size(46.dp).clip(CircleShape).background(VirgoGold)
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(VirgoGoldDim)
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.Black)
+                Icon(
+                    Icons.AutoMirrored.Filled.Send,
+                    contentDescription = "Send",
+                    tint = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }

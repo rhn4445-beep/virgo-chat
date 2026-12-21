@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -238,6 +239,8 @@ fun ChatsListScreen(
             }
         },
         bottomBar = {
+            val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            if (!(selectedTab == 4 && imeOpen)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -321,6 +324,7 @@ fun ChatsListScreen(
                         }
                     }
                 }
+            }
             }
             }
         },
@@ -670,7 +674,7 @@ fun ChatsListScreen(
                 }
             }
             4 -> {
-                Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                Box(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
                     LibraTabContent(myUserId = myUserId)
                 }
             }
