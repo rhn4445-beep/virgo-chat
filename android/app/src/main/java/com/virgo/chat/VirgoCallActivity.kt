@@ -25,13 +25,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import com.virgo.chat.util.DeviceContactsHelper
@@ -63,6 +67,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoTrack
 
 class VirgoCallActivity : ComponentActivity() {
     companion object {
@@ -79,8 +84,8 @@ class VirgoCallActivity : ComponentActivity() {
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
     private var remoteSecondaryRenderer: SurfaceViewRenderer? = null
-    private var hasSecondaryRemoteTrack by mutableStateOf(false)
-    private var pendingSecondaryTrack: org.webrtc.VideoTrack? = null
+    private var remotePrimaryTrack by mutableStateOf<VideoTrack?>(null)
+    private var remoteSecondaryTrack by mutableStateOf<VideoTrack?>(null)
 
     private var peerId: String = ""
     private var callId: String = ""
@@ -195,12 +200,40 @@ class VirgoCallActivity : ComponentActivity() {
                     }
                 }
 
-                var localDragX by remember { mutableFloatStateOf(0f) }
-                var localDragY by remember { mutableFloatStateOf(0f) }
                 var selfCorner by remember { mutableStateOf(Alignment.TopEnd) }
+                var selfPipScale by remember { mutableFloatStateOf(1f) }
+                var remotePipCorner by remember { mutableStateOf(Alignment.TopStart) }
+                var remotePipScale by remember { mutableFloatStateOf(1f) }
                 var controlsVisible by remember { mutableStateOf(true) }
                 var hideTimerKey by remember { mutableIntStateOf(0) }
                 var isScreenSharing by remember { mutableStateOf(false) }
+
+                LaunchedEffect(remotePrimaryTrack, remoteSecondaryTrack) {
+                    val mainR = remoteRenderer
+                    val pipR = remoteSecondaryRenderer
+                    val primary = remotePrimaryTrack
+                    val secondary = remoteSecondaryTrack
+                    mainR?.let { r ->
+                        runCatching {
+                            primary?.removeSink(r)
+                            secondary?.removeSink(r)
+                        }
+                    }
+                    pipR?.let { r ->
+                        runCatching {
+                            primary?.removeSink(r)
+                            secondary?.removeSink(r)
+                        }
+                    }
+                    if (secondary != null) {
+                        mainR?.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                        mainR?.let { runCatching { secondary.addSink(it) } }
+                        pipR?.let { runCatching { primary?.addSink(it) } }
+                    } else {
+                        mainR?.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                        mainR?.let { runCatching { primary?.addSink(it) } }
+                    }
+                }
 
                 val screenShareLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult()
@@ -262,89 +295,73 @@ class VirgoCallActivity : ComponentActivity() {
                         AndroidView(
                             factory = { ctx ->
                                 SurfaceViewRenderer(ctx).apply {
-                                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                    val isSharing = remoteSecondaryTrack != null
+                                    setScalingType(
+                                        if (isSharing) RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                                        else RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                                    )
                                     remoteRenderer = this
                                     rtcClient?.let { init(it.eglContext, null) }
+                                    (remoteSecondaryTrack ?: remotePrimaryTrack)?.let { t ->
+                                        runCatching { t.addSink(this) }
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
                         )
-                        if (hasSecondaryRemoteTrack && !inPipMode) {
+                        if (remoteSecondaryTrack != null) {
+                            ResizablePipBox(
+                                corner = remotePipCorner,
+                                onCornerChange = { remotePipCorner = it },
+                                scale = remotePipScale,
+                                onScaleChange = { remotePipScale = it },
+                                boxW = boxW,
+                                boxH = boxH,
+                                inPipMode = inPipMode,
+                                controlsVisible = controlsVisible,
+                                isConnectedState = isConnectedState
+                            ) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        SurfaceViewRenderer(ctx).apply {
+                                            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                            setZOrderMediaOverlay(true)
+                                            remoteSecondaryRenderer = this
+                                            rtcClient?.let { init(it.eglContext, null) }
+                                            remotePrimaryTrack?.let { t -> runCatching { t.addSink(this) } }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        ResizablePipBox(
+                            corner = selfCorner,
+                            onCornerChange = { selfCorner = it },
+                            scale = selfPipScale,
+                            onScaleChange = { selfPipScale = it },
+                            boxW = boxW,
+                            boxH = boxH,
+                            inPipMode = inPipMode,
+                            controlsVisible = controlsVisible,
+                            isConnectedState = isConnectedState
+                        ) {
                             AndroidView(
                                 factory = { ctx ->
                                     SurfaceViewRenderer(ctx).apply {
-                                        setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                                        setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                        setMirror(true)
                                         setZOrderMediaOverlay(true)
-                                        remoteSecondaryRenderer = this
-                                        rtcClient?.let { init(it.eglContext, null) }
-                                        pendingSecondaryTrack?.addSink(this)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(16.dp)
-                                    .size(100.dp, 145.dp)
-                            )
-                        }
-                        val isBottomCorner = selfCorner == Alignment.BottomStart || selfCorner == Alignment.BottomEnd
-                        val isStartCorner = selfCorner == Alignment.TopStart || selfCorner == Alignment.BottomStart
-                        AndroidView(
-                            factory = { ctx ->
-                                SurfaceViewRenderer(ctx).apply {
-                                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                                    setMirror(true)
-                                    setZOrderMediaOverlay(true)
-                                    localRenderer = this
-                                    rtcClient?.let {
-                                        init(it.eglContext, null)
-                                        it.localVideoTrack?.addSink(this)
-                                    }
-                                }
-                            },
-                            modifier = if (inPipMode) {
-                                Modifier
-                                    .align(selfCorner)
-                                    .padding(6.dp)
-                                    .size(42.dp, 58.dp)
-                            } else {
-                                Modifier
-                                    .align(selfCorner)
-                                    .offset { IntOffset(localDragX.roundToInt(), localDragY.roundToInt()) }
-                                    .padding(
-                                        start = 16.dp,
-                                        end = 16.dp,
-                                        top = 16.dp,
-                                        bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
-                                    )
-                                    .size(110.dp, 155.dp)
-                                    .pointerInput(selfCorner, boxW, boxH) {
-                                        detectDragGestures(
-                                            onDragEnd = {
-                                                val centerX = (if (isStartCorner) size.width / 2f else boxW - size.width / 2f) + localDragX
-                                                val centerY = (if (!isBottomCorner) size.height / 2f else boxH - size.height / 2f) + localDragY
-                                                val snapStart = centerX < boxW / 2f
-                                                val snapTop = centerY < boxH / 2f
-                                                selfCorner = when {
-                                                    snapTop && snapStart -> Alignment.TopStart
-                                                    snapTop && !snapStart -> Alignment.TopEnd
-                                                    !snapTop && snapStart -> Alignment.BottomStart
-                                                    else -> Alignment.BottomEnd
-                                                }
-                                                localDragX = 0f
-                                                localDragY = 0f
-                                            },
-                                            onDragCancel = {
-                                                localDragX = 0f
-                                                localDragY = 0f
-                                            }
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            localDragX += dragAmount.x
-                                            localDragY += dragAmount.y
+                                        localRenderer = this
+                                        rtcClient?.let {
+                                            init(it.eglContext, null)
+                                            it.localVideoTrack?.addSink(this)
                                         }
                                     }
-                            }
-                        )
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
 
                     if (!inPipMode) {
@@ -589,18 +606,15 @@ class VirgoCallActivity : ComponentActivity() {
             onRemoteVideoTrack = { track, isSecondary ->
                 runOnUiThread {
                     if (isSecondary) {
-                        pendingSecondaryTrack = track
-                        hasSecondaryRemoteTrack = true
-                        remoteSecondaryRenderer?.let { r ->
-                            runCatching { r.init(rtcClient!!.eglContext, null) }
-                            track.addSink(r)
-                        }
+                        remoteSecondaryTrack = track
                     } else {
-                        remoteRenderer?.let { r ->
-                            runCatching { r.init(rtcClient!!.eglContext, null) }
-                            track.addSink(r)
-                        }
+                        remotePrimaryTrack = track
                     }
+                }
+            },
+            onRemoteSecondaryTrackRemoved = {
+                runOnUiThread {
+                    remoteSecondaryTrack = null
                 }
             },
             onConnected = {
@@ -659,4 +673,82 @@ class VirgoCallActivity : ComponentActivity() {
         if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
+}
+
+@Composable
+private fun BoxScope.ResizablePipBox(
+    corner: Alignment,
+    onCornerChange: (Alignment) -> Unit,
+    scale: Float,
+    onScaleChange: (Float) -> Unit,
+    boxW: Float,
+    boxH: Float,
+    inPipMode: Boolean,
+    controlsVisible: Boolean,
+    isConnectedState: Boolean,
+    content: @Composable BoxScope.() -> Unit
+) {
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val currentCorner by rememberUpdatedState(corner)
+    val currentScale by rememberUpdatedState(scale)
+    val isBottomCorner = corner == Alignment.BottomStart || corner == Alignment.BottomEnd
+
+    val boxModifier = if (inPipMode) {
+        Modifier
+            .align(corner)
+            .padding(6.dp)
+            .size(42.dp, 58.dp)
+    } else {
+        Modifier
+            .align(corner)
+            .offset { IntOffset(dragX.roundToInt(), dragY.roundToInt()) }
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
+            )
+            .size((110f * scale).dp, (155f * scale).dp)
+            .border(1.dp, VirgoGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .pointerInput(boxW, boxH) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val canceled = event.changes.any { it.isConsumed }
+                        if (!canceled) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (zoom != 1f) {
+                                onScaleChange((currentScale * zoom).coerceIn(0.65f, 2.6f))
+                            }
+                            dragX += pan.x
+                            dragY += pan.y
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (!canceled && event.changes.any { it.pressed })
+
+                    val c = currentCorner
+                    val isBottom = c == Alignment.BottomStart || c == Alignment.BottomEnd
+                    val isStart = c == Alignment.TopStart || c == Alignment.BottomStart
+                    val centerX = (if (isStart) size.width / 2f else boxW - size.width / 2f) + dragX
+                    val centerY = (if (!isBottom) size.height / 2f else boxH - size.height / 2f) + dragY
+                    val snapStart = centerX < boxW / 2f
+                    val snapTop = centerY < boxH / 2f
+                    onCornerChange(
+                        when {
+                            snapTop && snapStart -> Alignment.TopStart
+                            snapTop && !snapStart -> Alignment.TopEnd
+                            !snapTop && snapStart -> Alignment.BottomStart
+                            else -> Alignment.BottomEnd
+                        }
+                    )
+                    dragX = 0f
+                    dragY = 0f
+                }
+            }
+    }
+
+    Box(modifier = boxModifier, content = content)
 }
