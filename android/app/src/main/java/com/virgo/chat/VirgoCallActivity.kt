@@ -46,6 +46,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Movie
@@ -217,6 +219,7 @@ class VirgoCallActivity : ComponentActivity() {
                 var showWatchDialog by remember { mutableStateOf(false) }
                 var watchLinkInput by remember { mutableStateOf("") }
                 var isUploadingWatchVideo by remember { mutableStateOf(false) }
+                var watchFullscreen by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
 
                 val videoPickerLauncher = rememberLauncherForActivityResult(
@@ -272,12 +275,22 @@ class VirgoCallActivity : ComponentActivity() {
                     val boxH = constraints.maxHeight.toFloat()
                     if (callType == "video") {
                         val activeWatchUrl = watchUrl
+                        val isLandscape = boxW > boxH
                         if (activeWatchUrl != null) {
+                            val watchStageModifier = when {
+                                watchFullscreen || inPipMode -> Modifier.fillMaxSize()
+                                isLandscape -> Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.68f)
+                                else -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.56f)
+                            }
                             WatchTogetherStage(
+                                modifier = watchStageModifier,
                                 url = activeWatchUrl,
                                 isPlaying = watchPlaying,
                                 seekTargetMs = watchSeekTargetMs,
                                 seekVersion = watchSeekVersion,
+                                isFullscreen = watchFullscreen,
+                                controlsBottomPadding = if (controlsVisible || !isConnectedState) 104.dp else 16.dp,
+                                onToggleFullscreen = { watchFullscreen = !watchFullscreen },
                                 onTogglePlay = { posMs ->
                                     val next = !watchPlaying
                                     watchPlaying = next
@@ -293,9 +306,17 @@ class VirgoCallActivity : ComponentActivity() {
                                 onClose = {
                                     watchUrl = null
                                     watchPlaying = false
+                                    watchFullscreen = false
                                     onSendWatchTogetherCallback?.invoke(peerId, callId, "stop", "", 0L)
                                 }
                             )
+                        }
+                        val remoteModifier = when {
+                            activeWatchUrl == null -> Modifier.fillMaxSize()
+                            inPipMode -> Modifier.align(Alignment.TopStart).padding(6.dp).size(48.dp, 64.dp)
+                            watchFullscreen -> Modifier.align(Alignment.TopStart).padding(16.dp).size(125.dp, 175.dp)
+                            isLandscape -> Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.32f)
+                            else -> Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.44f)
                         }
                         AndroidView(
                             factory = { ctx ->
@@ -306,16 +327,9 @@ class VirgoCallActivity : ComponentActivity() {
                                 }
                             },
                             update = { view ->
-                                view.setZOrderMediaOverlay(activeWatchUrl != null)
+                                view.setZOrderMediaOverlay(activeWatchUrl != null && (watchFullscreen || inPipMode))
                             },
-                            modifier = if (activeWatchUrl != null) {
-                                Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(16.dp)
-                                    .size(100.dp, 145.dp)
-                            } else {
-                                Modifier.fillMaxSize()
-                            }
+                            modifier = remoteModifier
                         )
                         val isBottomCorner = selfCorner == Alignment.BottomStart || selfCorner == Alignment.BottomEnd
                         val isStartCorner = selfCorner == Alignment.TopStart || selfCorner == Alignment.BottomStart
@@ -796,11 +810,15 @@ private fun extractYouTubeVideoId(url: String): String? {
 }
 
 @Composable
-private fun BoxScope.WatchTogetherStage(
+private fun WatchTogetherStage(
+    modifier: Modifier = Modifier,
     url: String,
     isPlaying: Boolean,
     seekTargetMs: Long?,
     seekVersion: Int,
+    isFullscreen: Boolean,
+    controlsBottomPadding: androidx.compose.ui.unit.Dp,
+    onToggleFullscreen: () -> Unit,
     onTogglePlay: (Long) -> Unit,
     onSeek: (Long) -> Unit,
     onClose: () -> Unit
@@ -840,7 +858,7 @@ private fun BoxScope.WatchTogetherStage(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = modifier.background(Color.Black)) {
         if (ytId != null) {
             AndroidView(
                 factory = { ctx ->
@@ -880,11 +898,11 @@ private fun BoxScope.WatchTogetherStage(
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 112.dp, start = 16.dp, end = 16.dp)
+                .padding(bottom = controlsBottomPadding, start = 12.dp, end = 12.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (ytId == null) {
@@ -910,6 +928,13 @@ private fun BoxScope.WatchTogetherStage(
                     color = VirgoText,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f).padding(start = 6.dp)
+                )
+            }
+            IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                    contentDescription = if (isFullscreen) "Split View" else "Full Screen Video",
+                    tint = VirgoText
                 )
             }
             IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
