@@ -216,6 +216,7 @@ fun ChatScreen(
         mutableStateOf(wallpaperPrefs.getString("wp_$peerId", null) ?: wallpaperPrefs.getString("wp_global", null))
     }
     var showWallpaperDialog by remember { mutableStateOf(false) }
+    var showStarredInChat by remember { mutableStateOf(false) }
     val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -500,7 +501,15 @@ fun ChatScreen(
                                 }
                                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                                 DropdownMenuItem(
-                                    text = { Text("Chat Wallpaper", color = VirgoText) },
+                                    text = { Text("Starred Messages", color = VirgoText) },
+                                    leadingIcon = { Icon(Icons.Default.Star, contentDescription = null, tint = VirgoGold) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showStarredInChat = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Chat Theme & Wallpaper", color = VirgoText) },
                                     leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = VirgoGold) },
                                     onClick = {
                                         showMoreMenu = false
@@ -1178,13 +1187,95 @@ fun ChatScreen(
         )
     }
 
+    if (showStarredInChat) {
+        val chatStarred = remember(messages) { messages.filter { it.isStarred && !it.isDeleted } }
+        AlertDialog(
+            onDismissRequest = { showStarredInChat = false },
+            containerColor = VirgoSurfaceElevated,
+            title = { Text("Starred Messages (${chatStarred.size})", color = VirgoGold, fontWeight = FontWeight.Bold) },
+            text = {
+                if (chatStarred.isEmpty()) {
+                    Text("No starred messages in this chat yet.", color = VirgoMuted, fontSize = 13.sp)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        chatStarred.take(12).forEach { sm ->
+                            val preview = when (sm.mediaType) {
+                                "image" -> "📷 Photo"
+                                "video" -> "🎥 Video"
+                                "audio" -> "🎵 Voice Note"
+                                "file" -> "📄 ${sm.fileName ?: "Document"}"
+                                else -> sm.content.take(90)
+                            }
+                            Surface(
+                                color = VirgoSurface,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showStarredInChat = false
+                                        val idx = visibleMessages.indexOfFirst { it.id == sm.id }
+                                        if (idx >= 0) {
+                                            scope.launch {
+                                                listState.animateScrollToItem(idx)
+                                                highlightedMsgId = sm.id
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Text(
+                                    preview,
+                                    color = VirgoText,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showStarredInChat = false }) { Text("Close", color = VirgoMuted) }
+            }
+        )
+    }
+
     if (showWallpaperDialog) {
         AlertDialog(
             onDismissRequest = { showWallpaperDialog = false },
             containerColor = VirgoSurfaceElevated,
-            title = { Text("Chat Wallpaper", color = VirgoText, fontWeight = FontWeight.Bold) },
+            title = { Text("Chat Theme & Wallpaper", color = VirgoText, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Chat Theme Preset", color = VirgoMuted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("doodle" to "Virgo", "ocean" to "Ocean", "emerald" to "Emerald", "sand" to "Sand").forEach { (wKey, wLabel) ->
+                            val selected = virgoWallpaperMode == wKey
+                            Surface(
+                                color = if (selected) VirgoGold else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, if (selected) VirgoGold else VirgoBorder, RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        virgoWallpaperMode = wKey
+                                        saveChatWallpaper(context, peerId, wKey, "")
+                                        wallpaperPrefs.edit().remove("wp_$peerId").apply()
+                                        wallpaperPath = null
+                                        Toast.makeText(context, "Theme: $wLabel", Toast.LENGTH_SHORT).show()
+                                    }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = wLabel,
+                                        color = if (selected) Color.White else VirgoMuted,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Button(
                         onClick = {
                             showWallpaperDialog = false
