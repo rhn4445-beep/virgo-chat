@@ -430,6 +430,20 @@ class VirgoWebSocketManager(private val context: Context) {
                 })
             }.toString())
         }
+        VirgoCallActivity.onSendWatchTogetherCallback = { peer, cid, action, url, posMs ->
+            sendSignalJson(JSONObject().apply {
+                put("id", "wt-${System.currentTimeMillis()}")
+                put("from", currentUserId)
+                put("to", peer)
+                put("type", "watch_together")
+                put("payload", JSONObject().apply {
+                    put("callId", cid)
+                    put("action", action)
+                    put("url", url)
+                    put("positionMs", posMs)
+                })
+            }.toString())
+        }
         val intent = Intent(context, VirgoCallActivity::class.java).apply {
             putExtra("peerId", peerId)
             putExtra("callId", callId)
@@ -788,6 +802,15 @@ class VirgoWebSocketManager(private val context: Context) {
                     val payload = env.optJSONObject("payload") ?: return
                     val cand = payload.optJSONObject("candidate") ?: return
                     VirgoCallActivity.activeInstance?.onRemoteIce(cand)
+                }
+                "watch_together" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val action = payload.optString("action", "")
+                    val url = payload.optString("url", "")
+                    val posMs = payload.optLong("positionMs", 0L)
+                    if (action.isNotBlank()) {
+                        VirgoCallActivity.activeInstance?.onRemoteWatchTogether(action, url, posMs)
+                    }
                 }
                 "msg_edit" -> {
                     val payload = env.optJSONObject("payload") ?: return

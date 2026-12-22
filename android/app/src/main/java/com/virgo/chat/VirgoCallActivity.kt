@@ -7,10 +7,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -25,17 +30,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import com.virgo.chat.util.DeviceContactsHelper
@@ -44,11 +45,13 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.ScreenShare
-import androidx.compose.material.icons.filled.StopScreenShare
-import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,13 +64,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.data.network.VirgoWebRTCClient
 import com.virgo.chat.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
-import org.webrtc.VideoTrack
 
 class VirgoCallActivity : ComponentActivity() {
     companion object {
@@ -77,6 +81,7 @@ class VirgoCallActivity : ComponentActivity() {
         var onSendOfferCallback: ((String, String, String, String) -> Unit)? = null
         var onSendAnswerCallback: ((String, String, String) -> Unit)? = null
         var onSendIceCallback: ((String, String, JSONObject) -> Unit)? = null
+        var onSendWatchTogetherCallback: ((String, String, String, String, Long) -> Unit)? = null
     }
 
     private var ringPlayer: MediaPlayer? = null
@@ -84,14 +89,18 @@ class VirgoCallActivity : ComponentActivity() {
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
     private var remoteSecondaryRenderer: SurfaceViewRenderer? = null
-    private var remotePrimaryTrack by mutableStateOf<VideoTrack?>(null)
-    private var remoteSecondaryTrack by mutableStateOf<VideoTrack?>(null)
+    private var hasSecondaryRemoteTrack by mutableStateOf(false)
+    private var pendingSecondaryTrack: org.webrtc.VideoTrack? = null
 
     private var peerId: String = ""
     private var callId: String = ""
     private var callType: String = "audio"
     private var isConnectedState by mutableStateOf(false)
     private var inPipMode by mutableStateOf(false)
+    private var watchUrl by mutableStateOf<String?>(null)
+    private var watchPlaying by mutableStateOf(false)
+    private var watchSeekTargetMs by mutableStateOf<Long?>(null)
+    private var watchSeekVersion by mutableIntStateOf(0)
 
     private fun enterPipIfSupported() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -200,69 +209,39 @@ class VirgoCallActivity : ComponentActivity() {
                     }
                 }
 
+                var localDragX by remember { mutableFloatStateOf(0f) }
+                var localDragY by remember { mutableFloatStateOf(0f) }
                 var selfCorner by remember { mutableStateOf(Alignment.TopEnd) }
-                var selfPipScale by remember { mutableFloatStateOf(1f) }
-                var remotePipCorner by remember { mutableStateOf(Alignment.TopStart) }
-                var remotePipScale by remember { mutableFloatStateOf(1f) }
                 var controlsVisible by remember { mutableStateOf(true) }
                 var hideTimerKey by remember { mutableIntStateOf(0) }
-                var isScreenSharing by remember { mutableStateOf(false) }
+                var showWatchDialog by remember { mutableStateOf(false) }
+                var watchLinkInput by remember { mutableStateOf("") }
+                var isUploadingWatchVideo by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
 
-                LaunchedEffect(remotePrimaryTrack, remoteSecondaryTrack) {
-                    val mainR = remoteRenderer
-                    val pipR = remoteSecondaryRenderer
-                    val primary = remotePrimaryTrack
-                    val secondary = remoteSecondaryTrack
-                    mainR?.let { r ->
-                        runCatching {
-                            primary?.removeSink(r)
-                            secondary?.removeSink(r)
+                val videoPickerLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.GetContent()
+                ) { uri ->
+                    if (uri != null) {
+                        isUploadingWatchVideo = true
+                        scope.launch {
+                            val res = VirgoApiClient.uploadFile(this@VirgoCallActivity, uri)
+                            isUploadingWatchVideo = false
+                            if (res.ok && res.url.isNotBlank()) {
+                                showWatchDialog = false
+                                watchUrl = res.url
+                                watchPlaying = true
+                                watchSeekTargetMs = 0L
+                                watchSeekVersion++
+                                onSendWatchTogetherCallback?.invoke(peerId, callId, "load", res.url, 0L)
+                            } else {
+                                Toast.makeText(
+                                    this@VirgoCallActivity,
+                                    res.error.ifBlank { "Video upload failed" },
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
-                    }
-                    pipR?.let { r ->
-                        runCatching {
-                            primary?.removeSink(r)
-                            secondary?.removeSink(r)
-                        }
-                    }
-                    if (secondary != null) {
-                        mainR?.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-                        mainR?.let { runCatching { secondary.addSink(it) } }
-                        pipR?.let { runCatching { primary?.addSink(it) } }
-                    } else {
-                        mainR?.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                        mainR?.let { runCatching { primary?.addSink(it) } }
-                    }
-                }
-
-                val screenShareLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.StartActivityForResult()
-                ) { res ->
-                    val data = res.data
-                    if (res.resultCode == Activity.RESULT_OK && data != null) {
-                        val svc = Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(svc)
-                        } else {
-                            startService(svc)
-                        }
-                        window.decorView.postDelayed({
-                            isScreenSharing = true
-                            rtcClient?.startScreenShare(
-                                permissionData = data,
-                                onRenegotiate = { sdp ->
-                                    onSendOfferCallback?.invoke(peerId, callId, callType, sdp)
-                                },
-                                onStopped = {
-                                    runOnUiThread {
-                                        if (isScreenSharing) {
-                                            isScreenSharing = false
-                                            stopService(Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java))
-                                        }
-                                    }
-                                }
-                            )
-                        }, 150)
                     }
                 }
 
@@ -292,82 +271,111 @@ class VirgoCallActivity : ComponentActivity() {
                     val boxW = constraints.maxWidth.toFloat()
                     val boxH = constraints.maxHeight.toFloat()
                     if (callType == "video") {
+                        val activeWatchUrl = watchUrl
+                        if (activeWatchUrl != null) {
+                            WatchTogetherStage(
+                                url = activeWatchUrl,
+                                isPlaying = watchPlaying,
+                                seekTargetMs = watchSeekTargetMs,
+                                seekVersion = watchSeekVersion,
+                                onTogglePlay = { posMs ->
+                                    val next = !watchPlaying
+                                    watchPlaying = next
+                                    onSendWatchTogetherCallback?.invoke(
+                                        peerId, callId, if (next) "play" else "pause", activeWatchUrl, posMs
+                                    )
+                                },
+                                onSeek = { posMs ->
+                                    watchSeekTargetMs = posMs
+                                    watchSeekVersion++
+                                    onSendWatchTogetherCallback?.invoke(peerId, callId, "seek", activeWatchUrl, posMs)
+                                },
+                                onClose = {
+                                    watchUrl = null
+                                    watchPlaying = false
+                                    onSendWatchTogetherCallback?.invoke(peerId, callId, "stop", "", 0L)
+                                }
+                            )
+                        }
                         AndroidView(
                             factory = { ctx ->
                                 SurfaceViewRenderer(ctx).apply {
-                                    val isSharing = remoteSecondaryTrack != null
-                                    setScalingType(
-                                        if (isSharing) RendererCommon.ScalingType.SCALE_ASPECT_FIT
-                                        else RendererCommon.ScalingType.SCALE_ASPECT_FILL
-                                    )
+                                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
                                     remoteRenderer = this
                                     rtcClient?.let { init(it.eglContext, null) }
-                                    (remoteSecondaryTrack ?: remotePrimaryTrack)?.let { t ->
-                                        runCatching { t.addSink(this) }
+                                }
+                            },
+                            update = { view ->
+                                view.setZOrderMediaOverlay(activeWatchUrl != null)
+                            },
+                            modifier = if (activeWatchUrl != null) {
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(16.dp)
+                                    .size(100.dp, 145.dp)
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+                        )
+                        val isBottomCorner = selfCorner == Alignment.BottomStart || selfCorner == Alignment.BottomEnd
+                        val isStartCorner = selfCorner == Alignment.TopStart || selfCorner == Alignment.BottomStart
+                        AndroidView(
+                            factory = { ctx ->
+                                SurfaceViewRenderer(ctx).apply {
+                                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                    setMirror(true)
+                                    setZOrderMediaOverlay(true)
+                                    localRenderer = this
+                                    rtcClient?.let {
+                                        init(it.eglContext, null)
+                                        it.localVideoTrack?.addSink(this)
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (remoteSecondaryTrack != null) {
-                            DisposableEffect(Unit) {
-                                onDispose {
-                                    runCatching { remoteSecondaryRenderer?.release() }
-                                    remoteSecondaryRenderer = null
-                                }
-                            }
-                            ResizablePipBox(
-                                corner = remotePipCorner,
-                                onCornerChange = { remotePipCorner = it },
-                                scale = remotePipScale,
-                                onScaleChange = { remotePipScale = it },
-                                boxW = boxW,
-                                boxH = boxH,
-                                inPipMode = inPipMode,
-                                controlsVisible = controlsVisible,
-                                isConnectedState = isConnectedState
-                            ) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        SurfaceViewRenderer(ctx).apply {
-                                            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                                            setZOrderMediaOverlay(true)
-                                            remoteSecondaryRenderer = this
-                                            rtcClient?.let { init(it.eglContext, null) }
-                                            remotePrimaryTrack?.let { t -> runCatching { t.addSink(this) } }
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-                        ResizablePipBox(
-                            corner = selfCorner,
-                            onCornerChange = { selfCorner = it },
-                            scale = selfPipScale,
-                            onScaleChange = { selfPipScale = it },
-                            boxW = boxW,
-                            boxH = boxH,
-                            inPipMode = inPipMode,
-                            controlsVisible = controlsVisible,
-                            isConnectedState = isConnectedState
-                        ) {
-                            AndroidView(
-                                factory = { ctx ->
-                                    SurfaceViewRenderer(ctx).apply {
-                                        setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                                        setMirror(true)
-                                        setZOrderMediaOverlay(true)
-                                        localRenderer = this
-                                        rtcClient?.let {
-                                            init(it.eglContext, null)
-                                            it.localVideoTrack?.addSink(this)
+                            modifier = if (inPipMode) {
+                                Modifier
+                                    .align(selfCorner)
+                                    .padding(6.dp)
+                                    .size(42.dp, 58.dp)
+                            } else {
+                                Modifier
+                                    .align(selfCorner)
+                                    .offset { IntOffset(localDragX.roundToInt(), localDragY.roundToInt()) }
+                                    .padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 16.dp,
+                                        bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
+                                    )
+                                    .size(110.dp, 155.dp)
+                                    .pointerInput(selfCorner, boxW, boxH) {
+                                        detectDragGestures(
+                                            onDragEnd = {
+                                                val centerX = (if (isStartCorner) size.width / 2f else boxW - size.width / 2f) + localDragX
+                                                val centerY = (if (!isBottomCorner) size.height / 2f else boxH - size.height / 2f) + localDragY
+                                                val snapStart = centerX < boxW / 2f
+                                                val snapTop = centerY < boxH / 2f
+                                                selfCorner = when {
+                                                    snapTop && snapStart -> Alignment.TopStart
+                                                    snapTop && !snapStart -> Alignment.TopEnd
+                                                    !snapTop && snapStart -> Alignment.BottomStart
+                                                    else -> Alignment.BottomEnd
+                                                }
+                                                localDragX = 0f
+                                                localDragY = 0f
+                                            },
+                                            onDragCancel = {
+                                                localDragX = 0f
+                                                localDragY = 0f
+                                            }
+                                        ) { change, dragAmount ->
+                                            change.consume()
+                                            localDragX += dragAmount.x
+                                            localDragY += dragAmount.y
                                         }
                                     }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                            }
+                        )
                     }
 
                     if (!inPipMode) {
@@ -526,29 +534,24 @@ class VirgoCallActivity : ComponentActivity() {
                                 }
                                 IconButton(
                                     onClick = {
-                                        if (isScreenSharing) {
-                                            rtcClient?.stopScreenShare { sdp ->
-                                                onSendOfferCallback?.invoke(peerId, callId, callType, sdp)
-                                            }
-                                            isScreenSharing = false
-                                            stopService(Intent(this@VirgoCallActivity, VirgoScreenShareService::class.java))
+                                        if (watchUrl != null) {
+                                            watchUrl = null
+                                            watchPlaying = false
+                                            onSendWatchTogetherCallback?.invoke(peerId, callId, "stop", "", 0L)
                                         } else {
-                                            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
-                                            if (mpm != null) {
-                                                screenShareLauncher.launch(mpm.createScreenCaptureIntent())
-                                            }
+                                            showWatchDialog = true
                                         }
                                         hideTimerKey++
                                     },
                                     modifier = Modifier
                                         .size(54.dp)
                                         .clip(CircleShape)
-                                        .background(if (isScreenSharing) VirgoGold else Color.Black.copy(alpha = 0.32f))
+                                        .background(if (watchUrl != null) VirgoGold else Color.Black.copy(alpha = 0.32f))
                                 ) {
                                     Icon(
-                                        imageVector = if (isScreenSharing) Icons.Default.StopScreenShare else Icons.Default.ScreenShare,
-                                        contentDescription = "Screen Share",
-                                        tint = if (isScreenSharing) VirgoBg else VirgoText
+                                        imageVector = if (watchUrl != null) Icons.Default.Close else Icons.Default.Movie,
+                                        contentDescription = "Watch Together",
+                                        tint = if (watchUrl != null) VirgoBg else VirgoText
                                     )
                                 }
                             }
@@ -585,6 +588,67 @@ class VirgoCallActivity : ComponentActivity() {
                     }
                     }
                 }
+                if (showWatchDialog) {
+                    AlertDialog(
+                        onDismissRequest = { if (!isUploadingWatchVideo) showWatchDialog = false },
+                        containerColor = VirgoSurfaceElevated,
+                        title = { Text("Watch Video Together", color = VirgoText, fontWeight = FontWeight.Bold) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Button(
+                                    onClick = { videoPickerLauncher.launch("video/*") },
+                                    enabled = !isUploadingWatchVideo,
+                                    colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (isUploadingWatchVideo) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = VirgoBg, strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Uploading video...")
+                                    } else {
+                                        Icon(Icons.Default.VideoLibrary, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Pick Video from Device")
+                                    }
+                                }
+                                HorizontalDivider(color = VirgoGold.copy(alpha = 0.25f))
+                                OutlinedTextField(
+                                    value = watchLinkInput,
+                                    onValueChange = { watchLinkInput = it },
+                                    label = { Text("Or paste video / YouTube link") },
+                                    singleLine = true,
+                                    enabled = !isUploadingWatchVideo,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = !isUploadingWatchVideo && watchLinkInput.trim().isNotBlank(),
+                                onClick = {
+                                    val cleanUrl = watchLinkInput.trim()
+                                    showWatchDialog = false
+                                    watchLinkInput = ""
+                                    watchUrl = cleanUrl
+                                    watchPlaying = true
+                                    watchSeekTargetMs = 0L
+                                    watchSeekVersion++
+                                    onSendWatchTogetherCallback?.invoke(peerId, callId, "load", cleanUrl, 0L)
+                                }
+                            ) {
+                                Text("Watch Link", color = VirgoGold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !isUploadingWatchVideo,
+                                onClick = { showWatchDialog = false }
+                            ) {
+                                Text("Cancel", color = VirgoMuted)
+                            }
+                        }
+                    )
+                }
                 }
             }
         }
@@ -612,15 +676,18 @@ class VirgoCallActivity : ComponentActivity() {
             onRemoteVideoTrack = { track, isSecondary ->
                 runOnUiThread {
                     if (isSecondary) {
-                        remoteSecondaryTrack = track
+                        pendingSecondaryTrack = track
+                        hasSecondaryRemoteTrack = true
+                        remoteSecondaryRenderer?.let { r ->
+                            runCatching { r.init(rtcClient!!.eglContext, null) }
+                            track.addSink(r)
+                        }
                     } else {
-                        remotePrimaryTrack = track
+                        remoteRenderer?.let { r ->
+                            runCatching { r.init(rtcClient!!.eglContext, null) }
+                            track.addSink(r)
+                        }
                     }
-                }
-            },
-            onRemoteSecondaryTrackRemoved = {
-                runOnUiThread {
-                    remoteSecondaryTrack = null
                 }
             },
             onConnected = {
@@ -659,6 +726,38 @@ class VirgoCallActivity : ComponentActivity() {
         rtcClient?.addRemoteIceCandidate(cand)
     }
 
+    fun onRemoteWatchTogether(action: String, url: String, positionMs: Long) {
+        runOnUiThread {
+            when (action) {
+                "load" -> {
+                    watchUrl = url.ifBlank { null }
+                    watchPlaying = true
+                    watchSeekTargetMs = positionMs
+                    watchSeekVersion++
+                }
+                "play" -> {
+                    watchPlaying = true
+                    watchSeekTargetMs = positionMs
+                    watchSeekVersion++
+                }
+                "pause" -> {
+                    watchPlaying = false
+                    watchSeekTargetMs = positionMs
+                    watchSeekVersion++
+                }
+                "seek" -> {
+                    watchSeekTargetMs = positionMs
+                    watchSeekVersion++
+                }
+                "stop" -> {
+                    watchUrl = null
+                    watchPlaying = false
+                    watchSeekTargetMs = null
+                }
+            }
+        }
+    }
+
     private fun stopRing() {
         runCatching {
             ringPlayer?.stop()
@@ -681,79 +780,141 @@ class VirgoCallActivity : ComponentActivity() {
     }
 }
 
+private fun extractYouTubeVideoId(url: String): String? {
+    val trimmed = url.trim()
+    val patterns = listOf(
+        Regex("""youtu\.be/([A-Za-z0-9_-]{11})"""),
+        Regex("""youtube\.com/watch\?.*v=([A-Za-z0-9_-]{11})"""),
+        Regex("""youtube\.com/shorts/([A-Za-z0-9_-]{11})"""),
+        Regex("""youtube\.com/embed/([A-Za-z0-9_-]{11})""")
+    )
+    for (p in patterns) {
+        val m = p.find(trimmed)
+        if (m != null) return m.groupValues[1]
+    }
+    return null
+}
+
 @Composable
-private fun BoxScope.ResizablePipBox(
-    corner: Alignment,
-    onCornerChange: (Alignment) -> Unit,
-    scale: Float,
-    onScaleChange: (Float) -> Unit,
-    boxW: Float,
-    boxH: Float,
-    inPipMode: Boolean,
-    controlsVisible: Boolean,
-    isConnectedState: Boolean,
-    content: @Composable BoxScope.() -> Unit
+private fun BoxScope.WatchTogetherStage(
+    url: String,
+    isPlaying: Boolean,
+    seekTargetMs: Long?,
+    seekVersion: Int,
+    onTogglePlay: (Long) -> Unit,
+    onSeek: (Long) -> Unit,
+    onClose: () -> Unit
 ) {
-    var dragX by remember { mutableFloatStateOf(0f) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    val currentCorner by rememberUpdatedState(corner)
-    val currentScale by rememberUpdatedState(scale)
-    val isBottomCorner = corner == Alignment.BottomStart || corner == Alignment.BottomEnd
+    val ytId = remember(url) { extractYouTubeVideoId(url) }
+    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var durationMs by remember { mutableStateOf(0L) }
+    var currentPosMs by remember { mutableStateOf(0L) }
 
-    val boxModifier = if (inPipMode) {
-        Modifier
-            .align(corner)
-            .padding(6.dp)
-            .size(42.dp, 58.dp)
-    } else {
-        Modifier
-            .align(corner)
-            .offset { IntOffset(dragX.roundToInt(), dragY.roundToInt()) }
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = 16.dp,
-                bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
-            )
-            .size((110f * scale).dp, (155f * scale).dp)
-            .pointerInput(boxW, boxH) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        val canceled = event.changes.any { it.isConsumed }
-                        if (!canceled) {
-                            val zoom = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            if (zoom != 1f) {
-                                onScaleChange((currentScale * zoom).coerceIn(0.65f, 2.6f))
-                            }
-                            dragX += pan.x
-                            dragY += pan.y
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        }
-                    } while (!canceled && event.changes.any { it.pressed })
-
-                    val c = currentCorner
-                    val isBottom = c == Alignment.BottomStart || c == Alignment.BottomEnd
-                    val isStart = c == Alignment.TopStart || c == Alignment.BottomStart
-                    val centerX = (if (isStart) size.width / 2f else boxW - size.width / 2f) + dragX
-                    val centerY = (if (!isBottom) size.height / 2f else boxH - size.height / 2f) + dragY
-                    val snapStart = centerX < boxW / 2f
-                    val snapTop = centerY < boxH / 2f
-                    onCornerChange(
-                        when {
-                            snapTop && snapStart -> Alignment.TopStart
-                            snapTop && !snapStart -> Alignment.TopEnd
-                            !snapTop && snapStart -> Alignment.BottomStart
-                            else -> Alignment.BottomEnd
-                        }
-                    )
-                    dragX = 0f
-                    dragY = 0f
-                }
-            }
+    LaunchedEffect(url, isPlaying, videoViewRef) {
+        val vv = videoViewRef ?: return@LaunchedEffect
+        if (isPlaying && !vv.isPlaying) {
+            runCatching { vv.start() }
+        } else if (!isPlaying && vv.isPlaying) {
+            runCatching { vv.pause() }
+        }
     }
 
-    Box(modifier = boxModifier, content = content)
+    LaunchedEffect(seekVersion) {
+        val vv = videoViewRef ?: return@LaunchedEffect
+        val target = seekTargetMs ?: return@LaunchedEffect
+        if (kotlin.math.abs(vv.currentPosition - target) > 1200) {
+            runCatching { vv.seekTo(target.toInt()) }
+        }
+    }
+
+    LaunchedEffect(videoViewRef, isPlaying) {
+        while (true) {
+            val vv = videoViewRef
+            if (vv != null) {
+                runCatching {
+                    currentPosMs = vv.currentPosition.toLong()
+                    if (vv.duration > 0) durationMs = vv.duration.toLong()
+                }
+            }
+            delay(500)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        if (ytId != null) {
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        settings.javaScriptEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.domStorageEnabled = true
+                        webChromeClient = WebChromeClient()
+                        webViewClient = WebViewClient()
+                        loadUrl("https://www.youtube.com/embed/$ytId?autoplay=1&playsinline=1&rel=0")
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        videoViewRef = this
+                        setVideoURI(Uri.parse(url))
+                        setOnPreparedListener { mp ->
+                            durationMs = mp.duration.toLong()
+                            if (isPlaying) start()
+                        }
+                    }
+                },
+                update = { view ->
+                    if (view.tag != url) {
+                        view.tag = url
+                        view.setVideoURI(Uri.parse(url))
+                    }
+                },
+                modifier = Modifier.fillMaxSize().align(Alignment.Center)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 112.dp, start = 16.dp, end = 16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (ytId == null) {
+                IconButton(onClick = { onTogglePlay(currentPosMs) }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = VirgoGold
+                    )
+                }
+                val maxDur = durationMs.coerceAtLeast(1L).toFloat()
+                Slider(
+                    value = currentPosMs.toFloat().coerceIn(0f, maxDur),
+                    onValueChange = { currentPosMs = it.toLong() },
+                    onValueChangeFinished = { onSeek(currentPosMs) },
+                    valueRange = 0f..maxDur,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(thumbColor = VirgoGold, activeTrackColor = VirgoGold)
+                )
+            } else {
+                Text(
+                    "Watching YouTube Together",
+                    color = VirgoText,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f).padding(start = 6.dp)
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Close Watch Together", tint = VirgoDangerRed)
+            }
+        }
+    }
 }
