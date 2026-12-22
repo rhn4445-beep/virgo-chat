@@ -375,9 +375,6 @@ class VirgoCallActivity : ComponentActivity() {
                                     rtcClient?.let { init(it.eglContext, null) }
                                 }
                             },
-                            update = { view ->
-                                view.setZOrderMediaOverlay(activeWatchUrl != null && (watchFullscreen || inPipMode))
-                            },
                             modifier = remoteModifier
                         )
                         val isBottomCorner = selfCorner == Alignment.BottomStart || selfCorner == Alignment.BottomEnd
