@@ -1,6 +1,7 @@
 package com.virgo.chat.ui.screens
 
 import com.virgo.chat.ui.components.*
+import com.virgo.chat.util.MediaCacheHelper
 
 import android.Manifest
 import android.content.Context
@@ -1188,36 +1189,124 @@ fun ChatScreen(
                             }
                         }
                         item {
+                            val sharedDocs = remember(messages) {
+                                messages.filter { (it.mediaType == "file" || it.mediaType == "audio") && !it.isDeleted }
+                            }
+                            val urlRegex = remember { Regex("""https?://\S+""") }
+                            val sharedLinks = remember(messages) {
+                                messages.filter { it.mediaType == null && !it.isDeleted && urlRegex.containsMatchIn(it.content) }
+                            }
+                            var infoMediaTab by remember { mutableIntStateOf(0) }
                             Surface(
                                 color = VirgoSurface,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
-                                    Text("Media (${sharedPhotos.size})", color = VirgoMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    if (sharedPhotos.isNotEmpty()) {
-                                        Spacer(Modifier.height(10.dp))
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(sharedPhotos, key = { it.id }) { p ->
-                                                AsyncImage(
-                                                    model = p.content,
-                                                    contentDescription = "Shared photo",
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier
-                                                        .size(76.dp)
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .clickable {
-                                                            showContactInfo = false
-                                                            lightboxUrl = p.content
-                                                            lightboxName = p.fileName ?: "photo.jpg"
-                                                            lightboxCanSave = true
-                                                        }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(
+                                            "Media (${sharedPhotos.size})",
+                                            "Docs (${sharedDocs.size})",
+                                            "Links (${sharedLinks.size})"
+                                        ).forEachIndexed { idx, label ->
+                                            FilterChip(
+                                                selected = infoMediaTab == idx,
+                                                onClick = { infoMediaTab = idx },
+                                                label = { Text(label, fontSize = 12.sp) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = VirgoGold.copy(alpha = 0.22f),
+                                                    selectedLabelColor = VirgoGold
                                                 )
-                                            }
+                                            )
                                         }
-                                    } else {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text("No shared media yet", color = VirgoMuted, fontSize = 13.sp)
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    when (infoMediaTab) {
+                                        0 -> if (sharedPhotos.isNotEmpty()) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                items(sharedPhotos, key = { it.id }) { p ->
+                                                    AsyncImage(
+                                                        model = MediaCacheHelper.resolveSource(p.localPath, p.content),
+                                                        contentDescription = "Shared photo",
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .size(76.dp)
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .clickable {
+                                                                showContactInfo = false
+                                                                lightboxUrl = p.content
+                                                                lightboxName = p.fileName ?: "photo.jpg"
+                                                                lightboxCanSave = true
+                                                            }
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Text("No shared media yet", color = VirgoMuted, fontSize = 13.sp)
+                                        }
+                                        1 -> if (sharedDocs.isNotEmpty()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                sharedDocs.take(8).forEach { d ->
+                                                    val docName = d.fileName?.takeIf { it.isNotBlank() } ?: "Document"
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(VirgoSurfaceElevated)
+                                                            .clickable {
+                                                                runCatching {
+                                                                    val url = if (d.content.startsWith("/")) "${com.virgo.chat.data.network.VirgoApiClient.BASE_URL}${d.content}" else d.content
+                                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                                }
+                                                            }
+                                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            if (d.mediaType == "audio") "🎵 $docName" else "📄 $docName",
+                                                            color = VirgoText,
+                                                            fontSize = 13.sp,
+                                                            modifier = Modifier.weight(1f),
+                                                            maxLines = 1
+                                                        )
+                                                        if (d.fileSize > 0L) {
+                                                            Text(
+                                                                "${(d.fileSize / 1024).coerceAtLeast(1)} KB",
+                                                                color = VirgoMuted,
+                                                                fontSize = 11.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Text("No shared documents yet", color = VirgoMuted, fontSize = 13.sp)
+                                        }
+                                        else -> if (sharedLinks.isNotEmpty()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                sharedLinks.take(8).forEach { l ->
+                                                    val link = urlRegex.find(l.content)?.value ?: l.content
+                                                    Text(
+                                                        link,
+                                                        color = VirgoGold,
+                                                        fontSize = 13.sp,
+                                                        maxLines = 1,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(VirgoSurfaceElevated)
+                                                            .clickable {
+                                                                runCatching {
+                                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                                                                }
+                                                            }
+                                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Text("No shared links yet", color = VirgoMuted, fontSize = 13.sp)
+                                        }
                                     }
                                 }
                             }

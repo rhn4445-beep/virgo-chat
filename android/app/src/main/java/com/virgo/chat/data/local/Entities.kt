@@ -23,7 +23,8 @@ data class MessageEntity(
     val reactions: String = "", // comma-separated emojis e.g. "❤️,👍"
     val isStarred: Boolean = false,
     val deliveredAt: Long = 0L,
-    val readAt: Long = 0L
+    val readAt: Long = 0L,
+    val localPath: String = ""
 )
 
 @Entity(tableName = "contacts")

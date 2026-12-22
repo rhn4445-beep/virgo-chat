@@ -50,7 +50,9 @@ import coil.compose.AsyncImage
 import com.virgo.chat.data.local.MessageEntity
 import com.virgo.chat.data.network.VirgoApiClient
 import com.virgo.chat.ui.theme.*
+import com.virgo.chat.util.BackupHelper
 import com.virgo.chat.util.InAppUpdater
+import com.virgo.chat.util.MediaCacheHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,6 +77,16 @@ fun SettingsScreen(
     var editingProfile by remember { mutableStateOf(false) }
     var showStarred by remember { mutableStateOf(false) }
     var showBlockedDialog by remember { mutableStateOf(false) }
+    var mediaCacheBytes by remember { mutableLongStateOf(0L) }
+    var showBackupPassphraseDialog by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var backupPassphrase by remember { mutableStateOf("") }
+    var backupDialogIsRestore by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            mediaCacheBytes = MediaCacheHelper.getMediaCacheBytes(context)
+        }
+    }
     val prefs = remember(context) { context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE) }
     var readReceiptsEnabled by remember { mutableStateOf(prefs.getBoolean("privacy_read_receipts", true)) }
     var lastSeenEnabled by remember { mutableStateOf(prefs.getBoolean("privacy_last_seen", true)) }
@@ -83,82 +95,16 @@ fun SettingsScreen(
     val blockedContacts = remember(allDbContacts) { allDbContacts.filter { it.isBlocked } }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    val contacts = db.contactDao().getAllContactsOnce()
-                    val msgs = db.messageDao().getAllMessagesOnce()
-                    val calls = db.callLogDao().getAllCallLogsOnce()
-                    val root = JSONObject().apply {
-                        put("version", 1)
-                        put("exportedAt", System.currentTimeMillis())
-                        put("contacts", org.json.JSONArray().apply {
-                            contacts.forEach { c ->
-                                put(JSONObject().apply {
-                                    put("userId", c.userId)
-                                    put("displayName", c.displayName)
-                                    put("about", c.about)
-                                    put("avatarUrl", c.avatarUrl)
-                                    put("lastMessage", c.lastMessage)
-                                    put("lastMessageTime", c.lastMessageTime)
-                                    put("isPinned", c.isPinned)
-                                    put("isArchived", c.isArchived)
-                                    put("isLocked", c.isLocked)
-                                    put("disappearMs", c.disappearMs)
-                                    put("isBlocked", c.isBlocked)
-                                })
-                            }
-                        })
-                        put("messages", org.json.JSONArray().apply {
-                            msgs.forEach { m ->
-                                put(JSONObject().apply {
-                                    put("id", m.id)
-                                    put("chatWith", m.chatWith)
-                                    put("senderId", m.senderId)
-                                    put("content", m.content)
-                                    put("direction", m.direction)
-                                    if (m.mediaType != null) put("mediaType", m.mediaType)
-                                    if (m.fileName != null) put("fileName", m.fileName)
-                                    put("fileSize", m.fileSize)
-                                    put("timestamp", m.timestamp)
-                                    put("status", m.status)
-                                    put("isDeleted", m.isDeleted)
-                                    put("isEdited", m.isEdited)
-                                    put("replyToId", m.replyToId)
-                                    put("replyToText", m.replyToText)
-                                    put("replyToSender", m.replyToSender)
-                                    put("reactions", m.reactions)
-                                    put("isStarred", m.isStarred)
-                                    put("deliveredAt", m.deliveredAt)
-                                    put("readAt", m.readAt)
-                                })
-                            }
-                        })
-                        put("callLogs", org.json.JSONArray().apply {
-                            calls.forEach { cl ->
-                                put(JSONObject().apply {
-                                    put("id", cl.id)
-                                    put("peerId", cl.peerId)
-                                    put("callType", cl.callType)
-                                    put("direction", cl.direction)
-                                    put("status", cl.status)
-                                    put("timestamp", cl.timestamp)
-                                })
-                            }
-                        })
-                    }
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(root.toString().toByteArray(Charsets.UTF_8))
-                    }
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Backup exported (${msgs.size} messages)", Toast.LENGTH_LONG).show()
-                    }
+            scope.launch {
+                val res = BackupHelper.exportEncryptedBackup(context, db, uri, backupPassphrase)
+                backupPassphrase = ""
+                res.onSuccess { count ->
+                    Toast.makeText(context, "Encrypted backup saved ($count messages)", Toast.LENGTH_LONG).show()
                 }.onFailure {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_LONG).show()
-                    }
+                    Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -169,75 +115,86 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
-                runCatching {
-                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    val root = JSONObject(raw)
-                    val cArr = root.optJSONArray("contacts") ?: org.json.JSONArray()
-                    for (i in 0 until cArr.length()) {
-                        val o = cArr.getJSONObject(i)
-                        db.contactDao().upsert(
-                            com.virgo.chat.data.local.ContactEntity(
-                                userId = o.getString("userId"),
-                                displayName = o.optString("displayName", ""),
-                                about = o.optString("about", ""),
-                                avatarUrl = o.optString("avatarUrl", ""),
-                                lastMessage = o.optString("lastMessage", ""),
-                                lastMessageTime = o.optLong("lastMessageTime", 0L),
-                                isPinned = o.optBoolean("isPinned", false),
-                                isArchived = o.optBoolean("isArchived", false),
-                                isLocked = o.optBoolean("isLocked", false),
-                                disappearMs = o.optLong("disappearMs", 0L),
-                                isBlocked = o.optBoolean("isBlocked", false)
-                            )
-                        )
-                    }
-                    val mArr = root.optJSONArray("messages") ?: org.json.JSONArray()
-                    for (i in 0 until mArr.length()) {
-                        val o = mArr.getJSONObject(i)
-                        db.messageDao().upsert(
-                            MessageEntity(
-                                id = o.getString("id"),
-                                chatWith = o.getString("chatWith"),
-                                senderId = o.getString("senderId"),
-                                content = o.getString("content"),
-                                direction = o.getString("direction"),
-                                mediaType = if (o.has("mediaType")) o.optString("mediaType") else null,
-                                fileName = if (o.has("fileName")) o.optString("fileName") else null,
-                                fileSize = o.optLong("fileSize", 0L),
-                                timestamp = o.optLong("timestamp", 0L),
-                                status = o.optString("status", "sent"),
-                                isDeleted = o.optBoolean("isDeleted", false),
-                                isEdited = o.optBoolean("isEdited", false),
-                                replyToId = o.optString("replyToId", ""),
-                                replyToText = o.optString("replyToText", ""),
-                                replyToSender = o.optString("replyToSender", ""),
-                                reactions = o.optString("reactions", ""),
-                                isStarred = o.optBoolean("isStarred", false),
-                                deliveredAt = o.optLong("deliveredAt", 0L),
-                                readAt = o.optLong("readAt", 0L)
-                            )
-                        )
-                    }
-                    val clArr = root.optJSONArray("callLogs") ?: org.json.JSONArray()
-                    for (i in 0 until clArr.length()) {
-                        val o = clArr.getJSONObject(i)
-                        db.callLogDao().upsert(
-                            com.virgo.chat.data.local.CallLogEntity(
-                                id = o.getString("id"),
-                                peerId = o.getString("peerId"),
-                                callType = o.getString("callType"),
-                                direction = o.getString("direction"),
-                                status = o.getString("status"),
-                                timestamp = o.optLong("timestamp", 0L)
-                            )
-                        )
-                    }
+                val head = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                }.getOrDefault("")
+                if (head.startsWith("VIRGO_BAK_V1:")) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Restored ${mArr.length()} messages & ${cArr.length()} contacts!", Toast.LENGTH_LONG).show()
+                        pendingRestoreUri = uri
+                        backupDialogIsRestore = true
+                        backupPassphrase = ""
+                        showBackupPassphraseDialog = true
                     }
-                }.onFailure {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
+                } else {
+                    runCatching {
+                        val root = JSONObject(head)
+                        val cArr = root.optJSONArray("contacts") ?: org.json.JSONArray()
+                        for (i in 0 until cArr.length()) {
+                            val o = cArr.getJSONObject(i)
+                            db.contactDao().upsert(
+                                com.virgo.chat.data.local.ContactEntity(
+                                    userId = o.getString("userId"),
+                                    displayName = o.optString("displayName", ""),
+                                    about = o.optString("about", ""),
+                                    avatarUrl = o.optString("avatarUrl", ""),
+                                    lastMessage = o.optString("lastMessage", ""),
+                                    lastMessageTime = o.optLong("lastMessageTime", 0L),
+                                    isPinned = o.optBoolean("isPinned", false),
+                                    isArchived = o.optBoolean("isArchived", false),
+                                    isLocked = o.optBoolean("isLocked", false),
+                                    disappearMs = o.optLong("disappearMs", 0L),
+                                    isBlocked = o.optBoolean("isBlocked", false)
+                                )
+                            )
+                        }
+                        val mArr = root.optJSONArray("messages") ?: org.json.JSONArray()
+                        for (i in 0 until mArr.length()) {
+                            val o = mArr.getJSONObject(i)
+                            db.messageDao().upsert(
+                                MessageEntity(
+                                    id = o.getString("id"),
+                                    chatWith = o.getString("chatWith"),
+                                    senderId = o.getString("senderId"),
+                                    content = o.getString("content"),
+                                    direction = o.getString("direction"),
+                                    mediaType = if (o.has("mediaType")) o.optString("mediaType") else null,
+                                    fileName = if (o.has("fileName")) o.optString("fileName") else null,
+                                    fileSize = o.optLong("fileSize", 0L),
+                                    timestamp = o.optLong("timestamp", 0L),
+                                    status = o.optString("status", "sent"),
+                                    isDeleted = o.optBoolean("isDeleted", false),
+                                    isEdited = o.optBoolean("isEdited", false),
+                                    replyToId = o.optString("replyToId", ""),
+                                    replyToText = o.optString("replyToText", ""),
+                                    replyToSender = o.optString("replyToSender", ""),
+                                    reactions = o.optString("reactions", ""),
+                                    isStarred = o.optBoolean("isStarred", false),
+                                    deliveredAt = o.optLong("deliveredAt", 0L),
+                                    readAt = o.optLong("readAt", 0L)
+                                )
+                            )
+                        }
+                        val clArr = root.optJSONArray("callLogs") ?: org.json.JSONArray()
+                        for (i in 0 until clArr.length()) {
+                            val o = clArr.getJSONObject(i)
+                            db.callLogDao().upsert(
+                                com.virgo.chat.data.local.CallLogEntity(
+                                    id = o.getString("id"),
+                                    peerId = o.getString("peerId"),
+                                    callType = o.getString("callType"),
+                                    direction = o.getString("direction"),
+                                    status = o.getString("status"),
+                                    timestamp = o.optLong("timestamp", 0L)
+                                )
+                            )
+                        }
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Restored ${mArr.length()} messages & ${cArr.length()} contacts!", Toast.LENGTH_LONG).show()
+                        }
+                    }.onFailure {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }
@@ -477,12 +434,22 @@ fun SettingsScreen(
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val cacheMb = String.format("%.1f MB", mediaCacheBytes / (1024f * 1024f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        scope.launch {
+                            MediaCacheHelper.clearMediaCache(context, db)
+                            mediaCacheBytes = MediaCacheHelper.getMediaCacheBytes(context)
+                            Toast.makeText(context, "Media cache cleared (chats kept safe)", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
                     Icon(Icons.Default.Storage, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Native SQLite + Media Compression", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Room DB offline vault & automatic photo compression", color = VirgoMuted, fontSize = 12.sp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Storage & Media Cache", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("$cacheMb cached offline · Tap to clear cache", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
@@ -612,14 +579,16 @@ fun SettingsScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().clickable {
-                        exportBackupLauncher.launch("virgo_backup_${System.currentTimeMillis()}.json")
+                        backupDialogIsRestore = false
+                        backupPassphrase = ""
+                        showBackupPassphraseDialog = true
                     }
                 ) {
                     Icon(Icons.Default.Backup, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Export Chat Backup", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Save all chats, contacts & call logs to file", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Export Encrypted Backup", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Save AES-256 encrypted .virgo backup file", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
@@ -642,7 +611,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.31.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.32.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }
@@ -695,6 +664,72 @@ fun SettingsScreen(
             Spacer(Modifier.width(8.dp))
             Text("Log Out", fontWeight = FontWeight.Bold)
         }
+    }
+
+    if (showBackupPassphraseDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showBackupPassphraseDialog = false
+                pendingRestoreUri = null
+            },
+            containerColor = VirgoSurfaceElevated,
+            title = {
+                Text(
+                    if (backupDialogIsRestore) "Enter Backup Password" else "Encrypt Chat Backup",
+                    color = VirgoText,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (backupDialogIsRestore) "Enter the password used when exporting this .virgo backup (leave blank if none):"
+                        else "Optional password to encrypt your .virgo backup (leave blank for default key):",
+                        color = VirgoMuted,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it },
+                        label = { Text("Backup password (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBackupPassphraseDialog = false
+                    if (backupDialogIsRestore) {
+                        val uri = pendingRestoreUri
+                        pendingRestoreUri = null
+                        if (uri != null) {
+                            scope.launch {
+                                val res = BackupHelper.importEncryptedBackup(context, db, uri, backupPassphrase)
+                                backupPassphrase = ""
+                                res.onSuccess { (cCount, mCount, _) ->
+                                    Toast.makeText(context, "Restored $mCount messages & $cCount contacts!", Toast.LENGTH_LONG).show()
+                                }.onFailure {
+                                    Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    } else {
+                        exportBackupLauncher.launch("virgo_backup_${System.currentTimeMillis()}.virgo")
+                    }
+                }) {
+                    Text(if (backupDialogIsRestore) "Restore" else "Export", color = VirgoGold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showBackupPassphraseDialog = false
+                    pendingRestoreUri = null
+                }) {
+                    Text("Cancel", color = VirgoMuted)
+                }
+            }
+        )
     }
 
     if (showStarred) {

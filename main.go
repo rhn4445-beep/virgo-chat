@@ -26,8 +26,44 @@ import (
 
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/gorilla/websocket"
+	_ "github.com/lib/pq"
 	_ "modernc.org/sqlite"
 )
+
+type VirgoDB struct {
+	*sql.DB
+	IsPostgres bool
+}
+
+func (d *VirgoDB) Rebind(query string) string {
+	if !d.IsPostgres {
+		return query
+	}
+	var b strings.Builder
+	b.Grow(len(query) + 16)
+	idx := 1
+	for i := 0; i < len(query); i++ {
+		if query[i] == '?' {
+			fmt.Fprintf(&b, "$%d", idx)
+			idx++
+		} else {
+			b.WriteByte(query[i])
+		}
+	}
+	return b.String()
+}
+
+func (d *VirgoDB) Exec(query string, args ...any) (sql.Result, error) {
+	return d.DB.Exec(d.Rebind(query), args...)
+}
+
+func (d *VirgoDB) Query(query string, args ...any) (*sql.Rows, error) {
+	return d.DB.Query(d.Rebind(query), args...)
+}
+
+func (d *VirgoDB) QueryRow(query string, args ...any) *sql.Row {
+	return d.DB.QueryRow(d.Rebind(query), args...)
+}
 
 const (
 	vapidPublicKey  = "BArzAnrnhXIdRwPq7Ds0gEX4-AQMT9-T9LSjgzS0lq0c4zLU8bMwtJXE4_OqZz_nhZw5u8DAhz64ynIHfyrklIA"
@@ -51,9 +87,9 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.31.0"
+var serverBuildTime = "v3.32.0"
 
-func saveUserSessionToken(db *sql.DB, userID, token, provider string, now int64) {
+func saveUserSessionToken(db *VirgoDB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
 	if norm == "" {
 		norm = strings.ToLower(strings.TrimSpace(userID))
@@ -62,7 +98,8 @@ func saveUserSessionToken(db *sql.DB, userID, token, provider string, now int64)
 	         VALUES (?, ?, ?, ?)
 	         ON CONFLICT(user_id) DO UPDATE SET token = excluded.token, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
 		norm, token, provider, now)
-	db.Exec(`INSERT OR REPLACE INTO session_tokens (token, user_id, auth_provider, created_at) VALUES (?, ?, ?, ?);`,
+	db.Exec(`INSERT INTO session_tokens (token, user_id, auth_provider, created_at) VALUES (?, ?, ?, ?)
+	         ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id, auth_provider = excluded.auth_provider, created_at = excluded.created_at;`,
 		token, norm, provider, now)
 }
 
@@ -184,7 +221,7 @@ type Hub struct {
 	pollWaiters map[string]map[chan []byte]bool
 	lastSeen    map[string]int64
 	mutex       sync.Mutex
-	db          *sql.DB
+	db          *VirgoDB
 }
 
 var upgrader = websocket.Upgrader{
@@ -212,7 +249,7 @@ type UserProfile struct {
 	UpdatedAt   int64  `json:"updatedAt"`
 }
 
-func handleGoogleAuth(db *sql.DB) http.HandlerFunc {
+func handleGoogleAuth(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
@@ -290,7 +327,7 @@ func generateSalt() string {
 	return hex.EncodeToString(b)
 }
 
-func handleAuthRegisterOrLogin(db *sql.DB) http.HandlerFunc {
+func handleAuthRegisterOrLogin(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
@@ -391,7 +428,7 @@ func handleAuthRegisterOrLogin(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handleAuthPhoneLogin(db *sql.DB) http.HandlerFunc {
+func handleAuthPhoneLogin(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
@@ -461,7 +498,7 @@ func exchangePhoneEmailAccessToken(accessToken string) (string, error) {
 	return full, nil
 }
 
-func issuePhoneSession(db *sql.DB, fullPhone string) string {
+func issuePhoneSession(db *VirgoDB, fullPhone string) string {
 	now := time.Now().UnixMilli()
 	token := generateSecureToken()
 	db.Exec(`INSERT INTO user_credentials (user_id, pin_hash, salt, created_at, last_login)
@@ -471,7 +508,7 @@ func issuePhoneSession(db *sql.DB, fullPhone string) string {
 	return token
 }
 
-func handlePhoneEmailJson(db *sql.DB) http.HandlerFunc {
+func handlePhoneEmailJson(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
@@ -526,7 +563,7 @@ func handlePhoneEmailJson(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handlePhoneEmailToken(db *sql.DB) http.HandlerFunc {
+func handlePhoneEmailToken(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
@@ -558,7 +595,7 @@ func handlePhoneEmailToken(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handlePhoneEmailCallback(db *sql.DB) http.HandlerFunc {
+func handlePhoneEmailCallback(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		accessToken := strings.TrimSpace(r.URL.Query().Get("access_token"))
 		userJsonURL := strings.TrimSpace(r.URL.Query().Get("user_json_url"))
@@ -609,7 +646,7 @@ func handlePhoneEmailCallback(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handleAuthCheckUser(db *sql.DB) http.HandlerFunc {
+func handleAuthCheckUser(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
@@ -822,7 +859,7 @@ func sendOTPEmail(toEmail, otp string) error {
 	return nil
 }
 
-func handleAuthSendOTP(db *sql.DB) http.HandlerFunc {
+func handleAuthSendOTP(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
@@ -916,7 +953,7 @@ func handleAuthSendOTP(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handleAuthVerifyOTP(db *sql.DB) http.HandlerFunc {
+func handleAuthVerifyOTP(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
@@ -1032,7 +1069,42 @@ func handleAuthVerifyOTP(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handleUpload(db *sql.DB) http.HandlerFunc {
+func uploadToSupabaseStorage(savedName, contentType string, data []byte) (string, bool) {
+	supaURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
+	supaKey := strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_KEY"))
+	if supaURL == "" || supaKey == "" {
+		return "", false
+	}
+	bucket := strings.TrimSpace(os.Getenv("SUPABASE_BUCKET"))
+	if bucket == "" {
+		bucket = "virgo-uploads"
+	}
+	target := fmt.Sprintf("%s/storage/v1/object/%s/%s", supaURL, bucket, savedName)
+	req, err := http.NewRequest(http.MethodPost, target, bytes.NewReader(data))
+	if err != nil {
+		return "", false
+	}
+	req.Header.Set("Authorization", "Bearer "+supaKey)
+	req.Header.Set("apikey", supaKey)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("x-upsert", "true")
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		log.Printf("⚠️ Supabase Storage upload error: %v", err)
+		return "", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("⚠️ Supabase Storage HTTP %d: %s", resp.StatusCode, string(body))
+		return "", false
+	}
+	publicURL := fmt.Sprintf("%s/storage/v1/object/public/%s/%s", supaURL, bucket, savedName)
+	return publicURL, true
+}
+
+func handleUpload(db *VirgoDB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
@@ -1086,16 +1158,28 @@ func handleUpload(db *sql.DB) http.HandlerFunc {
 		}
 
 		savedName := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+		if publicURL, ok := uploadToSupabaseStorage(savedName, contentType, data); ok {
+			log.Printf("☁️ File uploaded to Supabase Storage: %s (size: %d bytes)", publicURL, len(data))
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"url":      publicURL,
+				"fileName": header.Filename,
+				"fileSize": int64(len(data)),
+			})
+			return
+		}
+
 		if err := os.MkdirAll("./uploads", 0755); err == nil {
 			_ = os.WriteFile(filepath.Join("./uploads", savedName), data, 0644)
 		}
 
 		if db != nil {
 			if _, dbErr := db.Exec(
-				`INSERT OR REPLACE INTO uploaded_files (id, file_name, mime_type, data, size, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO uploaded_files (id, file_name, mime_type, data, size, created_at) VALUES (?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(id) DO UPDATE SET file_name = excluded.file_name, mime_type = excluded.mime_type, data = excluded.data, size = excluded.size, created_at = excluded.created_at`,
 				savedName, header.Filename, contentType, data, int64(len(data)), time.Now().UnixMilli(),
 			); dbErr != nil {
-				log.Printf("⚠️ Failed persisting file to SQLite: %v", dbErr)
+				log.Printf("⚠️ Failed persisting file to DB: %v", dbErr)
 			}
 		}
 
@@ -1110,7 +1194,7 @@ func handleUpload(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func handleProfile(db *sql.DB, hub *Hub) http.HandlerFunc {
+func handleProfile(db *VirgoDB, hub *Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
@@ -1181,7 +1265,7 @@ func handleProfile(db *sql.DB, hub *Hub) http.HandlerFunc {
 	}
 }
 
-func newHub(db *sql.DB) *Hub {
+func newHub(db *VirgoDB) *Hub {
 	h := &Hub{
 		clients:     make(map[string]map[*Client]bool),
 		groups:      make(map[string]map[string]bool),
@@ -1635,7 +1719,8 @@ func (h *Hub) storePendingMessage(msgID, from, to string, raw []byte) {
 	}
 	cleanFrom := normalizeUserID(from)
 	cleanTo := normalizeUserID(to)
-	query := `INSERT OR REPLACE INTO pending_messages (id, sender_id, recipient_id, payload, timestamp, notified) VALUES (?, ?, ?, ?, ?, 0);`
+	query := `INSERT INTO pending_messages (id, sender_id, recipient_id, payload, timestamp, notified) VALUES (?, ?, ?, ?, ?, 0)
+	          ON CONFLICT(id) DO UPDATE SET sender_id = excluded.sender_id, recipient_id = excluded.recipient_id, payload = excluded.payload, timestamp = excluded.timestamp, notified = 0;`
 	_, err := h.db.Exec(query, msgID, cleanFrom, cleanTo, string(raw), time.Now().UnixMilli())
 	if err != nil {
 		log.Printf("Error storing pending message: %v", err)
@@ -1753,7 +1838,8 @@ func (h *Hub) deliverPendingMessages(c *Client) {
 					}
 				} else {
 					delivMsgID := fmt.Sprintf("ack-%s", env.ID)
-					h.db.Exec(`INSERT OR REPLACE INTO pending_messages (id, sender_id, recipient_id, payload, timestamp) VALUES (?, ?, ?, ?, ?);`,
+					h.db.Exec(`INSERT INTO pending_messages (id, sender_id, recipient_id, payload, timestamp) VALUES (?, ?, ?, ?, ?)
+					           ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, timestamp = excluded.timestamp;`,
 						delivMsgID, c.ID, senderTarget, string(delivAck), time.Now().UnixMilli())
 				}
 			}
@@ -1895,7 +1981,8 @@ func (c *Client) readPump(hub *Hub) {
 				// Target is currently offline! Store receipt so target updates status when they connect
 				if msg, err := json.Marshal(env); err == nil {
 					rcptID := fmt.Sprintf("rcpt-%s-%d", env.ID, time.Now().UnixNano())
-					hub.db.Exec(`INSERT OR REPLACE INTO pending_messages (id, sender_id, recipient_id, payload, timestamp) VALUES (?, ?, ?, ?, ?);`,
+					hub.db.Exec(`INSERT INTO pending_messages (id, sender_id, recipient_id, payload, timestamp) VALUES (?, ?, ?, ?, ?)
+					             ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, timestamp = excluded.timestamp;`,
 						rcptID, c.ID, target, string(msg), time.Now().UnixMilli())
 				}
 			}
@@ -1949,31 +2036,55 @@ func (c *Client) writePump() {
 	}
 }
 
-func initDatabase() (*sql.DB, error) {
-	dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
-	if dbPath == "" {
-		dbPath = "./virgo.db"
+func initDatabase() (*VirgoDB, error) {
+	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	isPg := strings.HasPrefix(dbURL, "postgres://") || strings.HasPrefix(dbURL, "postgresql://")
+	var rawDB *sql.DB
+	var err error
+	if isPg {
+		rawDB, err = sql.Open("postgres", dbURL)
+		if err != nil {
+			return nil, err
+		}
+		if pingErr := rawDB.Ping(); pingErr != nil {
+			return nil, pingErr
+		}
+		log.Printf("🐘 Connected to PostgreSQL database")
+	} else {
+		dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
+		if dbPath == "" {
+			dbPath = "./virgo.db"
+		}
+		rawDB, err = sql.Open("sqlite", dbPath)
+		if err != nil {
+			return nil, err
+		}
+		log.Printf("💾 Connected to SQLite database: %s", dbPath)
 	}
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		return nil, err
+	db := &VirgoDB{DB: rawDB, IsPostgres: isPg}
+
+	blobType := "BLOB"
+	intType := "INTEGER"
+	if isPg {
+		blobType = "BYTEA"
+		intType = "BIGINT"
 	}
 
-	schema := `
+	schema := fmt.Sprintf(`
 	CREATE TABLE IF NOT EXISTS uploaded_files (
 		id TEXT PRIMARY KEY,
 		file_name TEXT,
 		mime_type TEXT,
-		data BLOB,
-		size INTEGER,
-		created_at INTEGER
+		data %s,
+		size %s,
+		created_at %s
 	);
 	CREATE TABLE IF NOT EXISTS pending_messages (
 		id TEXT PRIMARY KEY,
 		sender_id TEXT,
 		recipient_id TEXT,
 		payload TEXT,
-		timestamp INTEGER,
+		timestamp %s,
 		notified INTEGER DEFAULT 0,
 		delivered_android INTEGER DEFAULT 0,
 		delivered_web INTEGER DEFAULT 0
@@ -1985,45 +2096,45 @@ func initDatabase() (*sql.DB, error) {
 	CREATE TABLE IF NOT EXISTS fcm_tokens (
 		user_id TEXT PRIMARY KEY,
 		token TEXT,
-		updated_at INTEGER
+		updated_at %s
 	);
 	CREATE TABLE IF NOT EXISTS profiles (
 		user_id TEXT PRIMARY KEY,
 		display_name TEXT,
 		about TEXT,
 		avatar_url TEXT,
-		updated_at INTEGER
+		updated_at %s
 	);
 	CREATE TABLE IF NOT EXISTS user_credentials (
 		user_id TEXT PRIMARY KEY,
 		salt TEXT NOT NULL,
 		password_hash TEXT NOT NULL,
-		created_at INTEGER NOT NULL,
-		last_login INTEGER NOT NULL
+		created_at %s NOT NULL,
+		last_login %s NOT NULL
 	);
 	CREATE TABLE IF NOT EXISTS user_tokens (
 		user_id TEXT PRIMARY KEY,
 		token TEXT,
 		auth_provider TEXT,
-		created_at INTEGER
+		created_at %s
 	);
 	CREATE TABLE IF NOT EXISTS session_tokens (
 		token TEXT PRIMARY KEY,
 		user_id TEXT,
 		auth_provider TEXT,
-		created_at INTEGER
+		created_at %s
 	);
 	CREATE TABLE IF NOT EXISTS email_otps (
 		email TEXT PRIMARY KEY,
 		otp_hash TEXT NOT NULL,
 		salt TEXT NOT NULL,
 		attempts INTEGER DEFAULT 0,
-		expires_at INTEGER NOT NULL,
-		created_at INTEGER NOT NULL
+		expires_at %s NOT NULL,
+		created_at %s NOT NULL
 	);
 	CREATE TABLE IF NOT EXISTS user_presence (
 		user_id TEXT PRIMARY KEY,
-		last_seen INTEGER NOT NULL,
+		last_seen %s NOT NULL,
 		is_online INTEGER DEFAULT 0
 	);
 	CREATE TABLE IF NOT EXISTS moments (
@@ -2032,19 +2143,20 @@ func initDatabase() (*sql.DB, error) {
 		media_url TEXT NOT NULL,
 		media_type TEXT NOT NULL,
 		caption TEXT,
-		created_at INTEGER NOT NULL,
-		expires_at INTEGER NOT NULL
+		created_at %s NOT NULL,
+		expires_at %s NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_moments_expires ON moments (expires_at);
 	CREATE INDEX IF NOT EXISTS idx_moments_user ON moments (user_id);
 	CREATE TABLE IF NOT EXISTS moment_views (
 		moment_id TEXT NOT NULL,
 		viewer_id TEXT NOT NULL,
-		viewed_at INTEGER NOT NULL,
+		viewed_at %s NOT NULL,
 		liked INTEGER DEFAULT 0,
 		PRIMARY KEY (moment_id, viewer_id)
 	);
-	CREATE INDEX IF NOT EXISTS idx_moment_views_moment ON moment_views (moment_id);`
+	CREATE INDEX IF NOT EXISTS idx_moment_views_moment ON moment_views (moment_id);`,
+		blobType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType)
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
@@ -2255,7 +2367,7 @@ func main() {
 	http.HandleFunc("/api/moments/like", hub.handleMomentLike)
 	http.HandleFunc("/api/moments/viewers", hub.handleMomentViewers)
 
-	registerLibraRoutes(db)
+	registerLibraRoutes(db.DB)
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -2365,7 +2477,7 @@ func main() {
 		}
 
 		target := strings.ToLower(strings.TrimSpace(req.UserID))
-		_, err := db.Exec(`INSERT OR REPLACE INTO push_subscriptions (user_id, subscription) VALUES (?, ?);`, target, string(req.Subscription))
+		_, err := db.Exec(`INSERT INTO push_subscriptions (user_id, subscription) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET subscription = excluded.subscription;`, target, string(req.Subscription))
 		if err != nil {
 			log.Printf("Failed to save push subscription: %v", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -2378,10 +2490,10 @@ func main() {
 
 	http.HandleFunc("/api/notifications/poll", hub.handleNotificationPoll)
 	http.HandleFunc("/api/fcm/register", func(w http.ResponseWriter, r *http.Request) {
-		handleFCMRegister(db, w, r)
+		handleFCMRegister(db.DB, w, r)
 	})
 	http.HandleFunc("/api/fcm/unregister", func(w http.ResponseWriter, r *http.Request) {
-		handleFCMUnregister(db, w, r)
+		handleFCMUnregister(db.DB, w, r)
 	})
 	http.HandleFunc("/api/messages/pull", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -2428,7 +2540,7 @@ func main() {
 	})
 
 	http.HandleFunc("/api/fcm/status", func(w http.ResponseWriter, r *http.Request) {
-		handleFCMStatus(db, w, r)
+		handleFCMStatus(db.DB, w, r)
 	})
 
 	uploadsHandler := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))

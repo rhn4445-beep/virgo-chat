@@ -12,6 +12,7 @@ import com.virgo.chat.data.local.CallLogEntity
 import com.virgo.chat.data.local.ContactEntity
 import com.virgo.chat.data.local.MessageEntity
 import com.virgo.chat.data.local.VirgoDatabase
+import com.virgo.chat.util.MediaCacheHelper
 import com.virgo.chat.util.VirgoCrypto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -269,6 +270,9 @@ class VirgoWebSocketManager(private val context: Context) {
             status = if (isOnline) "sent" else "pending"
         )
         db.messageDao().upsert(msg)
+        scope.launch {
+            MediaCacheHelper.cacheMediaLocally(context, db, msgId, remoteUrl, fileName)
+        }
         val preview = when (mediaType) {
             "image" -> "📷 Photo"
             "video" -> "🎥 Video"
@@ -1036,6 +1040,9 @@ class VirgoWebSocketManager(private val context: Context) {
                             status = "received"
                         )
                     )
+                    scope.launch {
+                        MediaCacheHelper.cacheMediaLocally(context, db, msgId, mediaUrl, fileName)
+                    }
                     val preview = when (mediaType) {
                         "image" -> "📷 Photo"
                         "video" -> "🎥 Video"

@@ -62,6 +62,12 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE chatWith = :chatWith")
     suspend fun deleteChat(chatWith: String)
+
+    @Query("UPDATE messages SET localPath = :localPath WHERE id = :id")
+    suspend fun updateLocalPath(id: String, localPath: String)
+
+    @Query("UPDATE messages SET localPath = ''")
+    suspend fun clearAllLocalPaths()
 }
 
 @Dao
@@ -123,7 +129,7 @@ interface CallLogDao {
 
 @Database(
     entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class VirgoDatabase : RoomDatabase() {
@@ -151,13 +157,19 @@ abstract class VirgoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN localPath TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): VirgoDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     VirgoDatabase::class.java,
                     "virgo_native.db"
-                ).addMigrations(MIGRATION_4_5, MIGRATION_5_6).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }
     }
