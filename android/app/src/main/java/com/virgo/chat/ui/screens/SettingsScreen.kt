@@ -335,6 +335,14 @@ fun SettingsScreen(
         }
 
         // Info & Tools Card
+        Text(
+            "CHAT SETTINGS",
+            color = VirgoGold,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp)
+        )
         Surface(
             color = VirgoSurface,
             shape = RoundedCornerShape(22.dp),
@@ -343,42 +351,6 @@ fun SettingsScreen(
                 .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(22.dp))
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Appearance (Glass Theme)", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("system" to "Auto", "light" to "Light Glass", "dark" to "Dark Glass").forEach { (modeKey, modeLabel) ->
-                            val selected = virgoThemeMode == modeKey
-                            Surface(
-                                color = if (selected) VirgoGold else Color.Transparent,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .border(1.dp, if (selected) VirgoGold else VirgoBorder, RoundedCornerShape(16.dp))
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        virgoThemeMode = modeKey
-                                        context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE)
-                                            .edit()
-                                            .putString("theme_mode", modeKey)
-                                            .apply()
-                                    }
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = modeLabel,
-                                        color = if (selected) Color.White else VirgoMuted,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Chat Wallpaper", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -433,103 +405,6 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Starred Messages", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text("${starredMessages.size} starred message(s)", color = VirgoMuted, fontSize = 12.sp)
-                    }
-                }
-                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-                val cacheMb = String.format("%.1f MB", mediaCacheBytes / (1024f * 1024f))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        scope.launch {
-                            MediaCacheHelper.clearMediaCache(context, db)
-                            mediaCacheBytes = MediaCacheHelper.getMediaCacheBytes(context)
-                            Toast.makeText(context, "Media cache cleared (chats kept safe)", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                ) {
-                    Icon(Icons.Default.Storage, contentDescription = null, tint = VirgoGold)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Storage & Media Cache", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("$cacheMb cached offline · Tap to clear cache", color = VirgoMuted, fontSize = 12.sp)
-                    }
-                }
-                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !checkingUpdate) {
-                            checkingUpdate = true
-                            downloadProgress = 0
-                            scope.launch {
-                                val ver = VirgoApiClient.getServerVersion()
-                                if (ver.isNullOrBlank()) {
-                                    checkingUpdate = false
-                                    Toast.makeText(context, "Could not check updates", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "Server: $ver • Downloading in app...", Toast.LENGTH_SHORT).show()
-                                    InAppUpdater.downloadAndInstallApk(
-                                        context = context,
-                                        onProgress = { downloadProgress = it },
-                                        onDone = { checkingUpdate = false },
-                                        onError = { msg ->
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = VirgoGold)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Check for APK Updates", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            when {
-                                checkingUpdate && downloadProgress > 0 -> "Downloading update... $downloadProgress%"
-                                checkingUpdate -> "Checking server..."
-                                else -> "Tap to download & install latest Virgo APK"
-                            },
-                            color = VirgoMuted,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
-                val isUnrestricted = remember(context) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                        pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-                    } else true
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                runCatching {
-                                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                    context.startActivity(intent)
-                                }.onFailure {
-                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                }
-                            }
-                        }
-                ) {
-                    Icon(Icons.Default.BatteryChargingFull, contentDescription = null, tint = VirgoGold)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Background Data & Battery", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            if (isUnrestricted) "Unrestricted (receives messages & calls when closed)"
-                            else "Tap to allow unrestricted background data",
-                            color = if (isUnrestricted) VirgoOnlineGreen else VirgoGold,
-                            fontSize = 12.sp
-                        )
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
@@ -661,13 +536,164 @@ fun SettingsScreen(
                         Text("Auto-restore all chats & contacts on a new phone", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
+            }
+        }
+
+        Text(
+            "APP SETTINGS",
+            color = VirgoGold,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp)
+        )
+        Surface(
+            color = VirgoSurface,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, VirgoGlassHighlight, RoundedCornerShape(22.dp))
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Appearance (Glass Theme)", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("system" to "Auto", "light" to "Light Glass", "dark" to "Dark Glass").forEach { (modeKey, modeLabel) ->
+                            val selected = virgoThemeMode == modeKey
+                            Surface(
+                                color = if (selected) VirgoGold else Color.Transparent,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, if (selected) VirgoGold else VirgoBorder, RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        virgoThemeMode = modeKey
+                                        context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE)
+                                            .edit()
+                                            .putString("theme_mode", modeKey)
+                                            .apply()
+                                    }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = modeLabel,
+                                        color = if (selected) Color.White else VirgoMuted,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                val cacheMb = String.format("%.1f MB", mediaCacheBytes / (1024f * 1024f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        scope.launch {
+                            MediaCacheHelper.clearMediaCache(context, db)
+                            mediaCacheBytes = MediaCacheHelper.getMediaCacheBytes(context)
+                            Toast.makeText(context, "Media cache cleared (chats kept safe)", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Storage, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Storage & Media Cache", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("$cacheMb cached offline · Tap to clear cache", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !checkingUpdate) {
+                            checkingUpdate = true
+                            downloadProgress = 0
+                            scope.launch {
+                                val ver = VirgoApiClient.getServerVersion()
+                                if (ver.isNullOrBlank()) {
+                                    checkingUpdate = false
+                                    Toast.makeText(context, "Could not check updates", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Server: $ver • Downloading in app...", Toast.LENGTH_SHORT).show()
+                                    InAppUpdater.downloadAndInstallApk(
+                                        context = context,
+                                        onProgress = { downloadProgress = it },
+                                        onDone = { checkingUpdate = false },
+                                        onError = { msg ->
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                    )
+                                }
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Check for APK Updates", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(
+                            when {
+                                checkingUpdate && downloadProgress > 0 -> "Downloading update... $downloadProgress%"
+                                checkingUpdate -> "Checking server..."
+                                else -> "Tap to download & install latest Virgo APK"
+                            },
+                            color = VirgoMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                val isUnrestricted = remember(context) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                        pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+                    } else true
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                runCatching {
+                                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            }
+                        }
+                ) {
+                    Icon(Icons.Default.BatteryChargingFull, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Background Data & Battery", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(
+                            if (isUnrestricted) "Unrestricted (receives messages & calls when closed)"
+                            else "Tap to allow unrestricted background data",
+                            color = if (isUnrestricted) VirgoOnlineGreen else VirgoGold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.33.1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.33.2 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

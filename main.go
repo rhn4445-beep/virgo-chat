@@ -87,7 +87,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.33.1"
+var serverBuildTime = "v3.33.2"
 
 func saveUserSessionToken(db *VirgoDB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
