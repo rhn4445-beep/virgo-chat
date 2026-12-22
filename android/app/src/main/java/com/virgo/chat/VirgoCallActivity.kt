@@ -106,6 +106,8 @@ class VirgoCallActivity : ComponentActivity() {
     private var watchSeekTargetMs by mutableStateOf<Long?>(null)
     private var watchSeekVersion by mutableIntStateOf(0)
     private var isPickingWatchVideo = false
+    private var p2pTransferProgress by mutableStateOf<Float?>(null)
+    private var p2pTransferStatus by mutableStateOf("")
 
     private fun enterPipIfSupported() {
         if (isPickingWatchVideo) return
@@ -240,28 +242,43 @@ class VirgoCallActivity : ComponentActivity() {
                 ) { uri ->
                     isPickingWatchVideo = false
                     if (uri != null) {
-                        isUploadingWatchVideo = true
-                        scope.launch {
-                            val res = try {
-                                VirgoApiClient.uploadFile(this@VirgoCallActivity, uri)
-                            } catch (t: Throwable) {
-                                VirgoApiClient.UploadResult(false, error = t.message ?: "Upload failed")
-                            }
-                            isUploadingWatchVideo = false
-                            if (res.ok && res.url.isNotBlank()) {
-                                showWatchDialog = false
-                                watchUrl = res.url
-                                watchPlaying = true
-                                watchSeekTargetMs = 0L
-                                watchSeekVersion++
-                                onSendWatchTogetherCallback?.invoke(peerId, callId, "load", res.url, 0L)
-                            } else {
-                                Toast.makeText(
-                                    this@VirgoCallActivity,
-                                    res.error.ifBlank { "Video upload failed" },
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
+                        val client = rtcClient
+                        if (client != null && client.isDataChannelOpen()) {
+                            showWatchDialog = false
+                            p2pTransferProgress = 0f
+                            p2pTransferStatus = "Sending video P2P (0%)..."
+                            client.sendFileOverDataChannel(
+                                uri = uri,
+                                onProgress = { pct ->
+                                    runOnUiThread {
+                                        p2pTransferProgress = pct
+                                        p2pTransferStatus = "Sending video P2P (${(pct * 100).toInt()}%)..."
+                                    }
+                                },
+                                onComplete = {
+                                    runOnUiThread {
+                                        p2pTransferProgress = null
+                                        p2pTransferStatus = ""
+                                        watchUrl = uri.toString()
+                                        watchPlaying = true
+                                        watchSeekTargetMs = 0L
+                                        watchSeekVersion++
+                                    }
+                                },
+                                onError = { err ->
+                                    runOnUiThread {
+                                        p2pTransferProgress = null
+                                        p2pTransferStatus = ""
+                                        Toast.makeText(this@VirgoCallActivity, err, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            )
+                        } else {
+                            Toast.makeText(
+                                this@VirgoCallActivity,
+                                "Wait for call to connect before sharing a local video",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                 }
@@ -448,6 +465,28 @@ class VirgoCallActivity : ComponentActivity() {
                                     }
                             }
                         )
+                    }
+
+                    val progressVal = p2pTransferProgress
+                    if (progressVal != null && !inPipMode) {
+                        Surface(
+                            color = VirgoSurfaceElevated.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 120.dp, start = 24.dp, end = 24.dp)
+                                .fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(p2pTransferStatus, color = VirgoGold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                LinearProgressIndicator(
+                                    progress = { progressVal.coerceIn(0f, 1f) },
+                                    color = VirgoGold,
+                                    trackColor = VirgoSurface,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
                     }
 
                     if (!inPipMode) {
@@ -767,6 +806,29 @@ class VirgoCallActivity : ComponentActivity() {
             },
             onConnected = {
                 runOnUiThread { isConnectedState = true }
+            },
+            onIncomingFileProgress = { pct ->
+                runOnUiThread {
+                    p2pTransferProgress = pct
+                    p2pTransferStatus = "Receiving video P2P (${(pct * 100).toInt()}%)..."
+                }
+            },
+            onIncomingFileReady = { file ->
+                runOnUiThread {
+                    p2pTransferProgress = null
+                    p2pTransferStatus = ""
+                    watchUrl = Uri.fromFile(file).toString()
+                    watchPlaying = true
+                    watchSeekTargetMs = 0L
+                    watchSeekVersion++
+                }
+            },
+            onIncomingFileError = { err ->
+                runOnUiThread {
+                    p2pTransferProgress = null
+                    p2pTransferStatus = ""
+                    Toast.makeText(this@VirgoCallActivity, err, Toast.LENGTH_SHORT).show()
+                }
             }
         )
         rtcClient = client
@@ -849,6 +911,9 @@ class VirgoCallActivity : ComponentActivity() {
         runCatching { rtcClient?.release() }
         rtcClient = null
         runCatching { stopService(Intent(this, VirgoScreenShareService::class.java)) }
+        runCatching {
+            cacheDir.listFiles()?.filter { it.name.startsWith("wt_") && it.name.endsWith(".mp4") }?.forEach { it.delete() }
+        }
         VirgoForegroundService.isCallActive = false
         if (activeInstance === this) activeInstance = null
         super.onDestroy()

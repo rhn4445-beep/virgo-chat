@@ -3,16 +3,24 @@ package com.virgo.chat.data.network
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjection
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import org.json.JSONObject
 import org.webrtc.*
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
 
 class VirgoWebRTCClient(
     private val context: Context,
     private val isVideo: Boolean,
     private val onLocalIceCandidate: (JSONObject) -> Unit,
     private val onRemoteVideoTrack: (VideoTrack, Boolean) -> Unit,
-    private val onConnected: () -> Unit
+    private val onConnected: () -> Unit,
+    private val onIncomingFileProgress: (Float) -> Unit = {},
+    private val onIncomingFileReady: (File) -> Unit = {},
+    private val onIncomingFileError: (String) -> Unit = {}
 ) {
     private val eglBase: EglBase = EglBase.create()
     val eglContext: EglBase.Context get() = eglBase.eglBaseContext
@@ -35,6 +43,14 @@ class VirgoWebRTCClient(
 
     private val pendingIce = mutableListOf<IceCandidate>()
     private var remoteDescSet = false
+
+    private var dataChannel: DataChannel? = null
+    @Volatile private var sendingFile = false
+    private var incomingFile: File? = null
+    private var incomingOut: FileOutputStream? = null
+    private var incomingExpectedSize = 0L
+    private var incomingReceivedSize = 0L
+    private var lastIncomingPct = -1
 
     fun init(localView: SurfaceViewRenderer?) {
         val initOpts = PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
@@ -94,7 +110,9 @@ class VirgoWebRTCClient(
                 }
             }
             override fun onRemoveStream(stream: MediaStream?) {}
-            override fun onDataChannel(dc: DataChannel?) {}
+            override fun onDataChannel(dc: DataChannel?) {
+                if (dc != null) registerDataChannel(dc)
+            }
             override fun onRenegotiationNeeded() {}
             override fun onTrack(transceiver: RtpTransceiver?) {
                 val track = transceiver?.receiver?.track()
@@ -134,6 +152,12 @@ class VirgoWebRTCClient(
     }
 
     fun createOffer(onSdpReady: (String) -> Unit) {
+        if (dataChannel == null) {
+            runCatching {
+                val init = DataChannel.Init().apply { ordered = true }
+                peerConnection?.createDataChannel("virgo_watch_file", init)?.let { registerDataChannel(it) }
+            }
+        }
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", if (isVideo) "true" else "false"))
@@ -254,7 +278,183 @@ class VirgoWebRTCClient(
         createOffer(onRenegotiate)
     }
 
+    fun isDataChannelOpen(): Boolean = dataChannel?.state() == DataChannel.State.OPEN
+
+    private fun registerDataChannel(dc: DataChannel) {
+        dataChannel = dc
+        dc.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) {}
+            override fun onStateChange() {
+                Log.d("VirgoRTC", "DataChannel state: ${dc.state()}")
+            }
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                handleDataChannelMessage(buffer)
+            }
+        })
+    }
+
+    private fun handleDataChannelMessage(buffer: DataChannel.Buffer) {
+        if (!buffer.binary) {
+            val bytes = ByteArray(buffer.data.remaining())
+            buffer.data.get(bytes)
+            val text = String(bytes, Charsets.UTF_8)
+            runCatching {
+                val json = JSONObject(text)
+                when (json.optString("type")) {
+                    "wt_file_start" -> {
+                        closeIncomingFile(delete = true)
+                        incomingExpectedSize = json.optLong("size", 0L)
+                        incomingReceivedSize = 0L
+                        lastIncomingPct = 0
+                        val f = File(context.cacheDir, "wt_${System.currentTimeMillis()}.mp4")
+                        incomingFile = f
+                        incomingOut = FileOutputStream(f)
+                        onIncomingFileProgress(0f)
+                    }
+                    "wt_file_end" -> {
+                        val f = incomingFile
+                        runCatching { incomingOut?.flush() }
+                        runCatching { incomingOut?.close() }
+                        incomingOut = null
+                        incomingFile = null
+                        if (f != null && f.exists() && f.length() > 0L) {
+                            onIncomingFileProgress(1f)
+                            onIncomingFileReady(f)
+                        } else {
+                            onIncomingFileError("Received empty video file")
+                        }
+                    }
+                    "wt_file_cancel" -> {
+                        closeIncomingFile(delete = true)
+                        onIncomingFileError("Peer cancelled video transfer")
+                    }
+                }
+            }.onFailure {
+                Log.w("VirgoRTC", "DC text parse error", it)
+            }
+        } else {
+            val out = incomingOut ?: return
+            val data = buffer.data
+            val len = data.remaining()
+            if (len <= 0) return
+            val chunk = ByteArray(len)
+            data.get(chunk)
+            runCatching {
+                out.write(chunk)
+                incomingReceivedSize += len
+                if (incomingExpectedSize > 0L) {
+                    val pct = ((incomingReceivedSize * 100L) / incomingExpectedSize).toInt().coerceIn(0, 100)
+                    if (pct >= lastIncomingPct + 2 || pct == 100) {
+                        lastIncomingPct = pct
+                        onIncomingFileProgress(pct / 100f)
+                    }
+                }
+            }.onFailure {
+                closeIncomingFile(delete = true)
+                onIncomingFileError("Failed saving incoming video")
+            }
+        }
+    }
+
+    private fun closeIncomingFile(delete: Boolean) {
+        runCatching { incomingOut?.close() }
+        incomingOut = null
+        if (delete) {
+            runCatching { incomingFile?.delete() }
+        }
+        incomingFile = null
+    }
+
+    fun sendFileOverDataChannel(
+        uri: Uri,
+        onProgress: (Float) -> Unit,
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val dc = dataChannel
+        if (dc == null || dc.state() != DataChannel.State.OPEN) {
+            onError("Direct P2P channel not ready yet")
+            return
+        }
+        if (sendingFile) {
+            onError("Already sending a video")
+            return
+        }
+        sendingFile = true
+        Thread({
+            try {
+                val cr = context.contentResolver
+                var fileName = "video.mp4"
+                var fileSize = -1L
+                cr.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (cursor.moveToFirst()) {
+                        if (nameIdx >= 0) fileName = cursor.getString(nameIdx) ?: fileName
+                        if (sizeIdx >= 0) fileSize = cursor.getLong(sizeIdx)
+                    }
+                }
+                val startJson = JSONObject().apply {
+                    put("type", "wt_file_start")
+                    put("name", fileName)
+                    put("size", fileSize.coerceAtLeast(0L))
+                }.toString().toByteArray(Charsets.UTF_8)
+                if (!dc.send(DataChannel.Buffer(ByteBuffer.wrap(startJson), false))) {
+                    throw IllegalStateException("Failed to start P2P transfer")
+                }
+
+                val buf = ByteArray(16384)
+                var sentTotal = 0L
+                var lastPct = -1
+                cr.openInputStream(uri)?.use { input ->
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        if (!sendingFile || dc.state() != DataChannel.State.OPEN) {
+                            throw IllegalStateException("Transfer interrupted")
+                        }
+                        while (dc.bufferedAmount() > 1_048_576L && dc.state() == DataChannel.State.OPEN && sendingFile) {
+                            Thread.sleep(15)
+                        }
+                        val payload = ByteBuffer.wrap(buf.copyOf(read))
+                        if (!dc.send(DataChannel.Buffer(payload, true))) {
+                            throw IllegalStateException("P2P send failed")
+                        }
+                        sentTotal += read
+                        if (fileSize > 0L) {
+                            val pct = ((sentTotal * 100L) / fileSize).toInt().coerceIn(0, 100)
+                            if (pct >= lastPct + 2 || pct == 100) {
+                                lastPct = pct
+                                onProgress(pct / 100f)
+                            }
+                        }
+                    }
+                } ?: throw IllegalStateException("Cannot open selected video")
+
+                val endJson = JSONObject().apply {
+                    put("type", "wt_file_end")
+                    put("name", fileName)
+                    put("size", sentTotal)
+                }.toString().toByteArray(Charsets.UTF_8)
+                dc.send(DataChannel.Buffer(ByteBuffer.wrap(endJson), false))
+                onProgress(1f)
+                onComplete()
+            } catch (t: Throwable) {
+                runCatching {
+                    val cancelJson = JSONObject().apply { put("type", "wt_file_cancel") }.toString().toByteArray(Charsets.UTF_8)
+                    dc.send(DataChannel.Buffer(ByteBuffer.wrap(cancelJson), false))
+                }
+                onError(t.message ?: "P2P video transfer failed")
+            } finally {
+                sendingFile = false
+            }
+        }, "VirgoP2PFileSend").start()
+    }
+
     fun release() {
+        sendingFile = false
+        closeIncomingFile(delete = true)
+        runCatching { dataChannel?.close() }
+        dataChannel = null
         stopScreenShareInternal()
         runCatching { videoCapturer?.stopCapture() }
         runCatching { videoCapturer?.dispose() }
