@@ -210,6 +210,43 @@ fun ChatScreen(
     var libraPinPrompt by remember { mutableStateOf(false) }
     val libraPrefs = remember { context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE) }
     val libraMyUid = remember { libraPrefs.getString("userId", "").orEmpty() }
+    val db = remember(context) { com.virgo.chat.data.local.VirgoDatabase.getInstance(context) }
+    val wallpaperPrefs = remember { context.getSharedPreferences("virgo_wallpapers", Context.MODE_PRIVATE) }
+    var wallpaperPath by remember(peerId) {
+        mutableStateOf(wallpaperPrefs.getString("wp_$peerId", null) ?: wallpaperPrefs.getString("wp_global", null))
+    }
+    var showWallpaperDialog by remember { mutableStateOf(false) }
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dest = File(context.filesDir, "wp_${peerId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.jpg")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { out -> input.copyTo(out) }
+                    }
+                    wallpaperPrefs.edit().putString("wp_$peerId", dest.absolutePath).apply()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        wallpaperPath = dest.absolutePath
+                        Toast.makeText(context, "Chat wallpaper updated", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+    val scheduledForChat by db.scheduledMessageDao().observeForChat(peerId).collectAsState(initial = emptyList())
+    var showScheduleDialog by remember { mutableStateOf(false) }
+    var scheduleCustomMinutes by remember { mutableStateOf("10") }
+    LaunchedEffect(scheduledForChat) {
+        while (scheduledForChat.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            val due = scheduledForChat.filter { it.sendAt <= now }
+            for (item in due) {
+                onSendText(item.content, null)
+                db.scheduledMessageDao().deleteById(item.id)
+            }
+            kotlinx.coroutines.delay(5000L)
+        }
+    }
 
     fun recentChatContext(limit: Int = 10): String {
         return messages.takeLast(limit).filter { !it.isDeleted && it.mediaType == null }.joinToString("\n") { m ->
@@ -460,11 +497,23 @@ fun ChatScreen(
                                 }
                                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                                 DropdownMenuItem(
-                                    text = { Text("Chat Theme & Wallpaper", color = VirgoText) },
+                                    text = { Text("Chat Wallpaper", color = VirgoText) },
                                     leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = VirgoGold) },
                                     onClick = {
                                         showMoreMenu = false
-                                        showContactInfo = true
+                                        showWallpaperDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Schedule Message", color = VirgoText) },
+                                    leadingIcon = { Icon(Icons.Default.Timer, contentDescription = null, tint = VirgoGold) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        if (inputText.isBlank()) {
+                                            Toast.makeText(context, "Type a message first, then schedule it", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            showScheduleDialog = true
+                                        }
                                     }
                                 )
                                 DropdownMenuItem(
@@ -559,6 +608,16 @@ fun ChatScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
+        val wp = wallpaperPath
+        if (!wp.isNullOrBlank() && File(wp).exists()) {
+            AsyncImage(
+                model = File(wp),
+                contentDescription = "Chat Wallpaper",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -920,33 +979,41 @@ fun ChatScreen(
                     }
                     Spacer(Modifier.width(6.dp))
                     if (inputText.isNotBlank()) {
-                        IconButton(
-                            onClick = {
-                                val txt = inputText.trim()
-                                if (txt.isNotBlank()) {
-                                    val editing = editTarget
-                                    val repMsg = replyTarget
-                                    inputText = ""
-                                    editTarget = null
-                                    replyTarget = null
-                                    if (editing != null) {
-                                        onEditMessage(editing.id, txt)
-                                    } else if (txt.startsWith("@libra", ignoreCase = true)) {
-                                        val q = txt.substring(6).trim().ifBlank { "Help me with this conversation" }
-                                        runLibraInChat(q, recentChatContext(12), "ask")
-                                    } else {
-                                        onSendText(txt, repMsg)
-                                    }
-                                }
-                            },
+                        Box(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
                                 .background(VirgoGoldDim)
+                                .combinedClickable(
+                                    onClick = {
+                                        val txt = inputText.trim()
+                                        if (txt.isNotBlank()) {
+                                            val editing = editTarget
+                                            val repMsg = replyTarget
+                                            inputText = ""
+                                            editTarget = null
+                                            replyTarget = null
+                                            if (editing != null) {
+                                                onEditMessage(editing.id, txt)
+                                            } else if (txt.startsWith("@libra", ignoreCase = true)) {
+                                                val q = txt.substring(6).trim().ifBlank { "Help me with this conversation" }
+                                                runLibraInChat(q, recentChatContext(12), "ask")
+                                            } else {
+                                                onSendText(txt, repMsg)
+                                            }
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (inputText.isNotBlank() && editTarget == null) {
+                                            showScheduleDialog = true
+                                        }
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "Send",
+                                contentDescription = "Send (Long press to schedule)",
                                 tint = if (virgoIsLightActive) Color.White else Color(0xFF0B141A),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1104,6 +1171,123 @@ fun ChatScreen(
             onSelectGif = { gifUri ->
                 showGifPicker = false
                 onSendMediaUri(gifUri)
+            }
+        )
+    }
+
+    if (showWallpaperDialog) {
+        AlertDialog(
+            onDismissRequest = { showWallpaperDialog = false },
+            containerColor = VirgoSurfaceElevated,
+            title = { Text("Chat Wallpaper", color = VirgoText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            showWallpaperDialog = false
+                            wallpaperPicker.launch("image/*")
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Pick Photo from Gallery")
+                    }
+                    if (!wallpaperPath.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                wallpaperPrefs.edit().remove("wp_$peerId").apply()
+                                wallpaperPath = null
+                                showWallpaperDialog = false
+                                Toast.makeText(context, "Wallpaper reset", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Reset to Default", color = VirgoDangerRed)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWallpaperDialog = false }) { Text("Close", color = VirgoMuted) }
+            }
+        )
+    }
+
+    if (showScheduleDialog) {
+        AlertDialog(
+            onDismissRequest = { showScheduleDialog = false },
+            containerColor = VirgoSurfaceElevated,
+            title = { Text("Schedule Message", color = VirgoText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "\"${inputText.trim().take(80)}\"",
+                        color = VirgoGold,
+                        fontSize = 13.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("5m" to 5L, "30m" to 30L, "1h" to 60L, "3h" to 180L).forEach { (label, mins) ->
+                            OutlinedButton(
+                                onClick = {
+                                    val txt = inputText.trim()
+                                    if (txt.isNotBlank()) {
+                                        val sendAt = System.currentTimeMillis() + mins * 60_000L
+                                        scope.launch {
+                                            db.scheduledMessageDao().insert(
+                                                com.virgo.chat.data.local.ScheduledMessageEntity(
+                                                    id = "sched_${System.currentTimeMillis()}",
+                                                    chatWith = peerId,
+                                                    content = txt,
+                                                    sendAt = sendAt
+                                                )
+                                            )
+                                        }
+                                        inputText = ""
+                                        showScheduleDialog = false
+                                        Toast.makeText(context, "Scheduled for $label from now", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Text(label, fontSize = 12.sp, color = VirgoText)
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = scheduleCustomMinutes,
+                        onValueChange = { if (it.all { ch -> ch.isDigit() }) scheduleCustomMinutes = it },
+                        label = { Text("Or custom delay (minutes)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val mins = scheduleCustomMinutes.toLongOrNull()?.coerceAtLeast(1L) ?: 10L
+                    val txt = inputText.trim()
+                    if (txt.isNotBlank()) {
+                        scope.launch {
+                            db.scheduledMessageDao().insert(
+                                com.virgo.chat.data.local.ScheduledMessageEntity(
+                                    id = "sched_${System.currentTimeMillis()}",
+                                    chatWith = peerId,
+                                    content = txt,
+                                    sendAt = System.currentTimeMillis() + mins * 60_000L
+                                )
+                            )
+                        }
+                        inputText = ""
+                        showScheduleDialog = false
+                        Toast.makeText(context, "Scheduled for $mins min from now", Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text("Schedule", color = VirgoGold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showScheduleDialog = false }) { Text("Cancel", color = VirgoMuted) }
             }
         )
     }
@@ -1649,6 +1833,23 @@ fun ChatScreen(
                                     actionTarget = null
                                 }
                             }
+                            if (!act.isDeleted && act.mediaType == "audio") {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Transcribe Voice (Libra)", Icons.Default.AutoAwesome, VirgoGold) {
+                                    val audioUrl = act.content
+                                    actionTarget = null
+                                    libraLoading = true
+                                    scope.launch {
+                                        val tr = VirgoApiClient.transcribeVoiceNote(audioUrl)
+                                        libraLoading = false
+                                        tr.onSuccess { text ->
+                                            libraResultText = text.ifBlank { "No speech detected" }
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, err.message ?: "Transcription failed", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            }
                             if (!act.isDeleted && act.mediaType == null) {
                                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                                 ContextMenuActionRow("Copy", Icons.Default.ContentCopy, VirgoText) {
@@ -1683,6 +1884,23 @@ fun ChatScreen(
                                     }
                                     if (isPinned) onPinMessage("", "") else onPinMessage(act.id, preview)
                                     actionTarget = null
+                                }
+                            }
+                            if (!act.isDeleted && act.mediaType == "audio") {
+                                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                                ContextMenuActionRow("Transcribe Voice (Libra)", Icons.Default.AutoAwesome, VirgoGold) {
+                                    val audioUrl = act.content
+                                    actionTarget = null
+                                    libraLoading = true
+                                    scope.launch {
+                                        val tr = VirgoApiClient.transcribeVoiceNote(audioUrl)
+                                        libraLoading = false
+                                        tr.onSuccess { text ->
+                                            libraResultText = text.ifBlank { "No speech detected" }
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, err.message ?: "Transcription failed", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
                                 }
                             }
                             if (!act.isDeleted && act.mediaType == null) {

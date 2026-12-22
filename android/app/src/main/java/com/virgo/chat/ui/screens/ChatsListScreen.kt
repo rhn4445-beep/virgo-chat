@@ -4,6 +4,7 @@ import com.virgo.chat.ui.components.*
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -167,6 +168,8 @@ fun ChatsListScreen(
 
     val totalUnread = remember(contacts) { contacts.sumOf { it.unreadCount } }
 
+    BackHandler(enabled = selectedTab == 3) { selectedTab = 0 }
+
     VirgoGlassBackdrop {
     Scaffold(
         containerColor = Color.Transparent,
@@ -266,8 +269,7 @@ fun ChatsListScreen(
                         Triple(0, "Chats", Icons.AutoMirrored.Filled.Chat),
                         Triple(1, "Updates", Icons.Default.Update),
                         Triple(2, "Calls", Icons.Default.Call),
-                        Triple(4, "Libra AI", Icons.Default.AutoAwesome),
-                        Triple(3, "Settings", Icons.Default.Settings)
+                        Triple(4, "Libra AI", Icons.Default.AutoAwesome)
                     )
                     navItems.forEach { (idx, label, icon) ->
                         val sel = selectedTab == idx

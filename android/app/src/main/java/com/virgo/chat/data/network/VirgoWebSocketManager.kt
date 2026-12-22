@@ -125,7 +125,38 @@ class VirgoWebSocketManager(private val context: Context) {
             _connectionState.value = "Disconnected"
             connect(cleanId, token)
         } else {
-            scope.launch { pullPendingMessagesHttp(cleanId, token) }
+            scope.launch {
+                pullPendingMessagesHttp(cleanId, token)
+                syncGroupsFromServer(cleanId)
+                processDueScheduledMessages()
+            }
+        }
+    }
+
+    suspend fun syncGroupsFromServer(userId: String) {
+        val groups = VirgoApiClient.getGroups(userId)
+        for ((gid, gName, members) in groups) {
+            val existing = db.contactDao().getById(gid)
+            if (existing == null) {
+                db.contactDao().upsert(
+                    ContactEntity(
+                        userId = gid,
+                        displayName = gName,
+                        about = "${members.size} members",
+                        lastMessageTime = System.currentTimeMillis()
+                    )
+                )
+            } else if (existing.displayName != gName || existing.about.isBlank()) {
+                db.contactDao().upsert(existing.copy(displayName = gName, about = "${members.size} members"))
+            }
+        }
+    }
+
+    suspend fun processDueScheduledMessages() {
+        val due = runCatching { db.scheduledMessageDao().getDue(System.currentTimeMillis()) }.getOrDefault(emptyList())
+        for (item in due) {
+            sendTextMessage(item.chatWith, item.content)
+            db.scheduledMessageDao().deleteById(item.id)
         }
     }
 
@@ -211,15 +242,17 @@ class VirgoWebSocketManager(private val context: Context) {
         updateContactLastMessage(target, text, now, incrementUnread = false)
 
         if (isOnline) {
-            val encrypted = crypto.encrypt(target, text)
+            val isGroup = target.startsWith("group:")
+            val encrypted = if (isGroup) null else crypto.encrypt(target, text)
             val myJwk = crypto.exportPublicJwk()
             val payload = JSONObject().apply {
+                if (isGroup) put("groupId", target)
                 if (encrypted != null) {
                     put("ciphertext", encrypted.first)
                     put("iv", encrypted.second)
                     put("senderJwk", myJwk)
                 } else {
-                    sendKeyExchange(target, isAck = false)
+                    if (!isGroup) sendKeyExchange(target, isAck = false)
                     put("text", text)
                     put("plain", true)
                     put("senderJwk", myJwk)
@@ -289,6 +322,7 @@ class VirgoWebSocketManager(private val context: Context) {
                 put("type", "media")
                 put("timestamp", now)
                 put("payload", JSONObject().apply {
+                    if (target.startsWith("group:")) put("groupId", target)
                     put("url", remoteUrl)
                     put("mediaType", mediaType)
                     put("fileName", fileName)
@@ -968,10 +1002,59 @@ class VirgoWebSocketManager(private val context: Context) {
                         }
                     }
                 }
+                "sync_chat" -> {
+                    val toTarget = env.optString("to", "").trim().lowercase()
+                    if (toTarget.isBlank()) return
+                    val payload = env.optJSONObject("payload") ?: return
+                    val text = payload.optString("text", "").ifBlank { payload.optString("message", "") }
+                    if (text.isBlank()) return
+                    val chatKey = payload.optString("groupId").takeIf { it.startsWith("group:") } ?: toTarget
+                    db.messageDao().upsert(
+                        MessageEntity(
+                            id = msgId,
+                            chatWith = chatKey,
+                            senderId = currentUserId,
+                            content = text,
+                            direction = "sent",
+                            timestamp = ts,
+                            status = "sent"
+                        )
+                    )
+                    updateContactLastMessage(chatKey, text, ts, incrementUnread = false)
+                }
+                "sync_media" -> {
+                    val toTarget = env.optString("to", "").trim().lowercase()
+                    if (toTarget.isBlank()) return
+                    val payload = env.optJSONObject("payload") ?: return
+                    var mediaUrl = payload.optString("url", "")
+                    if (mediaUrl.startsWith("/")) mediaUrl = "${VirgoApiClient.BASE_URL}$mediaUrl"
+                    if (mediaUrl.isBlank()) return
+                    val mediaType = payload.optString("mediaType", "image")
+                    val fileName = payload.optString("fileName", "attachment")
+                    val fileSize = payload.optLong("fileSize", 0L)
+                    val chatKey = payload.optString("groupId").takeIf { it.startsWith("group:") } ?: toTarget
+                    db.messageDao().upsert(
+                        MessageEntity(
+                            id = msgId,
+                            chatWith = chatKey,
+                            senderId = currentUserId,
+                            content = mediaUrl,
+                            direction = "sent",
+                            mediaType = mediaType,
+                            fileName = fileName,
+                            fileSize = fileSize,
+                            timestamp = ts,
+                            status = "sent"
+                        )
+                    )
+                    scope.launch { MediaCacheHelper.cacheMediaLocally(context, db, msgId, mediaUrl, fileName) }
+                }
                 "chat" -> {
                     if (from.isBlank()) return
                     if (db.contactDao().getById(from)?.isBlocked == true) return
                     val payload = env.optJSONObject("payload") ?: return
+                    val groupId = payload.optString("groupId", "")
+                    val chatKey = if (groupId.startsWith("group:")) groupId else from
                     val senderJwk = payload.optJSONObject("senderJwk")
                     if (senderJwk != null) {
                         crypto.deriveSharedKey(from, senderJwk)
@@ -995,7 +1078,7 @@ class VirgoWebSocketManager(private val context: Context) {
                     db.messageDao().upsert(
                         MessageEntity(
                             id = msgId,
-                            chatWith = from,
+                            chatWith = chatKey,
                             senderId = from,
                             content = text,
                             direction = "received",
@@ -1006,18 +1089,20 @@ class VirgoWebSocketManager(private val context: Context) {
                             replyToSender = replyObj?.optString("sender", "") ?: ""
                         )
                     )
-                    val inThisChat = isForeground && activeChatId.equals(from, ignoreCase = true)
-                    updateContactLastMessage(from, text, ts, incrementUnread = !inThisChat)
+                    val inThisChat = isForeground && activeChatId.equals(chatKey, ignoreCase = true)
+                    updateContactLastMessage(chatKey, text, ts, incrementUnread = !inThisChat)
                     if (inThisChat) {
                         playChime()
                         sendReadReceipt(from, msgId)
                     } else {
-                        NotificationHelper.postMessageNotification(context, msgId, from, text)
+                        NotificationHelper.postMessageNotification(context, msgId, chatKey, text)
                     }
                 }
                 "media" -> {
                     if (from.isBlank()) return
                     val payload = env.optJSONObject("payload") ?: return
+                    val groupId = payload.optString("groupId", "")
+                    val chatKey = if (groupId.startsWith("group:")) groupId else from
                     var mediaUrl = payload.optString("url", "")
                     if (mediaUrl.startsWith("/")) mediaUrl = "${VirgoApiClient.BASE_URL}$mediaUrl"
                     if (mediaUrl.isBlank()) return
@@ -1029,7 +1114,7 @@ class VirgoWebSocketManager(private val context: Context) {
                     db.messageDao().upsert(
                         MessageEntity(
                             id = msgId,
-                            chatWith = from,
+                            chatWith = chatKey,
                             senderId = from,
                             content = mediaUrl,
                             direction = "received",
@@ -1049,8 +1134,8 @@ class VirgoWebSocketManager(private val context: Context) {
                         "audio" -> "🎵 Voice note"
                         else -> "📄 $fileName"
                     }
-                    val inThisChat = isForeground && activeChatId.equals(from, ignoreCase = true)
-                    updateContactLastMessage(from, preview, ts, incrementUnread = !inThisChat)
+                    val inThisChat = isForeground && activeChatId.equals(chatKey, ignoreCase = true)
+                    updateContactLastMessage(chatKey, preview, ts, incrementUnread = !inThisChat)
                     if (inThisChat) {
                         playChime()
                         sendReadReceipt(from, msgId)

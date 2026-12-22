@@ -87,7 +87,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.32.0"
+var serverBuildTime = "v3.33.0"
 
 func saveUserSessionToken(db *VirgoDB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
@@ -1103,6 +1103,35 @@ func uploadToSupabaseStorage(savedName, contentType string, data []byte) (string
 	return "/uploads/" + savedName, true
 }
 
+func fetchBytesFromSupabaseStorage(fileID string) ([]byte, bool) {
+	supaURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
+	supaKey := strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_KEY"))
+	if supaURL == "" || supaKey == "" {
+		return nil, false
+	}
+	bucket := strings.TrimSpace(os.Getenv("SUPABASE_BUCKET"))
+	if bucket == "" {
+		bucket = "virgo-uploads"
+	}
+	target := fmt.Sprintf("%s/storage/v1/object/authenticated/%s/%s", supaURL, bucket, fileID)
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		return nil, false
+	}
+	req.Header.Set("Authorization", "Bearer "+supaKey)
+	req.Header.Set("apikey", supaKey)
+	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, false
+	}
+	data, err := io.ReadAll(resp.Body)
+	return data, err == nil && len(data) > 0
+}
+
 func serveFromSupabaseStorage(w http.ResponseWriter, fileID string) bool {
 	supaURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
 	supaKey := strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_KEY"))
@@ -1916,7 +1945,11 @@ func (c *Client) readPump(hub *Hub) {
 		c.Conn.SetReadDeadline(time.Now().Add(45 * time.Second))
 
 		env.From = c.ID
-		target := normalizeUserID(env.To)
+		rawTo := strings.TrimSpace(env.To)
+		target := normalizeUserID(rawTo)
+		if strings.HasPrefix(rawTo, "group:") {
+			target = rawTo
+		}
 		env.To = target
 		if env.Timestamp <= 0 {
 			env.Timestamp = time.Now().UnixMilli()
@@ -2033,6 +2066,69 @@ func (c *Client) readPump(hub *Hub) {
 				Timestamp: time.Now().UnixMilli(),
 			})
 			c.Send <- ackEnv
+
+			// Multi-device chat sync: mirror sent message to sender's other connected devices (Android <-> Web/iOS)
+			syncEnv := Envelope{
+				ID:        env.ID,
+				From:      c.ID,
+				To:        target,
+				Type:      "sync_" + env.Type,
+				Payload:   env.Payload,
+				Timestamp: env.Timestamp,
+			}
+			if syncBytes, sErr := json.Marshal(syncEnv); sErr == nil {
+				hub.mutex.Lock()
+				otherClients := hub.findClients(c.ID)
+				sentOther := false
+				for _, oc := range otherClients {
+					if oc != c {
+						select {
+						case oc.Send <- syncBytes:
+							sentOther = true
+						default:
+						}
+					}
+				}
+				hub.mutex.Unlock()
+				if !sentOther && hub.db != nil {
+					delivAnd, delivWeb := 0, 0
+					if c.ClientTag == "android" {
+						delivAnd = 1
+					} else {
+						delivWeb = 1
+					}
+					syncMsgID := fmt.Sprintf("sync-%s-%d", env.ID, time.Now().UnixNano())
+					hub.db.Exec(
+						`INSERT INTO pending_messages (id, sender_id, recipient_id, payload, timestamp, notified, delivered_android, delivered_web)
+						 VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(id) DO NOTHING;`,
+						syncMsgID, c.ID, c.ID, string(syncBytes), env.Timestamp, delivAnd, delivWeb,
+					)
+				}
+			}
+
+			// Group chat fan-out when target is "group:<groupId>"
+			if strings.HasPrefix(target, "group:") && hub.db != nil {
+				gid := strings.TrimPrefix(target, "group:")
+				rows, gErr := hub.db.Query(`SELECT user_id FROM group_members WHERE group_id = ?;`, gid)
+				if gErr == nil {
+					var members []string
+					for rows.Next() {
+						var mid string
+						if rows.Scan(&mid) == nil && mid != "" && mid != c.ID {
+							members = append(members, mid)
+						}
+					}
+					rows.Close()
+					for _, mid := range members {
+						memberEnv := env
+						memberEnv.To = mid
+						if mb, mErr := json.Marshal(memberEnv); mErr == nil {
+							hub.broadcast <- mb
+						}
+					}
+					continue
+				}
+			}
 		}
 
 		if normalizedMsg, err := json.Marshal(env); err == nil {
@@ -2188,8 +2284,27 @@ func initDatabase() (*VirgoDB, error) {
 		liked INTEGER DEFAULT 0,
 		PRIMARY KEY (moment_id, viewer_id)
 	);
-	CREATE INDEX IF NOT EXISTS idx_moment_views_moment ON moment_views (moment_id);`,
-		blobType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType)
+	CREATE INDEX IF NOT EXISTS idx_moment_views_moment ON moment_views (moment_id);
+	CREATE TABLE IF NOT EXISTS groups (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		creator_id TEXT NOT NULL,
+		created_at %s NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS group_members (
+		group_id TEXT NOT NULL,
+		user_id TEXT NOT NULL,
+		role TEXT DEFAULT 'member',
+		joined_at %s NOT NULL,
+		PRIMARY KEY (group_id, user_id)
+	);
+	CREATE TABLE IF NOT EXISTS user_backups (
+		user_id TEXT PRIMARY KEY,
+		storage_id TEXT NOT NULL,
+		message_count INTEGER DEFAULT 0,
+		updated_at %s NOT NULL
+	);`,
+		blobType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType, intType)
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
@@ -2202,6 +2317,7 @@ func initDatabase() (*VirgoDB, error) {
 			"uploaded_files", "pending_messages", "push_subscriptions", "fcm_tokens",
 			"profiles", "user_credentials", "user_tokens", "session_tokens",
 			"email_otps", "user_presence", "moments", "moment_views",
+			"groups", "group_members", "user_backups",
 		}
 		for _, t := range rlsTables {
 			if _, rlsErr := db.Exec(fmt.Sprintf(`ALTER TABLE %s ENABLE ROW LEVEL SECURITY;`, t)); rlsErr != nil {
@@ -2413,7 +2529,165 @@ func main() {
 	http.HandleFunc("/api/moments/like", hub.handleMomentLike)
 	http.HandleFunc("/api/moments/viewers", hub.handleMomentViewers)
 
-	registerLibraRoutes(db.DB)
+	registerLibraRoutes(db)
+
+	http.HandleFunc("/api/groups/create", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		var req struct {
+			Name      string   `json:"name"`
+			CreatorID string   `json:"creatorId"`
+			Members   []string `json:"members"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Invalid JSON"})
+			return
+		}
+		name := strings.TrimSpace(req.Name)
+		creator := normalizeUserID(req.CreatorID)
+		if name == "" || creator == "" {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Name and creatorId required"})
+			return
+		}
+		gid := fmt.Sprintf("grp_%d", time.Now().UnixNano())
+		now := time.Now().UnixMilli()
+		if _, err := db.Exec(`INSERT INTO groups (id, name, creator_id, created_at) VALUES (?, ?, ?, ?);`, gid, name, creator, now); err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		seen := map[string]bool{creator: true}
+		db.Exec(`INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'admin', ?) ON CONFLICT(group_id, user_id) DO NOTHING;`, gid, creator, now)
+		for _, m := range req.Members {
+			uid := normalizeUserID(m)
+			if uid != "" && !seen[uid] {
+				seen[uid] = true
+				db.Exec(`INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?) ON CONFLICT(group_id, user_id) DO NOTHING;`, gid, uid, now)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "groupId": "group:" + gid, "id": gid, "name": name})
+	})
+
+	http.HandleFunc("/api/groups", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		uid := normalizeUserID(r.URL.Query().Get("userId"))
+		if uid == "" {
+			json.NewEncoder(w).Encode(map[string]any{"groups": []any{}})
+			return
+		}
+		rows, err := db.Query(`SELECT g.id, g.name, g.creator_id, g.created_at FROM groups g INNER JOIN group_members gm ON g.id = gm.group_id WHERE gm.user_id = ? ORDER BY g.created_at DESC;`, uid)
+		var out []map[string]any
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, name, creator string
+				var createdAt int64
+				if rows.Scan(&id, &name, &creator, &createdAt) == nil {
+					var mList []string
+					if mRows, mErr := db.Query(`SELECT user_id FROM group_members WHERE group_id = ?;`, id); mErr == nil {
+						for mRows.Next() {
+							var mid string
+							if mRows.Scan(&mid) == nil {
+								mList = append(mList, mid)
+							}
+						}
+						mRows.Close()
+					}
+					out = append(out, map[string]any{
+						"id":        "group:" + id,
+						"rawId":     id,
+						"name":      name,
+						"creatorId": creator,
+						"createdAt": createdAt,
+						"members":   mList,
+					})
+				}
+			}
+		}
+		if out == nil {
+			out = []map[string]any{}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"groups": out})
+	})
+
+	http.HandleFunc("/api/backup", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var req struct {
+				UserID       string `json:"userId"`
+				BackupData   string `json:"backupData"`
+				MessageCount int    `json:"messageCount"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 25<<20)).Decode(&req); err != nil {
+				json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Invalid JSON"})
+				return
+			}
+			uid := normalizeUserID(req.UserID)
+			if uid == "" || strings.TrimSpace(req.BackupData) == "" {
+				json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "userId and backupData required"})
+				return
+			}
+			storageID := "backup_" + uid + ".virgo"
+			data := []byte(req.BackupData)
+			if _, ok := uploadToSupabaseStorage(storageID, "application/octet-stream", data); !ok {
+				_ = os.MkdirAll("./uploads", 0755)
+				_ = os.WriteFile(filepath.Join("./uploads", storageID), data, 0644)
+			}
+			now := time.Now().UnixMilli()
+			db.Exec(`INSERT INTO user_backups (user_id, storage_id, message_count, updated_at) VALUES (?, ?, ?, ?)
+			         ON CONFLICT(user_id) DO UPDATE SET storage_id = excluded.storage_id, message_count = excluded.message_count, updated_at = excluded.updated_at;`,
+				uid, storageID, req.MessageCount, now)
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "updatedAt": now, "messageCount": req.MessageCount})
+			return
+		}
+		uid := normalizeUserID(r.URL.Query().Get("userId"))
+		if uid == "" {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "userId required"})
+			return
+		}
+		var storageID string
+		var msgCount int
+		var updatedAt int64
+		if err := db.QueryRow(`SELECT storage_id, message_count, updated_at FROM user_backups WHERE user_id = ?;`, uid).Scan(&storageID, &msgCount, &updatedAt); err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "No cloud backup found"})
+			return
+		}
+		if r.URL.Query().Get("meta") == "1" {
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "messageCount": msgCount, "updatedAt": updatedAt})
+			return
+		}
+		data, ok := fetchBytesFromSupabaseStorage(storageID)
+		if !ok {
+			if diskBytes, err := os.ReadFile(filepath.Join("./uploads", storageID)); err == nil {
+				data = diskBytes
+				ok = true
+			}
+		}
+		if !ok {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Backup file missing"})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "backupData": string(data), "messageCount": msgCount, "updatedAt": updatedAt})
+	})
 
 	http.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")

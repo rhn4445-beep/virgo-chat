@@ -267,13 +267,23 @@ class MainActivity : ComponentActivity() {
                             },
                             onCreateGroup = { groupName, members ->
                                 lifecycleScope.launch {
-                                    val cleanSlug = groupName.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
-                                    val groupId = if (cleanSlug.startsWith("group-")) cleanSlug else "group-$cleanSlug"
+                                    val cleanName = groupName.trim()
+                                    val res = VirgoApiClient.createGroup(cleanName, myUserId, members)
+                                    val groupId = res.getOrNull() ?: run {
+                                        val cleanSlug = cleanName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                                        "group:$cleanSlug"
+                                    }
                                     if (db.contactDao().getById(groupId) == null) {
-                                        db.contactDao().upsert(ContactEntity(userId = groupId, displayName = groupName.trim()))
+                                        db.contactDao().upsert(
+                                            ContactEntity(
+                                                userId = groupId,
+                                                displayName = cleanName,
+                                                about = "${members.size + 1} members"
+                                            )
+                                        )
                                     }
                                     if (members.isNotEmpty()) {
-                                        wsManager.sendTextMessage(groupId, "Group \"$groupName\" created with ${members.joinToString(", ")}", null)
+                                        wsManager.sendTextMessage(groupId, "Group \"$cleanName\" created", null)
                                     }
                                     selectedPeer = groupId
                                 }

@@ -127,15 +127,31 @@ interface CallLogDao {
     suspend fun getAllCallLogsOnce(): List<CallLogEntity>
 }
 
+@Dao
+interface ScheduledMessageDao {
+    @Query("SELECT * FROM scheduled_messages WHERE chatWith = :chatWith ORDER BY sendAt ASC")
+    fun observeForChat(chatWith: String): Flow<List<ScheduledMessageEntity>>
+
+    @Query("SELECT * FROM scheduled_messages WHERE sendAt <= :now ORDER BY sendAt ASC")
+    suspend fun getDue(now: Long): List<ScheduledMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: ScheduledMessageEntity)
+
+    @Query("DELETE FROM scheduled_messages WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
 @Database(
-    entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class],
-    version = 7,
+    entities = [MessageEntity::class, ContactEntity::class, CallLogEntity::class, ScheduledMessageEntity::class],
+    version = 8,
     exportSchema = false
 )
 abstract class VirgoDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
     abstract fun contactDao(): ContactDao
     abstract fun callLogDao(): CallLogDao
+    abstract fun scheduledMessageDao(): ScheduledMessageDao
 
     companion object {
         @Volatile
@@ -163,13 +179,21 @@ abstract class VirgoDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS scheduled_messages (id TEXT NOT NULL PRIMARY KEY, chatWith TEXT NOT NULL, content TEXT NOT NULL, sendAt INTEGER NOT NULL, createdAt INTEGER NOT NULL)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): VirgoDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     VirgoDatabase::class.java,
                     "virgo_native.db"
-                ).addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }
     }

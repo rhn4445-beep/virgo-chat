@@ -3,13 +3,14 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -62,21 +63,28 @@ func authenticateLibra(pin string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func ensureLibraSchema(db *sql.DB) {
+func ensureLibraSchema(db *VirgoDB) {
 	if db == nil {
 		return
 	}
-	db.Exec(`CREATE TABLE IF NOT EXISTS libra_memories (
+	intType := "INTEGER"
+	if db.IsPostgres {
+		intType = "BIGINT"
+	}
+	db.Exec(fmt.Sprintf(`CREATE TABLE IF NOT EXISTS libra_memories (
 		id TEXT PRIMARY KEY,
 		user_id TEXT NOT NULL,
 		category TEXT DEFAULT 'note',
 		fact TEXT NOT NULL,
-		created_at INTEGER NOT NULL
-	);`)
+		created_at %s NOT NULL
+	);`, intType))
 	db.Exec(`CREATE INDEX IF NOT EXISTS idx_libra_mem_user ON libra_memories (user_id);`)
+	if db.IsPostgres {
+		db.Exec(`ALTER TABLE libra_memories ENABLE ROW LEVEL SECURITY;`)
+	}
 }
 
-func registerLibraRoutes(db *sql.DB) {
+func registerLibraRoutes(db *VirgoDB) {
 	ensureLibraSchema(db)
 
 	http.HandleFunc("/api/libra/auth", func(w http.ResponseWriter, r *http.Request) {
@@ -327,4 +335,99 @@ func callLibraChat(message, pin string) (string, bool, error) {
 		return "Done (no response text).", false, nil
 	}
 	return result, false, nil
+}
+
+func init() {
+	// Register voice note transcription route on DefaultServeMux
+	http.HandleFunc("/api/libra/transcribe", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			URL      string `json:"url"`
+			MimeType string `json:"mimeType"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.URL) == "" {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Audio URL required"})
+			return
+		}
+
+		var audioBytes []byte
+		u := strings.TrimSpace(req.URL)
+		if idx := strings.Index(u, "/uploads/"); idx >= 0 {
+			fileID := strings.TrimPrefix(u[idx:], "/uploads/")
+			if fileID != "" && !strings.Contains(fileID, "/") && !strings.Contains(fileID, "..") {
+				if diskBytes, err := os.ReadFile(filepath.Join("./uploads", fileID)); err == nil && len(diskBytes) > 0 {
+					audioBytes = diskBytes
+				} else if supaBytes, ok := fetchBytesFromSupabaseStorage(fileID); ok {
+					audioBytes = supaBytes
+				}
+			}
+		}
+		if len(audioBytes) == 0 && (strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")) {
+			resp, err := (&http.Client{Timeout: 30 * time.Second}).Get(u)
+			if err == nil {
+				audioBytes, _ = io.ReadAll(io.LimitReader(resp.Body, 15<<20))
+				resp.Body.Close()
+			}
+		}
+		if len(audioBytes) == 0 {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Could not load audio file"})
+			return
+		}
+
+		apiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+		if apiKey == "" {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Set GEMINI_API_KEY on Render to enable voice transcription"})
+			return
+		}
+		mime := strings.TrimSpace(req.MimeType)
+		if mime == "" {
+			mime = "audio/mp4"
+		}
+		gemReq, _ := json.Marshal(map[string]any{
+			"contents": []map[string]any{
+				{
+					"parts": []map[string]any{
+						{"text": "Transcribe this voice note accurately in its original language. Return only the transcribed text."},
+						{"inline_data": map[string]string{
+							"mime_type": mime,
+							"data":      base64.StdEncoding.EncodeToString(audioBytes),
+						}},
+					},
+				},
+			},
+		})
+		endpoint := "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey
+		resp, err := (&http.Client{Timeout: 45 * time.Second}).Post(endpoint, "application/json", bytes.NewReader(gemReq))
+		if err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		defer resp.Body.Close()
+		var gemResp struct {
+			Candidates []struct {
+				Content struct {
+					Parts []struct {
+						Text string `json:"text"`
+					} `json:"parts"`
+				} `json:"content"`
+			} `json:"candidates"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&gemResp); err != nil || len(gemResp.Candidates) == 0 || len(gemResp.Candidates[0].Content.Parts) == 0 {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Transcription failed"})
+			return
+		}
+		text := strings.TrimSpace(gemResp.Candidates[0].Content.Parts[0].Text)
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "text": text})
+	})
 }

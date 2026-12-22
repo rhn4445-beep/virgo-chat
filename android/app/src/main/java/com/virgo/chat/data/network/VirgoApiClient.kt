@@ -631,4 +631,80 @@ object VirgoApiClient {
             false
         }
     }
+
+    suspend fun uploadCloudBackup(userId: String, encryptedData: String, messageCount: Int): Result<Long> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("userId", userId)
+                put("backupData", encryptedData)
+                put("messageCount", messageCount)
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/backup").post(body).build()
+            uploadHttpClient.newCall(req).execute().use { res ->
+                val obj = JSONObject(res.body?.string().orEmpty())
+                if (!obj.optBoolean("ok", false)) error(obj.optString("error", "Cloud backup failed"))
+                obj.optLong("updatedAt", System.currentTimeMillis())
+            }
+        }
+    }
+
+    suspend fun downloadCloudBackup(userId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("$BASE_URL/api/backup?userId=${Uri.encode(userId)}").get().build()
+            uploadHttpClient.newCall(req).execute().use { res ->
+                val obj = JSONObject(res.body?.string().orEmpty())
+                if (!obj.optBoolean("ok", false)) error(obj.optString("error", "No cloud backup found"))
+                obj.getString("backupData")
+            }
+        }
+    }
+
+    suspend fun createGroup(name: String, creatorId: String, members: List<String>): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("name", name)
+                put("creatorId", creatorId)
+                put("members", JSONArray(members))
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/groups/create").post(body).build()
+            httpClient.newCall(req).execute().use { res ->
+                val obj = JSONObject(res.body?.string().orEmpty())
+                if (!obj.optBoolean("ok", false)) error(obj.optString("error", "Group creation failed"))
+                obj.getString("groupId")
+            }
+        }
+    }
+
+    suspend fun getGroups(userId: String): List<Triple<String, String, List<String>>> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$BASE_URL/api/groups?userId=${Uri.encode(userId)}").get().build()
+            httpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("groups") ?: return@withContext emptyList()
+                (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    val mArr = o.optJSONArray("members") ?: JSONArray()
+                    val members = (0 until mArr.length()).map { idx -> mArr.optString(idx, "") }.filter { it.isNotBlank() }
+                    Triple(o.getString("id"), o.optString("name", "Group"), members)
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun transcribeVoiceNote(url: String, mimeType: String = "audio/mp4"): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("url", url)
+                put("mimeType", mimeType)
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/libra/transcribe").post(body).build()
+            uploadHttpClient.newCall(req).execute().use { res ->
+                val obj = JSONObject(res.body?.string().orEmpty())
+                if (!obj.optBoolean("ok", false)) error(obj.optString("error", "Transcription failed"))
+                obj.optString("text", "")
+            }
+        }
+    }
 }

@@ -57,3 +57,12 @@ data class CallLogEntity(
     val status: String, // "completed", "missed", "rejected"
     val timestamp: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "scheduled_messages")
+data class ScheduledMessageEntity(
+    @PrimaryKey val id: String,
+    val chatWith: String,
+    val content: String,
+    val sendAt: Long,
+    val createdAt: Long = System.currentTimeMillis()
+)

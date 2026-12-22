@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
@@ -606,12 +608,66 @@ fun SettingsScreen(
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        scope.launch {
+                            Toast.makeText(context, "Encrypting & uploading cloud backup...", Toast.LENGTH_SHORT).show()
+                            val enc = BackupHelper.exportEncryptedBackupString(db, "")
+                            enc.onSuccess { (data, msgCount) ->
+                                val up = VirgoApiClient.uploadCloudBackup(myUserId, data, msgCount)
+                                up.onSuccess {
+                                    Toast.makeText(context, "Cloud backup saved ($msgCount messages)!", Toast.LENGTH_LONG).show()
+                                }.onFailure {
+                                    Toast.makeText(context, "Cloud backup failed: ${it.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }.onFailure {
+                                Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.CloudUpload, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("1-Tap Cloud Backup", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Save encrypted backup to your private cloud vault", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        scope.launch {
+                            Toast.makeText(context, "Downloading cloud backup...", Toast.LENGTH_SHORT).show()
+                            val dl = VirgoApiClient.downloadCloudBackup(myUserId)
+                            dl.onSuccess { raw ->
+                                val res = BackupHelper.importEncryptedBackupString(db, raw, "")
+                                res.onSuccess { (cCount, mCount, _) ->
+                                    Toast.makeText(context, "Restored $mCount messages & $cCount contacts!", Toast.LENGTH_LONG).show()
+                                }.onFailure {
+                                    Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }.onFailure {
+                                Toast.makeText(context, it.message ?: "No cloud backup found", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.CloudDownload, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Restore from Cloud", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Auto-restore all chats & contacts on a new phone", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.32.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.33.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

@@ -28,12 +28,10 @@ object BackupHelper {
         return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
     }
 
-    suspend fun exportEncryptedBackup(
-        context: Context,
+    suspend fun exportEncryptedBackupString(
         db: VirgoDatabase,
-        destUri: Uri,
         passphrase: String
-    ): Result<Int> = withContext(Dispatchers.IO) {
+    ): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
         runCatching {
             val contacts = db.contactDao().getAllContactsOnce()
             val messages = db.messageDao().getAllMessagesOnce()
@@ -116,12 +114,22 @@ object BackupHelper {
             System.arraycopy(iv, 0, combined, salt.size, iv.size)
             System.arraycopy(ct, 0, combined, salt.size + iv.size, ct.size)
             val encoded = PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
+            Pair(encoded, messages.size)
+        }
+    }
 
+    suspend fun exportEncryptedBackup(
+        context: Context,
+        db: VirgoDatabase,
+        destUri: Uri,
+        passphrase: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (encoded, count) = exportEncryptedBackupString(db, passphrase).getOrThrow()
             context.contentResolver.openOutputStream(destUri)?.use { out ->
                 out.write(encoded.toByteArray(Charsets.UTF_8))
             } ?: error("Cannot open destination file")
-
-            messages.size
+            count
         }
     }
 
@@ -135,6 +143,16 @@ object BackupHelper {
             val raw = context.contentResolver.openInputStream(srcUri)?.use {
                 it.readBytes().toString(Charsets.UTF_8)
             } ?: error("Cannot read backup file")
+            importEncryptedBackupString(db, raw, passphrase).getOrThrow()
+        }
+    }
+
+    suspend fun importEncryptedBackupString(
+        db: VirgoDatabase,
+        raw: String,
+        passphrase: String
+    ): Result<Triple<Int, Int, Int>> = withContext(Dispatchers.IO) {
+        runCatching {
             require(raw.startsWith(PREFIX)) { "Invalid Virgo backup file" }
 
             val combined = Base64.decode(raw.removePrefix(PREFIX).trim(), Base64.DEFAULT)
