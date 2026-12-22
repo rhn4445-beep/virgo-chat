@@ -207,6 +207,10 @@ fun SettingsScreen(
     var downloadProgress by remember { mutableIntStateOf(0) }
 
     suspend fun pushProfile(name: String, about: String, avatar: String) {
+        prefs.edit()
+            .putString("profile_display_name", name)
+            .putString("profile_about", about)
+            .apply()
         withContext(Dispatchers.IO) {
             runCatching {
                 val body = JSONObject().apply {
@@ -636,7 +640,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.33.3 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.33.4 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

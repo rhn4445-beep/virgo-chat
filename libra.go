@@ -134,8 +134,17 @@ func registerLibraRoutes(db *VirgoDB) {
 			authenticateLibra(req.Pin)
 		}
 
-		// Load up to 8 saved Virgo Libra memories for this user
+		// Load logged-in user profile from profiles table
 		uid := normalizeUserID(req.UserID)
+		var profName, profAbout string
+		if db != nil && uid != "" {
+			_ = db.QueryRow(
+				`SELECT COALESCE(display_name, ''), COALESCE(about, '') FROM profiles WHERE user_id = ? OR user_id = ? OR user_id = ? LIMIT 1;`,
+				uid, strings.TrimSpace(req.UserID), "+91"+uid,
+			).Scan(&profName, &profAbout)
+		}
+
+		// Load up to 8 saved Virgo Libra memories for this user
 		var memFacts []string
 		if db != nil && uid != "" {
 			rows, err := db.Query(`SELECT fact FROM libra_memories WHERE user_id = ? ORDER BY created_at DESC LIMIT 8;`, uid)
@@ -160,6 +169,19 @@ func registerLibraRoutes(db *VirgoDB) {
 			sb.WriteString("Summarize these chat messages into short, clear bullet points:\n")
 		case "draft_reply":
 			sb.WriteString("Draft a natural, polite, ready-to-send reply to this message (reply text only, no extra commentary):\n")
+		}
+		if uid != "" || profName != "" || profAbout != "" {
+			sb.WriteString("Logged-in User Profile:\n")
+			if uid != "" {
+				sb.WriteString("- User ID: " + uid + "\n")
+			}
+			if strings.TrimSpace(profName) != "" {
+				sb.WriteString("- Name: " + strings.TrimSpace(profName) + "\n")
+			}
+			if strings.TrimSpace(profAbout) != "" {
+				sb.WriteString("- Bio / Details: " + strings.TrimSpace(profAbout) + "\n")
+			}
+			sb.WriteString("\n")
 		}
 		if strings.TrimSpace(req.Context) != "" {
 			sb.WriteString("Chat Context:\n")

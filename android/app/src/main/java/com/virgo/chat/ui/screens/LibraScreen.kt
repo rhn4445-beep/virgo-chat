@@ -82,7 +82,13 @@ fun LibraTabContent(myUserId: String) {
         showEmojiPicker = false
         loading = true
         scope.launch {
-            val res = VirgoApiClient.askLibra(myUserId, clean, action = "ask", pin = savedPin)
+            val pName = prefs.getString("profile_display_name", "").orEmpty()
+            val pAbout = prefs.getString("profile_about", "").orEmpty()
+            val profileCtx = buildString {
+                if (pName.isNotBlank()) append("My Name: $pName\n")
+                if (pAbout.isNotBlank()) append("My Profile Details: $pAbout\n")
+            }.trim()
+            val res = VirgoApiClient.askLibra(myUserId, clean, context = profileCtx, action = "ask", pin = savedPin)
             loading = false
             if (res.ok) {
                 messages.add(LibraMsg(false, res.reply))
