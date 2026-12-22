@@ -1,5 +1,8 @@
 package com.virgo.chat.ui.screens
 
+import com.virgo.chat.VirgoCallActivity
+import com.virgo.chat.WatchTogetherStage
+import com.virgo.chat.data.network.VirgoWebSocketManager
 import com.virgo.chat.ui.components.*
 import com.virgo.chat.util.MediaCacheHelper
 
@@ -237,6 +240,53 @@ fun ChatScreen(
     val scheduledForChat by db.scheduledMessageDao().observeForChat(peerId).collectAsState(initial = emptyList())
     var showScheduleDialog by remember { mutableStateOf(false) }
     var scheduleCustomMinutes by remember { mutableStateOf("10") }
+    var pendingChatWatchInviteUrl by remember { mutableStateOf<String?>(null) }
+    var chatWatchUrl by remember { mutableStateOf<String?>(null) }
+    var chatWatchPlaying by remember { mutableStateOf(false) }
+    var chatWatchSeekMs by remember { mutableStateOf<Long?>(null) }
+    var chatWatchSeekVer by remember { mutableIntStateOf(0) }
+    var chatWatchExpanded by remember { mutableStateOf(false) }
+    val chatUrlRegex = remember { Regex("""https?://\S+""") }
+
+    LaunchedEffect(peerId) {
+        VirgoWebSocketManager.chatWatchEvents.collect { ev ->
+            if (ev.from.equals(peerId, ignoreCase = true)) {
+                when (ev.action) {
+                    "invite" -> pendingChatWatchInviteUrl = ev.url
+                    "accept" -> {
+                        chatWatchUrl = ev.url.ifBlank { chatWatchUrl }
+                        chatWatchPlaying = true
+                        chatWatchSeekMs = 0L
+                        chatWatchSeekVer++
+                        val peerLabel = contact?.displayName?.ifBlank { peerId } ?: peerId
+                        Toast.makeText(context, "$peerLabel accepted Watch Together!", Toast.LENGTH_SHORT).show()
+                    }
+                    "decline" -> {
+                        val peerLabel = contact?.displayName?.ifBlank { peerId } ?: peerId
+                        Toast.makeText(context, "$peerLabel declined Watch Together", Toast.LENGTH_SHORT).show()
+                    }
+                    "play" -> {
+                        chatWatchPlaying = true
+                        chatWatchSeekMs = ev.positionMs
+                        chatWatchSeekVer++
+                    }
+                    "pause" -> {
+                        chatWatchPlaying = false
+                        chatWatchSeekMs = ev.positionMs
+                        chatWatchSeekVer++
+                    }
+                    "seek" -> {
+                        chatWatchSeekMs = ev.positionMs
+                        chatWatchSeekVer++
+                    }
+                    "stop" -> {
+                        chatWatchUrl = null
+                        chatWatchPlaying = false
+                    }
+                }
+            }
+        }
+    }
     LaunchedEffect(scheduledForChat) {
         while (scheduledForChat.isNotEmpty()) {
             val now = System.currentTimeMillis()
@@ -615,6 +665,87 @@ fun ChatScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+        val inviteUrl = pendingChatWatchInviteUrl
+        if (inviteUrl != null) {
+            Surface(
+                color = VirgoSurfaceElevated,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.8.dp, VirgoGold.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "$peerTitle wants to Watch Together",
+                        color = VirgoText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        pendingChatWatchInviteUrl = null
+                        VirgoWebSocketManager.sendChatWatchSignal(peerId, "decline", inviteUrl, 0L)
+                    }) {
+                        Text("Decline", color = VirgoMuted, fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = {
+                            pendingChatWatchInviteUrl = null
+                            chatWatchUrl = inviteUrl
+                            chatWatchPlaying = true
+                            chatWatchSeekMs = 0L
+                            chatWatchSeekVer++
+                            VirgoWebSocketManager.sendChatWatchSignal(peerId, "accept", inviteUrl, 0L)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text("Accept", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        val activeChatWatch = chatWatchUrl
+        if (activeChatWatch != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (chatWatchExpanded) 380.dp else 220.dp)
+            ) {
+                WatchTogetherStage(
+                    modifier = Modifier.fillMaxSize(),
+                    url = activeChatWatch,
+                    isPlaying = chatWatchPlaying,
+                    seekTargetMs = chatWatchSeekMs,
+                    seekVersion = chatWatchSeekVer,
+                    isFullscreen = chatWatchExpanded,
+                    isLandscape = false,
+                    controlsBottomPadding = 8.dp,
+                    onSwapPosition = {},
+                    onToggleFullscreen = { chatWatchExpanded = !chatWatchExpanded },
+                    onTogglePlay = { posMs ->
+                        val next = !chatWatchPlaying
+                        chatWatchPlaying = next
+                        VirgoWebSocketManager.sendChatWatchSignal(
+                            peerId, if (next) "play" else "pause", activeChatWatch, posMs
+                        )
+                    },
+                    onSeek = { posMs ->
+                        chatWatchSeekMs = posMs
+                        chatWatchSeekVer++
+                        VirgoWebSocketManager.sendChatWatchSignal(peerId, "seek", activeChatWatch, posMs)
+                    },
+                    onClose = {
+                        chatWatchUrl = null
+                        chatWatchPlaying = false
+                        chatWatchExpanded = false
+                        VirgoWebSocketManager.sendChatWatchSignal(peerId, "stop", "", 0L)
+                    }
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -714,6 +845,36 @@ fun ChatScreen(
                         actionTarget = msg
                     }
                 )
+                if (!msg.isDeleted && msg.mediaType == null) {
+                    val foundUrl = chatUrlRegex.find(msg.content)?.value
+                    if (foundUrl != null) {
+                        val isSentMsg = msg.direction == "sent"
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+                            horizontalArrangement = if (isSentMsg) Arrangement.End else Arrangement.Start
+                        ) {
+                            Surface(
+                                color = VirgoGold.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .border(0.6.dp, VirgoGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        VirgoWebSocketManager.sendChatWatchSignal(peerId, "invite", foundUrl, 0L)
+                                        Toast.makeText(context, "Sent Watch Together invite to $peerTitle", Toast.LENGTH_SHORT).show()
+                                    }
+                            ) {
+                                Text(
+                                    "▶ Watch Together",
+                                    color = VirgoGold,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         if (showScrollToBottom) {

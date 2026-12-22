@@ -308,6 +308,38 @@ class VirgoCallActivity : ComponentActivity() {
                 ) {
                     val boxW = constraints.maxWidth.toFloat()
                     val boxH = constraints.maxHeight.toFloat()
+                    if (callType != "video" && watchUrl != null) {
+                        val activeWatchUrl = watchUrl!!
+                        WatchTogetherStage(
+                            modifier = Modifier.fillMaxSize(),
+                            url = activeWatchUrl,
+                            isPlaying = watchPlaying,
+                            seekTargetMs = watchSeekTargetMs,
+                            seekVersion = watchSeekVersion,
+                            isFullscreen = true,
+                            isLandscape = boxW > boxH,
+                            controlsBottomPadding = 104.dp,
+                            onSwapPosition = {},
+                            onToggleFullscreen = {},
+                            onTogglePlay = { posMs ->
+                                val next = !watchPlaying
+                                watchPlaying = next
+                                onSendWatchTogetherCallback?.invoke(
+                                    peerId, callId, if (next) "play" else "pause", activeWatchUrl, posMs
+                                )
+                            },
+                            onSeek = { posMs ->
+                                watchSeekTargetMs = posMs
+                                watchSeekVersion++
+                                onSendWatchTogetherCallback?.invoke(peerId, callId, "seek", activeWatchUrl, posMs)
+                            },
+                            onClose = {
+                                watchUrl = null
+                                watchPlaying = false
+                                onSendWatchTogetherCallback?.invoke(peerId, callId, "stop", "", 0L)
+                            }
+                        )
+                    }
                     if (callType == "video") {
                         val activeWatchUrl = watchUrl
                         val isLandscape = boxW > boxH
@@ -643,28 +675,28 @@ class VirgoCallActivity : ComponentActivity() {
                                 ) {
                                     Icon(Icons.Default.Cameraswitch, contentDescription = "Switch Camera", tint = VirgoText)
                                 }
-                                IconButton(
-                                    onClick = {
-                                        if (watchUrl != null) {
-                                            watchUrl = null
-                                            watchPlaying = false
-                                            onSendWatchTogetherCallback?.invoke(peerId, callId, "stop", "", 0L)
-                                        } else {
-                                            showWatchDialog = true
-                                        }
-                                        hideTimerKey++
-                                    },
-                                    modifier = Modifier
-                                        .size(54.dp)
-                                        .clip(CircleShape)
-                                        .background(if (watchUrl != null) VirgoGold else Color.Black.copy(alpha = 0.32f))
-                                ) {
-                                    Icon(
-                                        imageVector = if (watchUrl != null) Icons.Default.Close else Icons.Default.Movie,
-                                        contentDescription = "Watch Together",
-                                        tint = if (watchUrl != null) VirgoBg else VirgoText
-                                    )
-                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (watchUrl != null) {
+                                        watchUrl = null
+                                        watchPlaying = false
+                                        onSendWatchTogetherCallback?.invoke(peerId, callId, "stop", "", 0L)
+                                    } else {
+                                        showWatchDialog = true
+                                    }
+                                    hideTimerKey++
+                                },
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(if (watchUrl != null) VirgoGold else Color.Black.copy(alpha = 0.32f))
+                            ) {
+                                Icon(
+                                    imageVector = if (watchUrl != null) Icons.Default.Close else Icons.Default.Movie,
+                                    contentDescription = "Watch Together",
+                                    tint = if (watchUrl != null) VirgoBg else VirgoText
+                                )
                             }
                             FloatingActionButton(
                                 onClick = {
@@ -936,7 +968,7 @@ private fun extractYouTubeVideoId(url: String): String? {
 }
 
 @Composable
-private fun WatchTogetherStage(
+internal fun WatchTogetherStage(
     modifier: Modifier = Modifier,
     url: String,
     isPlaying: Boolean,

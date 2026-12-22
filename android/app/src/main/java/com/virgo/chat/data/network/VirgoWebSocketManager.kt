@@ -19,7 +19,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import okhttp3.Request
@@ -54,6 +56,42 @@ class VirgoWebSocketManager(private val context: Context) {
     private val _typingPeer = MutableStateFlow("")
     val typingPeer: StateFlow<String> = _typingPeer
     private var typingClearJob: Job? = null
+
+    data class ChatWatchEvent(
+        val from: String,
+        val action: String,
+        val url: String = "",
+        val positionMs: Long = 0L
+    )
+
+    companion object {
+        private val _chatWatchEvents = MutableSharedFlow<ChatWatchEvent>(extraBufferCapacity = 16)
+        val chatWatchEvents: SharedFlow<ChatWatchEvent> = _chatWatchEvents
+        private var sendChatWatchFn: ((String, String, String, Long) -> Unit)? = null
+
+        fun sendChatWatchSignal(peerId: String, action: String, url: String = "", positionMs: Long = 0L) {
+            sendChatWatchFn?.invoke(peerId, action, url, positionMs)
+        }
+    }
+
+    init {
+        sendChatWatchFn = { peerId, action, url, posMs ->
+            val target = peerId.trim().lowercase()
+            if (target.isNotBlank() && currentUserId.isNotBlank()) {
+                sendSignalJson(JSONObject().apply {
+                    put("id", "cw-${System.currentTimeMillis()}")
+                    put("from", currentUserId)
+                    put("to", target)
+                    put("type", "chat_watch")
+                    put("payload", JSONObject().apply {
+                        put("action", action)
+                        put("url", url)
+                        put("positionMs", posMs)
+                    })
+                }.toString())
+            }
+        }
+    }
 
     fun connect(userId: String, token: String) {
         val cleanId = userId.trim().lowercase()
@@ -848,6 +886,15 @@ class VirgoWebSocketManager(private val context: Context) {
                     val posMs = payload.optLong("positionMs", 0L)
                     if (action.isNotBlank()) {
                         VirgoCallActivity.activeInstance?.onRemoteWatchTogether(action, url, posMs)
+                    }
+                }
+                "chat_watch" -> {
+                    val payload = env.optJSONObject("payload") ?: return
+                    val action = payload.optString("action", "")
+                    val url = payload.optString("url", "")
+                    val posMs = payload.optLong("positionMs", 0L)
+                    if (action.isNotBlank() && from.isNotBlank()) {
+                        _chatWatchEvents.tryEmit(ChatWatchEvent(from, action, url, posMs))
                     }
                 }
                 "msg_edit" -> {
