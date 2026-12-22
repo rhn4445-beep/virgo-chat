@@ -1020,33 +1020,33 @@ internal fun WatchTogetherStage(
 
     Box(modifier = modifier.background(Color.Black)) {
         if (ytId != null) {
-            val ytHtml = """
-                <!DOCTYPE html>
-                <html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-                <style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}
-                iframe{width:100%;height:100%;border:0;}</style></head>
-                <body><iframe src="https://www.youtube.com/embed/$ytId?autoplay=1&playsinline=1&rel=0&enablejsapi=1"
-                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>
-            """.trimIndent()
+            val embedUrl = "https://www.youtube.com/embed/$ytId?autoplay=1&playsinline=1&rel=0"
+            val refererHeaders = mapOf("Referer" to "https://virgo-chat-n860.onrender.com/")
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
                         setBackgroundColor(android.graphics.Color.BLACK)
+                        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                         settings.javaScriptEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
                         settings.domStorageEnabled = true
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         webChromeClient = WebChromeClient()
                         webViewClient = WebViewClient()
                         tag = ytId
-                        loadDataWithBaseURL("https://www.youtube.com", ytHtml, "text/html", "UTF-8", null)
+                        loadUrl(embedUrl, refererHeaders)
                     }
                 },
                 update = { view ->
                     if (view.tag != ytId) {
                         view.tag = ytId
-                        view.loadDataWithBaseURL("https://www.youtube.com", ytHtml, "text/html", "UTF-8", null)
+                        view.loadUrl(embedUrl, refererHeaders)
                     }
                 },
                 modifier = Modifier.fillMaxSize()
