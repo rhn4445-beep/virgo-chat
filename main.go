@@ -1100,8 +1100,41 @@ func uploadToSupabaseStorage(savedName, contentType string, data []byte) (string
 		log.Printf("⚠️ Supabase Storage HTTP %d: %s", resp.StatusCode, string(body))
 		return "", false
 	}
-	publicURL := fmt.Sprintf("%s/storage/v1/object/public/%s/%s", supaURL, bucket, savedName)
-	return publicURL, true
+	return "/uploads/" + savedName, true
+}
+
+func serveFromSupabaseStorage(w http.ResponseWriter, fileID string) bool {
+	supaURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
+	supaKey := strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_KEY"))
+	if supaURL == "" || supaKey == "" {
+		return false
+	}
+	bucket := strings.TrimSpace(os.Getenv("SUPABASE_BUCKET"))
+	if bucket == "" {
+		bucket = "virgo-uploads"
+	}
+	target := fmt.Sprintf("%s/storage/v1/object/authenticated/%s/%s", supaURL, bucket, fileID)
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+supaKey)
+	req.Header.Set("apikey", supaKey)
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return false
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = io.Copy(w, resp.Body)
+	return true
 }
 
 func handleUpload(db *VirgoDB) http.HandlerFunc {
@@ -2164,6 +2197,19 @@ func initDatabase() (*VirgoDB, error) {
 	db.Exec(`ALTER TABLE pending_messages ADD COLUMN notified INTEGER DEFAULT 0;`)
 	db.Exec(`ALTER TABLE pending_messages ADD COLUMN delivered_android INTEGER DEFAULT 0;`)
 	db.Exec(`ALTER TABLE pending_messages ADD COLUMN delivered_web INTEGER DEFAULT 0;`)
+	if isPg {
+		rlsTables := []string{
+			"uploaded_files", "pending_messages", "push_subscriptions", "fcm_tokens",
+			"profiles", "user_credentials", "user_tokens", "session_tokens",
+			"email_otps", "user_presence", "moments", "moment_views",
+		}
+		for _, t := range rlsTables {
+			if _, rlsErr := db.Exec(fmt.Sprintf(`ALTER TABLE %s ENABLE ROW LEVEL SECURITY;`, t)); rlsErr != nil {
+				log.Printf("⚠️ RLS enable warning on %s: %v", t, rlsErr)
+			}
+		}
+		log.Printf("🔒 Enabled Row Level Security (RLS) on all PostgreSQL tables")
+	}
 	return db, nil
 }
 
@@ -2555,18 +2601,23 @@ func main() {
 		fileID := strings.TrimPrefix(r.URL.Path, "/uploads/")
 		if fileID != "" && !strings.Contains(fileID, "/") && !strings.Contains(fileID, "..") {
 			diskPath := filepath.Join("./uploads", fileID)
-			if _, statErr := os.Stat(diskPath); os.IsNotExist(statErr) && db != nil {
-				var fname, mime string
-				var data []byte
-				if qErr := db.QueryRow(`SELECT file_name, mime_type, data FROM uploaded_files WHERE id = ?`, fileID).Scan(&fname, &mime, &data); qErr == nil && len(data) > 0 {
-					_ = os.MkdirAll("./uploads", 0755)
-					_ = os.WriteFile(diskPath, data, 0644)
-					if mime != "" {
-						w.Header().Set("Content-Type", mime)
-					}
-					w.Header().Set("Cache-Control", "public, max-age=31536000")
-					w.Write(data)
+			if _, statErr := os.Stat(diskPath); os.IsNotExist(statErr) {
+				if serveFromSupabaseStorage(w, fileID) {
 					return
+				}
+				if db != nil {
+					var fname, mime string
+					var data []byte
+					if qErr := db.QueryRow(`SELECT file_name, mime_type, data FROM uploaded_files WHERE id = ?`, fileID).Scan(&fname, &mime, &data); qErr == nil && len(data) > 0 {
+						_ = os.MkdirAll("./uploads", 0755)
+						_ = os.WriteFile(diskPath, data, 0644)
+						if mime != "" {
+							w.Header().Set("Content-Type", mime)
+						}
+						w.Header().Set("Cache-Control", "public, max-age=31536000")
+						w.Write(data)
+						return
+					}
 				}
 			}
 		}
