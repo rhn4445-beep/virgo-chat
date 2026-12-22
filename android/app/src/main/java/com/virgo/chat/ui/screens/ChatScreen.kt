@@ -296,17 +296,20 @@ fun ChatScreen(
         }
     }
 
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) onSendMediaUri(uri)
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri -> onSendMediaUri(uri) }
     }
-    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.size == 1) {
+            val uri = uris[0]
             val mime = context.contentResolver.getType(uri) ?: ""
             if (mime.startsWith("image/") && !mime.contains("gif")) {
                 pendingEditPhotoUri = uri
             } else {
                 onSendMediaUri(uri)
             }
+        } else {
+            uris.forEach { uri -> onSendMediaUri(uri) }
         }
     }
     val chatWpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -1094,7 +1097,7 @@ fun ChatScreen(
                     ) {
                         AttachGridItem("Document", Icons.AutoMirrored.Filled.InsertDriveFile, Color(0xFF7F66FF)) {
                             showAttachMenu = false
-                            filePicker.launch("*/*")
+                            filePicker.launch(arrayOf("*/*"))
                         }
                         AttachGridItem("Camera", Icons.Default.CameraAlt, Color(0xFFFF2E74)) {
                             showAttachMenu = false
@@ -1110,7 +1113,7 @@ fun ChatScreen(
                         }
                         AttachGridItem("Audio", Icons.Default.Headphones, Color(0xFFFA6533)) {
                             showAttachMenu = false
-                            filePicker.launch("audio/*")
+                            filePicker.launch(arrayOf("audio/*"))
                         }
                     }
                     Row(

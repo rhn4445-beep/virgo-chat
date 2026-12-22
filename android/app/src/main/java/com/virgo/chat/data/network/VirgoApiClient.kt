@@ -233,8 +233,8 @@ object VirgoApiClient {
                     if (sizeIdx >= 0) fileSize = cursor.getLong(sizeIdx)
                 }
             }
-            if (fileSize > 50L * 1024L * 1024L) {
-                return@withContext UploadResult(false, error = "File exceeds 50 MB limit")
+            if (fileSize > 100L * 1024L * 1024L) {
+                return@withContext UploadResult(false, error = "File exceeds 100 MB limit")
             }
             if (mime.startsWith("image/")) {
                 val rawBytes = cr.openInputStream(uri)?.use { it.readBytes() }

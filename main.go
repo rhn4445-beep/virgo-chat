@@ -87,7 +87,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.33.0"
+var serverBuildTime = "v3.33.1"
 
 func saveUserSessionToken(db *VirgoDB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
@@ -1072,7 +1072,7 @@ func handleAuthVerifyOTP(db *VirgoDB) http.HandlerFunc {
 func uploadToSupabaseStorage(savedName, contentType string, data []byte) (string, bool) {
 	supaURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
 	supaKey := strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_KEY"))
-	if supaURL == "" || supaKey == "" {
+	if supaURL == "" || supaKey == "" || len(data) > 49<<20 {
 		return "", false
 	}
 	bucket := strings.TrimSpace(os.Getenv("SUPABASE_BUCKET"))
@@ -1179,8 +1179,8 @@ func handleUpload(db *VirgoDB) http.HandlerFunc {
 			return
 		}
 
-		r.Body = http.MaxBytesReader(w, r.Body, 50<<20)
-		if err := r.ParseMultipartForm(50 << 20); err != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
+		if err := r.ParseMultipartForm(100 << 20); err != nil {
 			http.Error(w, "File exceeds max upload size", http.StatusBadRequest)
 			return
 		}
