@@ -53,6 +53,8 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -220,6 +222,10 @@ class VirgoCallActivity : ComponentActivity() {
                 var watchLinkInput by remember { mutableStateOf("") }
                 var isUploadingWatchVideo by remember { mutableStateOf(false) }
                 var watchFullscreen by remember { mutableStateOf(false) }
+                var remoteOnTop by remember { mutableStateOf(true) }
+                var remoteOnRight by remember { mutableStateOf(true) }
+                var remoteDragX by remember { mutableFloatStateOf(0f) }
+                var remoteDragY by remember { mutableFloatStateOf(0f) }
                 val scope = rememberCoroutineScope()
 
                 val videoPickerLauncher = rememberLauncherForActivityResult(
@@ -279,8 +285,15 @@ class VirgoCallActivity : ComponentActivity() {
                         if (activeWatchUrl != null) {
                             val watchStageModifier = when {
                                 watchFullscreen || inPipMode -> Modifier.fillMaxSize()
-                                isLandscape -> Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.68f)
-                                else -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.56f)
+                                isLandscape && remoteOnRight -> Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.68f)
+                                isLandscape && !remoteOnRight -> Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.68f)
+                                remoteOnTop -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.56f)
+                                else -> Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.56f)
+                            }
+                            val watchControlsBottomPad = when {
+                                !isLandscape && !remoteOnTop && !watchFullscreen -> 12.dp
+                                controlsVisible || !isConnectedState -> 104.dp
+                                else -> 16.dp
                             }
                             WatchTogetherStage(
                                 modifier = watchStageModifier,
@@ -289,7 +302,12 @@ class VirgoCallActivity : ComponentActivity() {
                                 seekTargetMs = watchSeekTargetMs,
                                 seekVersion = watchSeekVersion,
                                 isFullscreen = watchFullscreen,
-                                controlsBottomPadding = if (controlsVisible || !isConnectedState) 104.dp else 16.dp,
+                                isLandscape = isLandscape,
+                                controlsBottomPadding = watchControlsBottomPad,
+                                onSwapPosition = {
+                                    if (isLandscape) remoteOnRight = !remoteOnRight
+                                    else remoteOnTop = !remoteOnTop
+                                },
                                 onToggleFullscreen = { watchFullscreen = !watchFullscreen },
                                 onTogglePlay = { posMs ->
                                     val next = !watchPlaying
@@ -311,12 +329,43 @@ class VirgoCallActivity : ComponentActivity() {
                                 }
                             )
                         }
-                        val remoteModifier = when {
+                        val baseRemoteModifier = when {
                             activeWatchUrl == null -> Modifier.fillMaxSize()
                             inPipMode -> Modifier.align(Alignment.TopStart).padding(6.dp).size(48.dp, 64.dp)
                             watchFullscreen -> Modifier.align(Alignment.TopStart).padding(16.dp).size(125.dp, 175.dp)
-                            isLandscape -> Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.32f)
-                            else -> Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.44f)
+                            isLandscape && remoteOnRight -> Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.32f)
+                            isLandscape && !remoteOnRight -> Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.32f)
+                            remoteOnTop -> Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.44f)
+                            else -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.44f)
+                        }
+                        val remoteModifier = if (activeWatchUrl != null && !watchFullscreen && !inPipMode) {
+                            baseRemoteModifier
+                                .offset { IntOffset(remoteDragX.roundToInt(), remoteDragY.roundToInt()) }
+                                .pointerInput(activeWatchUrl, watchFullscreen, isLandscape, remoteOnTop, remoteOnRight, boxW, boxH) {
+                                    detectDragGestures(
+                                        onDragEnd = {
+                                            if (isLandscape) {
+                                                if (remoteOnRight && remoteDragX < -boxW * 0.12f) remoteOnRight = false
+                                                else if (!remoteOnRight && remoteDragX > boxW * 0.12f) remoteOnRight = true
+                                            } else {
+                                                if (remoteOnTop && remoteDragY > boxH * 0.12f) remoteOnTop = false
+                                                else if (!remoteOnTop && remoteDragY < -boxH * 0.12f) remoteOnTop = true
+                                            }
+                                            remoteDragX = 0f
+                                            remoteDragY = 0f
+                                        },
+                                        onDragCancel = {
+                                            remoteDragX = 0f
+                                            remoteDragY = 0f
+                                        }
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        if (isLandscape) remoteDragX += dragAmount.x
+                                        else remoteDragY += dragAmount.y
+                                    }
+                                }
+                        } else {
+                            baseRemoteModifier
                         }
                         AndroidView(
                             factory = { ctx ->
@@ -817,7 +866,9 @@ private fun WatchTogetherStage(
     seekTargetMs: Long?,
     seekVersion: Int,
     isFullscreen: Boolean,
+    isLandscape: Boolean,
     controlsBottomPadding: androidx.compose.ui.unit.Dp,
+    onSwapPosition: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onTogglePlay: (Long) -> Unit,
     onSeek: (Long) -> Unit,
@@ -929,6 +980,15 @@ private fun WatchTogetherStage(
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f).padding(start = 6.dp)
                 )
+            }
+            if (!isFullscreen) {
+                IconButton(onClick = onSwapPosition, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = if (isLandscape) Icons.Default.SwapHoriz else Icons.Default.SwapVert,
+                        contentDescription = "Swap Video Position",
+                        tint = VirgoText
+                    )
+                }
             }
             IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(36.dp)) {
                 Icon(
