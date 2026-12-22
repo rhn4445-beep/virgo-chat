@@ -105,8 +105,10 @@ class VirgoCallActivity : ComponentActivity() {
     private var watchPlaying by mutableStateOf(false)
     private var watchSeekTargetMs by mutableStateOf<Long?>(null)
     private var watchSeekVersion by mutableIntStateOf(0)
+    private var isPickingWatchVideo = false
 
     private fun enterPipIfSupported() {
+        if (isPickingWatchVideo) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching {
                 val params = android.app.PictureInPictureParams.Builder()
@@ -120,6 +122,11 @@ class VirgoCallActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         enterPipIfSupported()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isPickingWatchVideo = false
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -231,10 +238,15 @@ class VirgoCallActivity : ComponentActivity() {
                 val videoPickerLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.GetContent()
                 ) { uri ->
+                    isPickingWatchVideo = false
                     if (uri != null) {
                         isUploadingWatchVideo = true
                         scope.launch {
-                            val res = VirgoApiClient.uploadFile(this@VirgoCallActivity, uri)
+                            val res = try {
+                                VirgoApiClient.uploadFile(this@VirgoCallActivity, uri)
+                            } catch (t: Throwable) {
+                                VirgoApiClient.UploadResult(false, error = t.message ?: "Upload failed")
+                            }
                             isUploadingWatchVideo = false
                             if (res.ok && res.url.isNotBlank()) {
                                 showWatchDialog = false
@@ -656,7 +668,10 @@ class VirgoCallActivity : ComponentActivity() {
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Button(
-                                    onClick = { videoPickerLauncher.launch("video/*") },
+                                    onClick = {
+                                        isPickingWatchVideo = true
+                                        videoPickerLauncher.launch("video/*")
+                                    },
                                     enabled = !isUploadingWatchVideo,
                                     colors = ButtonDefaults.buttonColors(containerColor = VirgoGold, contentColor = VirgoBg),
                                     modifier = Modifier.fillMaxWidth()
@@ -930,6 +945,10 @@ private fun WatchTogetherStage(
                         setOnPreparedListener { mp ->
                             durationMs = mp.duration.toLong()
                             if (isPlaying) start()
+                        }
+                        setOnErrorListener { _, _, _ ->
+                            Toast.makeText(ctx, "Cannot play this video link", Toast.LENGTH_SHORT).show()
+                            true
                         }
                     }
                 },

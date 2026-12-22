@@ -13,7 +13,9 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -222,19 +224,60 @@ object VirgoApiClient {
             val cr = context.contentResolver
             val mime = cr.getType(uri) ?: "application/octet-stream"
             var fileName = "attachment"
+            var fileSize = -1L
             cr.query(uri, null, null, null, null)?.use { cursor ->
                 val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (cursor.moveToFirst() && nameIdx >= 0) {
-                    fileName = cursor.getString(nameIdx) ?: fileName
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (cursor.moveToFirst()) {
+                    if (nameIdx >= 0) fileName = cursor.getString(nameIdx) ?: fileName
+                    if (sizeIdx >= 0) fileSize = cursor.getLong(sizeIdx)
                 }
             }
-            val rawBytes = cr.openInputStream(uri)?.use { it.readBytes() }
-                ?: return@withContext UploadResult(false, error = "Cannot read file")
+            if (fileSize > 50L * 1024L * 1024L) {
+                return@withContext UploadResult(false, error = "File exceeds 50 MB limit")
+            }
+            if (mime.startsWith("image/")) {
+                val rawBytes = cr.openInputStream(uri)?.use { it.readBytes() }
+                    ?: return@withContext UploadResult(false, error = "Cannot read file")
+                val (uploadBytes, finalName, finalMime) = compressImageBytesIfNeeded(rawBytes, fileName, mime)
+                return@withContext uploadBytes(uploadBytes, finalName, finalMime)
+            }
 
-            val (uploadBytes, finalName, finalMime) = compressImageBytesIfNeeded(rawBytes, fileName, mime)
-            uploadBytes(uploadBytes, finalName, finalMime)
-        } catch (e: Exception) {
-            UploadResult(false, error = e.message ?: "Upload failed")
+            // Stream large files (videos, audio, documents) in 64KB chunks to avoid OutOfMemoryError
+            val mediaType = mime.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
+            val streamBody = object : RequestBody() {
+                override fun contentType() = mediaType
+                override fun contentLength() = if (fileSize > 0) fileSize else -1L
+                override fun writeTo(sink: BufferedSink) {
+                    cr.openInputStream(uri)?.use { input ->
+                        val buf = ByteArray(65536)
+                        var read: Int
+                        while (input.read(buf).also { read = it } != -1) {
+                            sink.write(buf, 0, read)
+                        }
+                    } ?: throw java.io.IOException("Cannot open file stream")
+                }
+            }
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("file", fileName, streamBody)
+                .build()
+            val req = Request.Builder().url("$BASE_URL/upload").post(multipart).build()
+            uploadHttpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) return@withContext UploadResult(false, error = "Upload HTTP ${res.code}")
+                val json = JSONObject(raw)
+                val path = json.optString("url", "")
+                val fullUrl = if (path.startsWith("/")) "$BASE_URL$path" else path
+                UploadResult(
+                    ok = fullUrl.isNotBlank(),
+                    url = fullUrl,
+                    fileName = json.optString("fileName", fileName),
+                    fileSize = json.optLong("fileSize", if (fileSize > 0) fileSize else 0L)
+                )
+            }
+        } catch (t: Throwable) {
+            UploadResult(false, error = t.message ?: "Upload failed")
         }
     }
 
