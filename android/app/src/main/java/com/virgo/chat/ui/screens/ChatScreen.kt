@@ -24,7 +24,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -200,6 +205,8 @@ fun ChatScreen(
     var highlightedMsgId by remember { mutableStateOf<String?>(null) }
     var videoPlaybackUrl by remember { mutableStateOf<String?>(null) }
     var recordingSeconds by remember { mutableIntStateOf(0) }
+    val initialUnreadCount = remember(peerId) { contact?.unreadCount ?: 0 }
+    val haptic = LocalHapticFeedback.current
 
     var isRecording by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -766,12 +773,30 @@ fun ChatScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = PaddingValues(vertical = 12.dp)
         ) {
+            val unreadStartIdx = if (initialUnreadCount in 1..visibleMessages.size) {
+                visibleMessages.size - initialUnreadCount
+            } else -1
             items(visibleMessages.size, key = { visibleMessages[it].id }) { idx ->
                 val msg = visibleMessages[idx]
-                val showDateDivider = idx == 0 || !isSameDay(visibleMessages[idx - 1].timestamp, msg.timestamp)
+                val prev = if (idx > 0) visibleMessages[idx - 1] else null
+                val next = if (idx + 1 < visibleMessages.size) visibleMessages[idx + 1] else null
+                val showDateDivider = prev == null || !isSameDay(prev.timestamp, msg.timestamp)
+                val showUnreadDivider = idx == unreadStartIdx
+                val isGroupStart = prev == null || showDateDivider || showUnreadDivider ||
+                    prev.direction != msg.direction || prev.senderId != msg.senderId ||
+                    kotlin.math.abs(msg.timestamp - prev.timestamp) > 120_000L
+                val nextHasDateDivider = next != null && !isSameDay(msg.timestamp, next.timestamp)
+                val nextHasUnreadDivider = next != null && (idx + 1) == unreadStartIdx
+                val isGroupEnd = next == null || nextHasDateDivider || nextHasUnreadDivider ||
+                    next.direction != msg.direction || next.senderId != msg.senderId ||
+                    kotlin.math.abs(next.timestamp - msg.timestamp) > 120_000L
+
+                if (isGroupStart && idx > 0 && !showDateDivider && !showUnreadDivider) {
+                    Spacer(Modifier.height(6.dp))
+                }
                 if (showDateDivider) {
                     Box(
                         modifier = Modifier
@@ -794,11 +819,35 @@ fun ChatScreen(
                         }
                     }
                 }
+                if (showUnreadDivider) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = VirgoGold.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.border(0.7.dp, VirgoGold.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        ) {
+                            Text(
+                                text = if (initialUnreadCount == 1) "1 Unread Message" else "$initialUnreadCount Unread Messages",
+                                color = VirgoGold,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
                 MessageBubble(
                     msg = msg,
                     peerTitle = peerTitle,
                     mySenderId = mySenderId,
                     isHighlighted = highlightedMsgId == msg.id,
+                    isGroupStart = isGroupStart,
+                    isGroupEnd = isGroupEnd,
                     onReplyQuoteClick = {
                         val targetIdx = visibleMessages.indexOfFirst { m ->
                             (msg.replyToId.isNotBlank() && m.id == msg.replyToId) ||
@@ -874,6 +923,12 @@ fun ChatScreen(
                             }
                         }
                     }
+                }
+            }
+            if (isPeerTyping) {
+                item(key = "typing_indicator") {
+                    Spacer(Modifier.height(6.dp))
+                    TypingIndicatorBubble()
                 }
             }
         }
@@ -1097,33 +1152,103 @@ fun ChatScreen(
                                     tint = if (showEmojiPicker) VirgoGold else VirgoMuted
                                 )
                             }
-                            TextField(
-                                value = inputText,
-                                onValueChange = {
-                                    inputText = it
-                                    if (it.isNotEmpty()) onTyping()
-                                },
-                                placeholder = {
-                                    Text(
-                                        if (isRecording) "Recording voice note (${recordingSeconds}s)..." else "Message",
-                                        color = if (isRecording) VirgoDangerRed else VirgoMuted,
-                                        fontSize = 15.sp
+                            if (isRecording) {
+                                val recTrans = rememberInfiniteTransition(label = "recBar")
+                                val pulseAlpha by recTrans.animateFloat(
+                                    initialValue = 0.35f,
+                                    targetValue = 1f,
+                                    animationSpec = infiniteRepeatable(tween(550), RepeatMode.Reverse),
+                                    label = "recDot"
+                                )
+                                val barScale by recTrans.animateFloat(
+                                    initialValue = 0.45f,
+                                    targetValue = 1.15f,
+                                    animationSpec = infiniteRepeatable(tween(320), RepeatMode.Reverse),
+                                    label = "recWave"
+                                )
+                                val mins = recordingSeconds / 60
+                                val secs = recordingSeconds % 60
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(VirgoDangerRed.copy(alpha = pulseAlpha))
                                     )
-                                },
-                                maxLines = 4,
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    focusedTextColor = VirgoText,
-                                    unfocusedTextColor = VirgoText
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(inputFocusRequester)
-                                    .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
-                            )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = String.format(Locale.getDefault(), "%d:%02d", mins, secs),
+                                        color = VirgoText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val bars = remember { listOf(8, 14, 10, 18, 12, 16, 9, 15, 11, 17, 10, 13) }
+                                        bars.forEachIndexed { idx, bh ->
+                                            val h = if (idx % 2 == 0) (bh * barScale).coerceIn(5f, 19f)
+                                            else (bh * (1.6f - barScale)).coerceIn(5f, 19f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(2.5.dp)
+                                                    .height(h.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(VirgoGold)
+                                            )
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            runCatching {
+                                                recorder?.stop()
+                                                recorder?.release()
+                                            }
+                                            recorder = null
+                                            isRecording = false
+                                            recFile?.delete()
+                                            recFile = null
+                                            Toast.makeText(context, "Recording discarded", Toast.LENGTH_SHORT).show()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("Cancel", color = VirgoDangerRed, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            } else {
+                                TextField(
+                                    value = inputText,
+                                    onValueChange = {
+                                        inputText = it
+                                        if (it.isNotEmpty()) onTyping()
+                                    },
+                                    placeholder = {
+                                        Text("Message", color = VirgoMuted, fontSize = 15.sp)
+                                    },
+                                    maxLines = 4,
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        focusedTextColor = VirgoText,
+                                        unfocusedTextColor = VirgoText
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .focusRequester(inputFocusRequester)
+                                        .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
+                                )
+                            }
                             IconButton(
                                 onClick = { runLibraInChat("Summarize the recent messages in this chat.", recentChatContext(15), "summarize") },
                                 modifier = Modifier.size(34.dp)
@@ -1211,10 +1336,12 @@ fun ChatScreen(
                                         recorder = mr
                                         recFile = outFile
                                         isRecording = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     }.onFailure {
                                         Toast.makeText(context, "Mic error: ${it.message}", Toast.LENGTH_SHORT).show()
                                     }
                                 } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     runCatching {
                                         recorder?.stop()
                                         recorder?.release()

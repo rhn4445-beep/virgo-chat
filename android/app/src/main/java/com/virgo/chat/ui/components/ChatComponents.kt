@@ -8,7 +8,12 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -110,6 +115,47 @@ fun shareCurrentLocation(context: Context, onSendLocation: (Double, Double) -> U
     }
 }
 
+@Composable
+fun TypingIndicatorBubble() {
+    val transition = rememberInfiniteTransition(label = "typingDots")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start
+    ) {
+        Surface(
+            color = VirgoReceivedBubble,
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp),
+            modifier = Modifier
+                .border(0.8.dp, VirgoBorder, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(3) { index ->
+                    val offsetY by transition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = -5f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 420, delayMillis = index * 140),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "dot_$index"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(y = offsetY.dp)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(VirgoGold.copy(alpha = 0.85f))
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageBubble(
@@ -117,6 +163,8 @@ fun MessageBubble(
     peerTitle: String = "",
     mySenderId: String = "",
     isHighlighted: Boolean = false,
+    isGroupStart: Boolean = true,
+    isGroupEnd: Boolean = true,
     onReplyQuoteClick: () -> Unit = {},
     onImageClick: () -> Unit,
     onVideoClick: () -> Unit = {},
@@ -209,28 +257,24 @@ fun MessageBubble(
             horizontalArrangement = if (isSent) Arrangement.End else Arrangement.Start
         ) {
             Column(horizontalAlignment = if (isSent) Alignment.End else Alignment.Start) {
+            val bubbleShape = RoundedCornerShape(
+                topStart = if (!isSent && !isGroupStart) 8.dp else 18.dp,
+                topEnd = if (isSent && !isGroupStart) 8.dp else 18.dp,
+                bottomStart = if (!isSent && isGroupEnd) 4.dp else if (!isSent) 8.dp else 18.dp,
+                bottomEnd = if (isSent && isGroupEnd) 4.dp else if (isSent) 8.dp else 18.dp
+            )
             Surface(
                 color = if (isSent) VirgoSentBubble else VirgoReceivedBubble,
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (isSent) 18.dp else 4.dp,
-                bottomEnd = if (isSent) 4.dp else 18.dp
-            ),
-            modifier = Modifier
-                .widthIn(max = 295.dp)
-                .border(
-                    width = if (isHighlighted) 2.dp else 0.8.dp,
-                    color = if (isHighlighted) VirgoGoldDim else if (isSent) VirgoGold.copy(alpha = 0.22f) else VirgoBorder,
-                    shape = RoundedCornerShape(
-                        topStart = 18.dp,
-                        topEnd = 18.dp,
-                        bottomStart = if (isSent) 18.dp else 4.dp,
-                        bottomEnd = if (isSent) 4.dp else 18.dp
+                shape = bubbleShape,
+                modifier = Modifier
+                    .widthIn(max = 295.dp)
+                    .border(
+                        width = if (isHighlighted) 2.dp else 0.8.dp,
+                        color = if (isHighlighted) VirgoGoldDim else if (isSent) VirgoGold.copy(alpha = 0.22f) else VirgoBorder,
+                        shape = bubbleShape
                     )
-                )
-                .combinedClickable(onClick = {}, onLongClick = onLongPress)
-        ) {
+                    .combinedClickable(onClick = {}, onLongClick = onLongPress)
+            ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 if (msg.replyToText.isNotBlank()) {
                     Column(
@@ -399,8 +443,38 @@ fun MessageBubble(
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Voice Note", color = VirgoText, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                                Text(if (isPlaying) "Playing..." else "Tap to play", color = VirgoMuted, fontSize = 11.sp)
+                                val waveHeights = remember { listOf(6, 12, 9, 16, 11, 18, 8, 14, 17, 10, 15, 7, 13, 9) }
+                                val waveAnim = if (isPlaying) {
+                                    rememberInfiniteTransition(label = "voiceWave").animateFloat(
+                                        initialValue = 0.55f,
+                                        targetValue = 1.15f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(360),
+                                            repeatMode = RepeatMode.Reverse
+                                        ),
+                                        label = "waveScale"
+                                    ).value
+                                } else 1f
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.height(20.dp)
+                                ) {
+                                    waveHeights.forEachIndexed { idx, baseH ->
+                                        val h = if (isPlaying && idx % 2 == 0) (baseH * waveAnim).coerceIn(5f, 19f)
+                                        else if (isPlaying) (baseH * (1.7f - waveAnim)).coerceIn(5f, 19f)
+                                        else baseH.toFloat()
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.5.dp)
+                                                .height(h.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(if (isPlaying) VirgoGold else VirgoMuted.copy(alpha = 0.65f))
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(if (isPlaying) "Playing voice note..." else "Voice Note", color = VirgoMuted, fontSize = 11.sp)
                             }
                             Surface(
                                 color = VirgoGold.copy(alpha = 0.2f),
