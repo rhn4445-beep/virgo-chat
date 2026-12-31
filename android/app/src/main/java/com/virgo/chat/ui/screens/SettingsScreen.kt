@@ -565,11 +565,15 @@ fun SettingsScreen(
                             downloadProgress = 0
                             scope.launch {
                                 val ver = VirgoApiClient.getServerVersion()
+                                val installedVer = InAppUpdater.getInstalledVersion(context)
                                 if (ver.isNullOrBlank()) {
                                     checkingUpdate = false
                                     Toast.makeText(context, "Could not check updates", Toast.LENGTH_SHORT).show()
+                                } else if (!InAppUpdater.isNewerVersion(ver, installedVer)) {
+                                    checkingUpdate = false
+                                    Toast.makeText(context, "Already on latest version ($installedVer)", Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, "Server: $ver • Downloading in app...", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "New update $ver available • Downloading...", Toast.LENGTH_SHORT).show()
                                     InAppUpdater.downloadAndInstallApk(
                                         context = context,
                                         onProgress = { downloadProgress = it },
@@ -674,7 +678,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.38.1 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.38.2 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

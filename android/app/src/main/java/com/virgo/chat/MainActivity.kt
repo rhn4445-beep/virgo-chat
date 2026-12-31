@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
                     VirgoApiClient.initServerEndpoint(this@MainActivity)
                     VirgoApiClient.refreshServerEndpoint(this@MainActivity)
                     val serverVer = VirgoApiClient.getServerVersion()
-                    if (!serverVer.isNullOrBlank() && isNewerVersion(serverVer, installedVer)) {
+                    if (!serverVer.isNullOrBlank() && InAppUpdater.isNewerVersion(serverVer, installedVer)) {
                         availableUpdateVer = serverVer
                     }
                 }
@@ -572,18 +572,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    private fun isNewerVersion(serverVer: String, installedVer: String): Boolean {
-        val sParts = serverVer.trim().removePrefix("v").split(".").map { it.takeWhile { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
-        val iParts = installedVer.trim().removePrefix("v").split(".").map { it.takeWhile { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
-        for (idx in 0 until maxOf(sParts.size, iParts.size)) {
-            val s = sParts.getOrElse(idx) { 0 }
-            val i = iParts.getOrElse(idx) { 0 }
-            if (s > i) return true
-            if (s < i) return false
-        }
-        return false
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -21,6 +21,25 @@ import java.util.concurrent.TimeUnit
 object InAppUpdater {
     private const val UPDATE_APK_NAME = "virgo_update.apk"
 
+    fun getInstalledVersion(context: Context): String {
+        val v = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "3.38.2"
+        return if (v.startsWith("v")) v else "v$v"
+    }
+
+    fun isNewerVersion(serverVer: String, installedVer: String): Boolean {
+        val sParts = serverVer.trim().removePrefix("v").split(".").map { it.takeWhile { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+        val iParts = installedVer.trim().removePrefix("v").split(".").map { it.takeWhile { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+        for (idx in 0 until maxOf(sParts.size, iParts.size)) {
+            val s = sParts.getOrElse(idx) { 0 }
+            val i = iParts.getOrElse(idx) { 0 }
+            if (s > i) return true
+            if (s < i) return false
+        }
+        return false
+    }
+
     fun cleanupOldUpdateApk(context: Context) {
         runCatching {
             val f = File(context.cacheDir, UPDATE_APK_NAME)
