@@ -30,3 +30,6 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**
+-keep class com.google.firebase.** { *; }
+-keep class com.virgo.chat.data.network.** { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod

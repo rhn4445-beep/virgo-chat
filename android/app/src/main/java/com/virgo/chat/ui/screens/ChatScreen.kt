@@ -1570,7 +1570,7 @@ fun ChatScreen(
                         IconButton(onClick = { showContactInfo = false }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = VirgoText)
                         }
-                        Text("Contact info", color = VirgoText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (peerId.startsWith("group:")) "Group info" else "Contact info", color = VirgoText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -1847,6 +1847,102 @@ fun ChatScreen(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
+                                }
+                            }
+                        }
+                        if (peerId.startsWith("group:")) {
+                            item {
+                                var showAddMemberDialog by remember { mutableStateOf(false) }
+                                var newMemberInput by remember { mutableStateOf("") }
+                                var groupBusy by remember { mutableStateOf(false) }
+                                Surface(
+                                    color = VirgoSurface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("Group Management", color = VirgoText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            OutlinedButton(
+                                                onClick = { showAddMemberDialog = true },
+                                                enabled = !groupBusy,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("Add Member", color = VirgoGold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val myUid = context.getSharedPreferences("virgo_native_auth", Context.MODE_PRIVATE).getString("userId", "") ?: ""
+                                                    if (myUid.isNotBlank()) {
+                                                        groupBusy = true
+                                                        scope.launch {
+                                                            val res = VirgoApiClient.leaveGroup(peerId, myUid)
+                                                            groupBusy = false
+                                                            res.onSuccess {
+                                                                Toast.makeText(context, "Left group", Toast.LENGTH_SHORT).show()
+                                                                showContactInfo = false
+                                                                onBack()
+                                                            }.onFailure { err ->
+                                                                Toast.makeText(context, err.message ?: "Failed to leave group", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !groupBusy,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("Leave Group", color = Color(0xFFEF4444), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (showAddMemberDialog) {
+                                    AlertDialog(
+                                        containerColor = VirgoSurface,
+                                        onDismissRequest = { if (!groupBusy) showAddMemberDialog = false },
+                                        title = { Text("Add Group Member", color = VirgoGold, fontWeight = FontWeight.Bold) },
+                                        text = {
+                                            OutlinedTextField(
+                                                value = newMemberInput,
+                                                onValueChange = { newMemberInput = it },
+                                                label = { Text("User ID / Phone") },
+                                                singleLine = true,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        },
+                                        confirmButton = {
+                                            Button(
+                                                onClick = {
+                                                    val target = newMemberInput.trim().lowercase()
+                                                    if (target.isNotBlank()) {
+                                                        groupBusy = true
+                                                        scope.launch {
+                                                            val res = VirgoApiClient.addGroupMember(peerId, target)
+                                                            groupBusy = false
+                                                            res.onSuccess {
+                                                                Toast.makeText(context, "Added $target", Toast.LENGTH_SHORT).show()
+                                                                newMemberInput = ""
+                                                                showAddMemberDialog = false
+                                                            }.onFailure { err ->
+                                                                Toast.makeText(context, err.message ?: "Failed to add member", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !groupBusy && newMemberInput.isNotBlank(),
+                                                colors = ButtonDefaults.buttonColors(containerColor = VirgoGold)
+                                            ) {
+                                                Text("Add", color = Color.Black, fontWeight = FontWeight.Bold)
+                                            }
+                                        },
+                                        dismissButton = {
+                                            TextButton(onClick = { showAddMemberDialog = false }, enabled = !groupBusy) {
+                                                Text("Cancel", color = VirgoMuted)
+                                            }
+                                        }
+                                    )
                                 }
                             }
                         }

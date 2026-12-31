@@ -29,6 +29,7 @@ object VirgoApiClient {
 
     @Volatile var BASE_URL: String = DEFAULT_BASE_URL
     @Volatile var WS_BASE_URL: String = DEFAULT_WS_BASE_URL
+    @Volatile var AUTH_TOKEN: String = ""
 
     fun initServerEndpoint(context: Context) {
         val prefs = context.getSharedPreferences("virgo_server_cfg", Context.MODE_PRIVATE)
@@ -68,6 +69,15 @@ object VirgoApiClient {
     }
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val token = AUTH_TOKEN
+            val req = if (token.isNotBlank() && chain.request().header("Authorization") == null) {
+                chain.request().newBuilder().header("Authorization", "Bearer $token").build()
+            } else {
+                chain.request()
+            }
+            chain.proceed(req)
+        }
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -81,6 +91,15 @@ object VirgoApiClient {
         .build()
 
     private val uploadHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val token = AUTH_TOKEN
+            val req = if (token.isNotBlank() && chain.request().header("Authorization") == null) {
+                chain.request().newBuilder().header("Authorization", "Bearer $token").build()
+            } else {
+                chain.request()
+            }
+            chain.proceed(req)
+        }
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
@@ -690,6 +709,34 @@ object VirgoApiClient {
             }
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    suspend fun addGroupMember(groupId: String, userId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("groupId", groupId)
+                put("userId", userId.trim().lowercase())
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/groups/add").post(body).build()
+            httpClient.newCall(req).execute().use { res ->
+                val obj = JSONObject(res.body?.string().orEmpty())
+                if (!obj.optBoolean("ok", false)) error(obj.optString("error", "Could not add member"))
+            }
+        }
+    }
+
+    suspend fun leaveGroup(groupId: String, userId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("groupId", groupId)
+                put("userId", userId.trim().lowercase())
+            }.toString().toRequestBody(JSON_MEDIA)
+            val req = Request.Builder().url("$BASE_URL/api/groups/leave").post(body).build()
+            httpClient.newCall(req).execute().use { res ->
+                val obj = JSONObject(res.body?.string().orEmpty())
+                if (!obj.optBoolean("ok", false)) error(obj.optString("error", "Could not leave group"))
+            }
         }
     }
 

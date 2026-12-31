@@ -635,12 +635,46 @@ fun SettingsScreen(
                     }
                 }
                 HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${VirgoApiClient.BASE_URL}/privacy")))
+                            }
+                        }
+                        .padding(vertical = 4.dp)
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Privacy Policy", color = VirgoText, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = VirgoMuted)
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${VirgoApiClient.BASE_URL}/terms")))
+                            }
+                        }
+                        .padding(vertical = 4.dp)
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Terms of Service", color = VirgoText, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = VirgoMuted)
+                }
+                HorizontalDivider(color = VirgoBorder, thickness = 0.5.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, contentDescription = null, tint = VirgoGold)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Virgo Native Android", color = VirgoText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Version 3.34.2 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
+                        Text("Version 3.35.0 (Kotlin + Jetpack Compose)", color = VirgoMuted, fontSize = 12.sp)
                     }
                 }
             }

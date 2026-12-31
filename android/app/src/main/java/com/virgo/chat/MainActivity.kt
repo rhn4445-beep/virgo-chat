@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(myUserId, authToken) {
+                    VirgoApiClient.AUTH_TOKEN = authToken
                     if (myUserId.isNotBlank()) {
                         VirgoApiClient.initServerEndpoint(this@MainActivity)
                         VirgoApiClient.refreshServerEndpoint(this@MainActivity)

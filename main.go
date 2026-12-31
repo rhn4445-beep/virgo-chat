@@ -87,7 +87,28 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.34.2"
+var serverBuildTime = "v3.35.0"
+
+func authenticateRequestUser(db *VirgoDB, r *http.Request) (string, bool) {
+	if db == nil {
+		return "", false
+	}
+	tok := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	if tok == "" {
+		tok = strings.TrimSpace(r.URL.Query().Get("token"))
+	}
+	if tok == "" {
+		return "", false
+	}
+	var uid string
+	if err := db.QueryRow(`SELECT user_id FROM session_tokens WHERE token = ? LIMIT 1;`, tok).Scan(&uid); err == nil && uid != "" {
+		return normalizeUserID(uid), true
+	}
+	if err := db.QueryRow(`SELECT user_id FROM user_tokens WHERE token = ? LIMIT 1;`, tok).Scan(&uid); err == nil && uid != "" {
+		return normalizeUserID(uid), true
+	}
+	return "", false
+}
 
 func saveUserSessionToken(db *VirgoDB, userID, token, provider string, now int64) {
 	norm := normalizeUserID(userID)
@@ -2583,6 +2604,10 @@ func main() {
 			return
 		}
 		uid := normalizeUserID(r.URL.Query().Get("userId"))
+		if authedUid, hasAuth := authenticateRequestUser(db, r); hasAuth && authedUid != uid {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
 		if uid == "" {
 			json.NewEncoder(w).Encode(map[string]any{"groups": []any{}})
 			return
@@ -2620,6 +2645,69 @@ func main() {
 			out = []map[string]any{}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"groups": out})
+	})
+
+	http.HandleFunc("/api/groups/add", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		var req struct {
+			GroupID string `json:"groupId"`
+			UserID  string `json:"userId"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Invalid JSON"})
+			return
+		}
+		gid := strings.TrimPrefix(strings.TrimSpace(req.GroupID), "group:")
+		uid := normalizeUserID(req.UserID)
+		if gid == "" || uid == "" {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "groupId and userId required"})
+			return
+		}
+		db.Exec(`INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?) ON CONFLICT(group_id, user_id) DO NOTHING;`,
+			gid, uid, time.Now().UnixMilli())
+		json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	})
+
+	http.HandleFunc("/api/groups/leave", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		var req struct {
+			GroupID string `json:"groupId"`
+			UserID  string `json:"userId"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Invalid JSON"})
+			return
+		}
+		gid := strings.TrimPrefix(strings.TrimSpace(req.GroupID), "group:")
+		uid := normalizeUserID(req.UserID)
+		if gid != "" && uid != "" {
+			db.Exec(`DELETE FROM group_members WHERE group_id = ? AND user_id = ?;`, gid, uid)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	})
+
+	http.HandleFunc("/privacy", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Virgo Privacy Policy</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;background:#0b0e14;color:#e6edf3;line-height:1.6}h1,h2{color:#e2b857}a{color:#e2b857}</style></head><body><h1>Virgo Messenger — Privacy Policy</h1><p>Last updated: December 2026</p><h2>1. End-to-End Encryption</h2><p>Direct text messages are end-to-end encrypted on your device using ECDH P-256 and AES-GCM before transmission. Voice and video calls use encrypted WebRTC (DTLS/SRTP).</p><h2>2. Data We Store</h2><ul><li><strong>Account &amp; Profile:</strong> Your phone number/email, display name, bio, and avatar URL.</li><li><strong>Offline Queue:</strong> Undelivered messages are queued temporarily until delivered to your device.</li><li><strong>Media &amp; Backups:</strong> Uploaded files and optional AES-256 encrypted cloud backups are stored in private cloud storage accessible only through Virgo.</li></ul><h2>3. Data Sharing</h2><p>We never sell your personal data or message history to third parties.</p></body></html>`))
+	})
+
+	http.HandleFunc("/terms", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Virgo Terms of Service</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;background:#0b0e14;color:#e6edf3;line-height:1.6}h1,h2{color:#e2b857}</style></head><body><h1>Virgo Messenger — Terms of Service</h1><p>By using Virgo Messenger, you agree to use the service lawfully and respect the privacy and rights of other users. Do not use Virgo for spam, abuse, or illegal content. You are responsible for keeping your device and backup passphrase secure.</p></body></html>`))
 	})
 
 	http.HandleFunc("/api/backup", func(w http.ResponseWriter, r *http.Request) {
@@ -2660,6 +2748,10 @@ func main() {
 			return
 		}
 		uid := normalizeUserID(r.URL.Query().Get("userId"))
+		if authedUid, hasAuth := authenticateRequestUser(db, r); hasAuth && authedUid != uid {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
 		if uid == "" {
 			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "userId required"})
 			return
