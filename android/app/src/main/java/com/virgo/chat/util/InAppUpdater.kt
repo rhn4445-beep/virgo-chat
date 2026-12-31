@@ -58,51 +58,67 @@ object InAppUpdater {
         val apkFile = File(context.cacheDir, UPDATE_APK_NAME)
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                if (apkFile.exists()) apkFile.delete()
-                val url = "https://raw.githubusercontent.com/rhn4445-beep/virgo-chat/main/virgo.apk"
-                val dlClient = VirgoApiClient.httpClient.newBuilder()
+                val urls = listOf(
+                    "https://raw.githubusercontent.com/rhn4445-beep/virgo-chat/main/virgo.apk",
+                    "${VirgoApiClient.BASE_URL}/virgo.apk"
+                )
+                val dlClient = okhttp3.OkHttpClient.Builder()
                     .connectTimeout(20, TimeUnit.SECONDS)
                     .readTimeout(120, TimeUnit.SECONDS)
                     .build()
-                val req = Request.Builder()
-                    .url(url)
-                    .header("Cache-Control", "no-cache")
-                    .get()
-                    .build()
                 val mainHandler = Handler(Looper.getMainLooper())
-                dlClient.newCall(req).execute().use { res ->
-                    if (!res.isSuccessful) {
-                        error("Download failed (HTTP ${res.code})")
-                    }
-                    val body = res.body ?: error("Empty download response")
-                    val total = body.contentLength()
-                    var downloaded = 0L
-                    var lastPct = -1
+                var lastErr = "Download failed"
+                var downloadedOk = false
+                for (url in urls) {
+                    if (apkFile.exists()) apkFile.delete()
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("Cache-Control", "no-cache")
+                        .get()
+                        .build()
+                    val attempt = runCatching {
+                        dlClient.newCall(req).execute().use { res ->
+                            if (!res.isSuccessful) {
+                                error("Download failed (HTTP ${res.code})")
+                            }
+                            val body = res.body ?: error("Empty download response")
+                            val total = body.contentLength()
+                            var downloaded = 0L
+                            var lastPct = -1
 
-                    body.byteStream().use { input ->
-                        BufferedOutputStream(FileOutputStream(apkFile), 64 * 1024).use { output ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                val read = input.read(buf)
-                                if (read == -1) break
-                                output.write(buf, 0, read)
-                                downloaded += read
-                                if (total > 0) {
-                                    val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                                    if (pct != lastPct) {
-                                        lastPct = pct
-                                        mainHandler.post { onProgress(pct) }
+                            body.byteStream().use { input ->
+                                BufferedOutputStream(FileOutputStream(apkFile), 64 * 1024).use { output ->
+                                    val buf = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val read = input.read(buf)
+                                        if (read == -1) break
+                                        output.write(buf, 0, read)
+                                        downloaded += read
+                                        if (total > 0) {
+                                            val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                            if (pct != lastPct) {
+                                                lastPct = pct
+                                                mainHandler.post { onProgress(pct) }
+                                            }
+                                        }
                                     }
+                                    output.flush()
                                 }
                             }
-                            output.flush()
+                        }
+                        if (!apkFile.exists() || apkFile.length() < 1_000_000L) {
+                            if (apkFile.exists()) apkFile.delete()
+                            error("Downloaded APK is incomplete")
                         }
                     }
+                    if (attempt.isSuccess) {
+                        downloadedOk = true
+                        break
+                    } else {
+                        lastErr = attempt.exceptionOrNull()?.message ?: lastErr
+                    }
                 }
-                if (!apkFile.exists() || apkFile.length() < 1_000_000L) {
-                    if (apkFile.exists()) apkFile.delete()
-                    error("Downloaded APK is incomplete")
-                }
+                if (!downloadedOk) error(lastErr)
                 apkFile
             }
         }

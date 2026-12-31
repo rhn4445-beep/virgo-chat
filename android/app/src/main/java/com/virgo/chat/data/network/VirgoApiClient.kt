@@ -71,10 +71,12 @@ object VirgoApiClient {
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
             val token = AUTH_TOKEN
-            val req = if (token.isNotBlank() && chain.request().header("Authorization") == null) {
-                chain.request().newBuilder().header("Authorization", "Bearer $token").build()
+            val orig = chain.request()
+            val isVirgoApi = orig.url.toString().startsWith(BASE_URL)
+            val req = if (isVirgoApi && token.isNotBlank() && orig.header("Authorization") == null) {
+                orig.newBuilder().header("Authorization", "Bearer $token").build()
             } else {
-                chain.request()
+                orig
             }
             chain.proceed(req)
         }
@@ -93,10 +95,12 @@ object VirgoApiClient {
     private val uploadHttpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
             val token = AUTH_TOKEN
-            val req = if (token.isNotBlank() && chain.request().header("Authorization") == null) {
-                chain.request().newBuilder().header("Authorization", "Bearer $token").build()
+            val orig = chain.request()
+            val isVirgoApi = orig.url.toString().startsWith(BASE_URL)
+            val req = if (isVirgoApi && token.isNotBlank() && orig.header("Authorization") == null) {
+                orig.newBuilder().header("Authorization", "Bearer $token").build()
             } else {
-                chain.request()
+                orig
             }
             chain.proceed(req)
         }
