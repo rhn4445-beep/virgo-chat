@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import com.virgo.chat.util.DeviceContactsHelper
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
@@ -1153,6 +1155,32 @@ private fun extractYouTubeVideoId(url: String): String? {
     return null
 }
 
+private fun formatMediaTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val hrs = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return if (hrs > 0) String.format("%d:%02d:%02d", hrs, mins, secs)
+    else String.format("%d:%02d", mins, secs)
+}
+
+private class VirgoYtJsBridge(
+    private val onReady: () -> Unit,
+    private val onProgress: (Long, Long) -> Unit,
+    private val onState: (Int) -> Unit
+) {
+    @JavascriptInterface
+    fun notifyReady() = onReady()
+
+    @JavascriptInterface
+    fun notifyProgress(posSec: Double, durSec: Double) {
+        onProgress((posSec * 1000.0).toLong(), (durSec * 1000.0).toLong())
+    }
+
+    @JavascriptInterface
+    fun notifyState(state: Int) = onState(state)
+}
+
 @Composable
 internal fun WatchTogetherStage(
     modifier: Modifier = Modifier,
@@ -1171,27 +1199,71 @@ internal fun WatchTogetherStage(
 ) {
     val ytId = remember(url) { extractYouTubeVideoId(url) }
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var ytWebViewRef by remember { mutableStateOf<WebView?>(null) }
     var durationMs by remember { mutableStateOf(0L) }
     var currentPosMs by remember { mutableStateOf(0L) }
+    var isBuffering by remember(url) { mutableStateOf(true) }
+    var videoMuted by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionKey by remember { mutableIntStateOf(0) }
+    var seekFlashText by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(url, isPlaying, videoViewRef) {
-        val vv = videoViewRef ?: return@LaunchedEffect
-        if (isPlaying && !vv.isPlaying) {
-            runCatching { vv.start() }
-        } else if (!isPlaying && vv.isPlaying) {
-            runCatching { vv.pause() }
+    LaunchedEffect(controlsVisible, interactionKey, isPlaying) {
+        if (controlsVisible && isPlaying) {
+            delay(4000)
+            controlsVisible = false
+        }
+    }
+
+    LaunchedEffect(seekFlashText) {
+        if (seekFlashText != null) {
+            delay(700)
+            seekFlashText = null
+        }
+    }
+
+    LaunchedEffect(url, isPlaying, videoViewRef, ytWebViewRef) {
+        if (ytId != null) {
+            val js = if (isPlaying) "window.virgoPlay && window.virgoPlay();" else "window.virgoPause && window.virgoPause();"
+            ytWebViewRef?.post { ytWebViewRef?.evaluateJavascript(js, null) }
+        } else {
+            val vv = videoViewRef ?: return@LaunchedEffect
+            if (isPlaying && !vv.isPlaying) {
+                runCatching { vv.start() }
+            } else if (!isPlaying && vv.isPlaying) {
+                runCatching { vv.pause() }
+            }
         }
     }
 
     LaunchedEffect(seekVersion) {
-        val vv = videoViewRef ?: return@LaunchedEffect
         val target = seekTargetMs ?: return@LaunchedEffect
-        if (kotlin.math.abs(vv.currentPosition - target) > 1200) {
-            runCatching { vv.seekTo(target.toInt()) }
+        if (ytId != null) {
+            val sec = target / 1000.0
+            ytWebViewRef?.post { ytWebViewRef?.evaluateJavascript("window.virgoSeek && window.virgoSeek($sec);", null) }
+        } else {
+            val vv = videoViewRef ?: return@LaunchedEffect
+            if (kotlin.math.abs(vv.currentPosition - target) > 1200) {
+                runCatching { vv.seekTo(target.toInt()) }
+            }
+        }
+    }
+
+    LaunchedEffect(videoMuted, mediaPlayerRef, ytWebViewRef) {
+        if (ytId != null) {
+            val js = if (videoMuted) "window.virgoMute && window.virgoMute(true);" else "window.virgoMute && window.virgoMute(false);"
+            ytWebViewRef?.post { ytWebViewRef?.evaluateJavascript(js, null) }
+        } else {
+            runCatching {
+                val vol = if (videoMuted) 0f else 1f
+                mediaPlayerRef?.setVolume(vol, vol)
+            }
         }
     }
 
     LaunchedEffect(videoViewRef, isPlaying) {
+        if (ytId != null) return@LaunchedEffect
         while (true) {
             val vv = videoViewRef
             if (vv != null) {
@@ -1204,13 +1276,77 @@ internal fun WatchTogetherStage(
         }
     }
 
-    Box(modifier = modifier.background(Color.Black)) {
+    Box(
+        modifier = modifier
+            .background(Color.Black)
+            .pointerInput(url, durationMs, currentPosMs) {
+                detectTapGestures(
+                    onTap = {
+                        controlsVisible = !controlsVisible
+                        if (controlsVisible) interactionKey++
+                    },
+                    onDoubleTap = { offset ->
+                        val isRight = offset.x > size.width / 2f
+                        val delta = if (isRight) 10_000L else -10_000L
+                        val maxD = if (durationMs > 0L) durationMs else Long.MAX_VALUE
+                        val target = (currentPosMs + delta).coerceIn(0L, maxD)
+                        currentPosMs = target
+                        seekFlashText = if (isRight) "+10s ⏩" else "⏪ -10s"
+                        onSeek(target)
+                        interactionKey++
+                    }
+                )
+            }
+    ) {
         if (ytId != null) {
-            val embedUrl = "https://www.youtube.com/embed/$ytId?autoplay=1&playsinline=1&rel=0"
-            val refererHeaders = mapOf("Referer" to "https://virgo-chat-n860.onrender.com/")
+            val ytHtml = remember(ytId) {
+                """
+                <!DOCTYPE html>
+                <html>
+                <head>
+                  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+                  <style>
+                    html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}
+                    #player{width:100%;height:100%;}
+                  </style>
+                </head>
+                <body>
+                  <div id="player"></div>
+                  <script src="https://www.youtube.com/iframe_api"></script>
+                  <script>
+                    var p = null;
+                    function onYouTubeIframeAPIReady() {
+                      p = new YT.Player('player', {
+                        videoId: '$ytId',
+                        playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 0, modestbranding: 1, enablejsapi: 1 },
+                        events: {
+                          onReady: function() {
+                            if (window.VirgoYt) window.VirgoYt.notifyReady();
+                            setInterval(function() {
+                              if (p && p.getCurrentTime && p.getDuration && window.VirgoYt) {
+                                window.VirgoYt.notifyProgress(p.getCurrentTime() || 0, p.getDuration() || 0);
+                              }
+                            }, 500);
+                          },
+                          onStateChange: function(e) {
+                            if (window.VirgoYt) window.VirgoYt.notifyState(e.data);
+                          }
+                        }
+                      });
+                    }
+                    window.virgoPlay = function(){ if(p && p.playVideo) p.playVideo(); };
+                    window.virgoPause = function(){ if(p && p.pauseVideo) p.pauseVideo(); };
+                    window.virgoSeek = function(sec){ if(p && p.seekTo) p.seekTo(sec, true); };
+                    window.virgoMute = function(m){ if(p){ m ? p.mute() : p.unMute(); } };
+                  </script>
+                </body>
+                </html>
+                """.trimIndent()
+            }
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        ytWebViewRef = this
                         layoutParams = android.view.ViewGroup.LayoutParams(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -1225,14 +1361,32 @@ internal fun WatchTogetherStage(
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         webChromeClient = WebChromeClient()
                         webViewClient = WebViewClient()
+                        addJavascriptInterface(
+                            VirgoYtJsBridge(
+                                onReady = { post { isBuffering = false } },
+                                onProgress = { pos, dur ->
+                                    post {
+                                        currentPosMs = pos
+                                        if (dur > 0L) durationMs = dur
+                                    }
+                                },
+                                onState = { st ->
+                                    post {
+                                        isBuffering = (st == 3)
+                                    }
+                                }
+                            ),
+                            "VirgoYt"
+                        )
                         tag = ytId
-                        loadUrl(embedUrl, refererHeaders)
+                        loadDataWithBaseURL("https://virgo-chat-n860.onrender.com/", ytHtml, "text/html", "utf-8", null)
                     }
                 },
                 update = { view ->
                     if (view.tag != ytId) {
                         view.tag = ytId
-                        view.loadUrl(embedUrl, refererHeaders)
+                        isBuffering = true
+                        view.loadDataWithBaseURL("https://virgo-chat-n860.onrender.com/", ytHtml, "text/html", "utf-8", null)
                     }
                 },
                 modifier = Modifier.fillMaxSize()
@@ -1244,10 +1398,22 @@ internal fun WatchTogetherStage(
                         videoViewRef = this
                         setVideoURI(Uri.parse(url))
                         setOnPreparedListener { mp ->
+                            mediaPlayerRef = mp
                             durationMs = mp.duration.toLong()
+                            isBuffering = false
+                            val vol = if (videoMuted) 0f else 1f
+                            runCatching { mp.setVolume(vol, vol) }
                             if (isPlaying) start()
                         }
+                        setOnInfoListener { _, what, _ ->
+                            when (what) {
+                                MediaPlayer.MEDIA_INFO_BUFFERING_START -> isBuffering = true
+                                MediaPlayer.MEDIA_INFO_BUFFERING_END, MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> isBuffering = false
+                            }
+                            false
+                        }
                         setOnErrorListener { _, _, _ ->
+                            isBuffering = false
                             Toast.makeText(ctx, "Cannot play this video link", Toast.LENGTH_SHORT).show()
                             true
                         }
@@ -1256,6 +1422,7 @@ internal fun WatchTogetherStage(
                 update = { view ->
                     if (view.tag != url) {
                         view.tag = url
+                        isBuffering = true
                         view.setVideoURI(Uri.parse(url))
                     }
                 },
@@ -1263,60 +1430,138 @@ internal fun WatchTogetherStage(
             )
         }
 
-        Row(
+        if (isBuffering) {
+            CircularProgressIndicator(
+                color = VirgoGold,
+                modifier = Modifier.align(Alignment.Center).size(38.dp),
+                strokeWidth = 3.dp
+            )
+        }
+
+        val flash = seekFlashText
+        if (flash != null) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Text(
+                    text = flash,
+                    color = VirgoGold,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+        ) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.58f),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = if (isPlaying) "● Synced" else "❚❚ Paused",
+                    color = if (isPlaying) VirgoOnlineGreen else VirgoGold,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = controlsBottomPadding, start = 12.dp, end = 12.dp)
+        ) {
+        Column(
+            modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .background(Color.Black.copy(alpha = 0.65f))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            if (ytId == null) {
-                IconButton(onClick = { onTogglePlay(currentPosMs) }, modifier = Modifier.size(36.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                IconButton(
+                    onClick = { onTogglePlay(currentPosMs); interactionKey++ },
+                    modifier = Modifier.size(34.dp)
+                ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         tint = VirgoGold
                     )
                 }
+                Text(
+                    text = formatMediaTime(currentPosMs),
+                    color = VirgoText,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
                 val maxDur = durationMs.coerceAtLeast(1L).toFloat()
                 Slider(
                     value = currentPosMs.toFloat().coerceIn(0f, maxDur),
-                    onValueChange = { currentPosMs = it.toLong() },
-                    onValueChangeFinished = { onSeek(currentPosMs) },
+                    onValueChange = { currentPosMs = it.toLong(); interactionKey++ },
+                    onValueChangeFinished = { onSeek(currentPosMs); interactionKey++ },
                     valueRange = 0f..maxDur,
                     modifier = Modifier.weight(1f),
                     colors = SliderDefaults.colors(thumbColor = VirgoGold, activeTrackColor = VirgoGold)
                 )
-            } else {
                 Text(
-                    "Watching YouTube Together",
-                    color = VirgoText,
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f).padding(start = 6.dp)
+                    text = formatMediaTime(durationMs),
+                    color = VirgoMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
-            if (!isFullscreen) {
-                IconButton(onClick = onSwapPosition, modifier = Modifier.size(36.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { videoMuted = !videoMuted; interactionKey++ },
+                    modifier = Modifier.size(34.dp)
+                ) {
                     Icon(
-                        imageVector = if (isLandscape) Icons.Default.SwapHoriz else Icons.Default.SwapVert,
-                        contentDescription = "Swap Video Position",
-                        tint = VirgoText
+                        imageVector = if (videoMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = "Mute Video",
+                        tint = if (videoMuted) VirgoGold else VirgoText,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+                if (!isFullscreen) {
+                    IconButton(onClick = { onSwapPosition(); interactionKey++ }, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = if (isLandscape) Icons.Default.SwapHoriz else Icons.Default.SwapVert,
+                            contentDescription = "Swap Video Position",
+                            tint = VirgoText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                IconButton(onClick = { onToggleFullscreen(); interactionKey++ }, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                        contentDescription = if (isFullscreen) "Split View" else "Full Screen Video",
+                        tint = VirgoText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close Watch Together", tint = VirgoDangerRed, modifier = Modifier.size(18.dp))
+                }
             }
-            IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                    contentDescription = if (isFullscreen) "Split View" else "Full Screen Video",
-                    tint = VirgoText
-                )
-            }
-            IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Close Watch Together", tint = VirgoDangerRed)
-            }
+        }
         }
     }
 }
