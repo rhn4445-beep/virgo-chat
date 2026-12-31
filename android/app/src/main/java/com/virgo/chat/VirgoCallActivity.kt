@@ -21,6 +21,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -28,8 +29,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Mic
@@ -56,6 +60,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -108,6 +114,7 @@ class VirgoCallActivity : ComponentActivity() {
     private var isPickingWatchVideo = false
     private var p2pTransferProgress by mutableStateOf<Float?>(null)
     private var p2pTransferStatus by mutableStateOf("")
+    private val callReactions = mutableStateListOf<Pair<Long, String>>()
 
     private fun enterPipIfSupported() {
         if (isPickingWatchVideo) return
@@ -235,7 +242,21 @@ class VirgoCallActivity : ComponentActivity() {
                 var remoteOnRight by remember { mutableStateOf(true) }
                 var remoteDragX by remember { mutableFloatStateOf(0f) }
                 var remoteDragY by remember { mutableFloatStateOf(0f) }
+                var videoPaused by remember { mutableStateOf(false) }
+                var showReactionBar by remember { mutableStateOf(false) }
+                var networkQuality by remember { mutableStateOf("HD") }
                 val scope = rememberCoroutineScope()
+
+                LaunchedEffect(isConnectedState) {
+                    if (isConnectedState) {
+                        while (true) {
+                            rtcClient?.queryNetworkQuality { q ->
+                                runOnUiThread { networkQuality = q }
+                            }
+                            delay(3000)
+                        }
+                    }
+                }
 
                 val videoPickerLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.GetContent()
@@ -440,63 +461,84 @@ class VirgoCallActivity : ComponentActivity() {
                         )
                         val isBottomCorner = selfCorner == Alignment.BottomStart || selfCorner == Alignment.BottomEnd
                         val isStartCorner = selfCorner == Alignment.TopStart || selfCorner == Alignment.BottomStart
-                        AndroidView(
-                            factory = { ctx ->
-                                SurfaceViewRenderer(ctx).apply {
-                                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                                    setMirror(true)
-                                    setZOrderMediaOverlay(true)
-                                    localRenderer = this
-                                    rtcClient?.let {
-                                        init(it.eglContext, null)
-                                        it.localVideoTrack?.addSink(this)
+                        val localBoxMod = if (inPipMode) {
+                            Modifier
+                                .align(selfCorner)
+                                .padding(6.dp)
+                                .size(42.dp, 58.dp)
+                        } else {
+                            Modifier
+                                .align(selfCorner)
+                                .offset { IntOffset(localDragX.roundToInt(), localDragY.roundToInt()) }
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 16.dp,
+                                    bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
+                                )
+                                .size(110.dp, 155.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.2.dp, VirgoGold.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                .pointerInput(selfCorner, boxW, boxH) {
+                                    detectDragGestures(
+                                        onDragEnd = {
+                                            val centerX = (if (isStartCorner) size.width / 2f else boxW - size.width / 2f) + localDragX
+                                            val centerY = (if (!isBottomCorner) size.height / 2f else boxH - size.height / 2f) + localDragY
+                                            val snapStart = centerX < boxW / 2f
+                                            val snapTop = centerY < boxH / 2f
+                                            selfCorner = when {
+                                                snapTop && snapStart -> Alignment.TopStart
+                                                snapTop && !snapStart -> Alignment.TopEnd
+                                                !snapTop && snapStart -> Alignment.BottomStart
+                                                else -> Alignment.BottomEnd
+                                            }
+                                            localDragX = 0f
+                                            localDragY = 0f
+                                        },
+                                        onDragCancel = {
+                                            localDragX = 0f
+                                            localDragY = 0f
+                                        }
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        localDragX += dragAmount.x
+                                        localDragY += dragAmount.y
                                     }
                                 }
-                            },
-                            modifier = if (inPipMode) {
-                                Modifier
-                                    .align(selfCorner)
-                                    .padding(6.dp)
-                                    .size(42.dp, 58.dp)
-                            } else {
-                                Modifier
-                                    .align(selfCorner)
-                                    .offset { IntOffset(localDragX.roundToInt(), localDragY.roundToInt()) }
-                                    .padding(
-                                        start = 16.dp,
-                                        end = 16.dp,
-                                        top = 16.dp,
-                                        bottom = if (isBottomCorner) (if (controlsVisible || !isConnectedState) 114.dp else 16.dp) else 16.dp
-                                    )
-                                    .size(110.dp, 155.dp)
-                                    .pointerInput(selfCorner, boxW, boxH) {
-                                        detectDragGestures(
-                                            onDragEnd = {
-                                                val centerX = (if (isStartCorner) size.width / 2f else boxW - size.width / 2f) + localDragX
-                                                val centerY = (if (!isBottomCorner) size.height / 2f else boxH - size.height / 2f) + localDragY
-                                                val snapStart = centerX < boxW / 2f
-                                                val snapTop = centerY < boxH / 2f
-                                                selfCorner = when {
-                                                    snapTop && snapStart -> Alignment.TopStart
-                                                    snapTop && !snapStart -> Alignment.TopEnd
-                                                    !snapTop && snapStart -> Alignment.BottomStart
-                                                    else -> Alignment.BottomEnd
-                                                }
-                                                localDragX = 0f
-                                                localDragY = 0f
-                                            },
-                                            onDragCancel = {
-                                                localDragX = 0f
-                                                localDragY = 0f
-                                            }
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            localDragX += dragAmount.x
-                                            localDragY += dragAmount.y
+                        }
+                        Box(modifier = localBoxMod) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    SurfaceViewRenderer(ctx).apply {
+                                        setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                        setMirror(true)
+                                        setZOrderMediaOverlay(true)
+                                        localRenderer = this
+                                        rtcClient?.let {
+                                            init(it.eglContext, null)
+                                            it.localVideoTrack?.addSink(this)
                                         }
                                     }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (videoPaused) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(VirgoSurface.copy(alpha = 0.94f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.VideocamOff, contentDescription = "Camera Off", tint = VirgoGold, modifier = Modifier.size(24.dp))
+                                        if (!inPipMode) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text("Cam Off", color = VirgoMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                }
                             }
-                        )
+                        }
                     }
 
                     val progressVal = p2pTransferProgress
@@ -581,12 +623,63 @@ class VirgoCallActivity : ComponentActivity() {
                             Text(peerId, color = VirgoMuted, fontSize = 13.sp)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = statusText,
-                            color = if (isConnectedState) VirgoOnlineGreen else VirgoGold,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = statusText,
+                                color = if (isConnectedState) VirgoOnlineGreen else VirgoGold,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (isConnectedState) {
+                                val qColor = when (networkQuality) {
+                                    "HD" -> VirgoOnlineGreen
+                                    "Fair" -> VirgoGold
+                                    else -> VirgoDangerRed
+                                }
+                                Surface(
+                                    color = qColor.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.border(0.6.dp, qColor.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                ) {
+                                    Text(
+                                        text = "● $networkQuality",
+                                        color = qColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (callType != "video" && isConnectedState) {
+                            Spacer(Modifier.height(14.dp))
+                            val eqScale by pulseTransition.animateFloat(
+                                initialValue = 0.45f,
+                                targetValue = 1.25f,
+                                animationSpec = infiniteRepeatable(tween(380), RepeatMode.Reverse),
+                                label = "audioEq"
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.height(22.dp)
+                            ) {
+                                listOf(10, 18, 13, 20, 12).forEachIndexed { idx, h ->
+                                    val barH = if (idx % 2 == 0) (h * eqScale).coerceIn(6f, 22f)
+                                    else (h * (1.7f - eqScale)).coerceIn(6f, 22f)
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.5.dp)
+                                            .height(barH.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(VirgoGold.copy(alpha = 0.85f))
+                                    )
+                                }
+                            }
+                        }
                     }
                     }
                     } else if (callType != "video") {
@@ -601,22 +694,74 @@ class VirgoCallActivity : ComponentActivity() {
                     }
 
                     if (!inPipMode) {
+                        callReactions.forEach { (rid, emoji) ->
+                            key(rid) {
+                                val riseAnim = remember { Animatable(0f) }
+                                LaunchedEffect(rid) {
+                                    riseAnim.animateTo(1f, tween(1800))
+                                    callReactions.removeAll { it.first == rid }
+                                }
+                                Text(
+                                    text = emoji,
+                                    fontSize = 32.sp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 130.dp)
+                                        .offset(
+                                            x = (((rid % 5L).toInt() - 2) * 26).dp,
+                                            y = (-riseAnim.value * 260f).dp
+                                        )
+                                        .alpha(1f - riseAnim.value)
+                                )
+                            }
+                        }
+                    }
+
+                    if (!inPipMode) {
                     AnimatedVisibility(
                         visible = controlsVisible || !isConnectedState || callType != "video",
                         enter = fadeIn(),
                         exit = fadeOut(),
                         modifier = Modifier.align(Alignment.BottomCenter)
                     ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (showReactionBar && isConnectedState) {
+                        Surface(
+                            color = VirgoSurfaceElevated.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier
+                                .padding(bottom = 4.dp)
+                                .border(0.8.dp, VirgoGold.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                listOf("❤️", "👍", "😂", "🔥", "👏").forEach { emoji ->
+                                    Text(
+                                        text = emoji,
+                                        fontSize = 22.sp,
+                                        modifier = Modifier.clickable {
+                                            rtcClient?.sendCallReaction(emoji)
+                                            callReactions.add(System.currentTimeMillis() to emoji)
+                                            showReactionBar = false
+                                            hideTimerKey++
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Surface(
                         color = Color.Transparent,
                         shape = RoundedCornerShape(36.dp),
                         modifier = Modifier
-                            .padding(horizontal = 20.dp, vertical = 28.dp)
+                            .padding(horizontal = 14.dp, vertical = 24.dp)
                             .fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .padding(horizontal = 8.dp, vertical = 12.dp)
                                 .fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
@@ -668,12 +813,47 @@ class VirgoCallActivity : ComponentActivity() {
                             if (callType == "video") {
                                 IconButton(
                                     onClick = {
+                                        videoPaused = !videoPaused
+                                        rtcClient?.setVideoEnabled(!videoPaused)
+                                        hideTimerKey++
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(if (videoPaused) VirgoGold else Color.Black.copy(alpha = 0.32f))
+                                ) {
+                                    Icon(
+                                        imageVector = if (videoPaused) Icons.Default.VideocamOff else Icons.Default.Videocam,
+                                        contentDescription = "Camera",
+                                        tint = if (videoPaused) VirgoBg else VirgoText
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
                                         rtcClient?.switchCamera()
                                         hideTimerKey++
                                     },
-                                    modifier = Modifier.size(54.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))
+                                    modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))
                                 ) {
                                     Icon(Icons.Default.Cameraswitch, contentDescription = "Switch Camera", tint = VirgoText)
+                                }
+                            }
+                            if (isConnectedState) {
+                                IconButton(
+                                    onClick = {
+                                        showReactionBar = !showReactionBar
+                                        hideTimerKey++
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(if (showReactionBar) VirgoGold else Color.Black.copy(alpha = 0.32f))
+                                ) {
+                                    Icon(
+                                        Icons.Default.EmojiEmotions,
+                                        contentDescription = "Reactions",
+                                        tint = if (showReactionBar) VirgoBg else VirgoText
+                                    )
                                 }
                             }
                             IconButton(
@@ -726,6 +906,7 @@ class VirgoCallActivity : ComponentActivity() {
                                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Speaker", tint = if (speaker) VirgoBg else VirgoText)
                             }
                         }
+                    }
                     }
                     }
                     }
@@ -860,6 +1041,11 @@ class VirgoCallActivity : ComponentActivity() {
                     p2pTransferProgress = null
                     p2pTransferStatus = ""
                     Toast.makeText(this@VirgoCallActivity, err, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onIncomingCallReaction = { emoji ->
+                runOnUiThread {
+                    callReactions.add(System.currentTimeMillis() to emoji)
                 }
             }
         )

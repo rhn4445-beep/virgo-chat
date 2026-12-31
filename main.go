@@ -87,7 +87,7 @@ type Client struct {
 	Send      chan []byte
 }
 
-var serverBuildTime = "v3.36.0"
+var serverBuildTime = "v3.37.0"
 
 func authenticateRequestUser(db *VirgoDB, r *http.Request) (string, bool) {
 	if db == nil {

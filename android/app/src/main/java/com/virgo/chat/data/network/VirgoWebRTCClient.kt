@@ -20,7 +20,8 @@ class VirgoWebRTCClient(
     private val onConnected: () -> Unit,
     private val onIncomingFileProgress: (Float) -> Unit = {},
     private val onIncomingFileReady: (File) -> Unit = {},
-    private val onIncomingFileError: (String) -> Unit = {}
+    private val onIncomingFileError: (String) -> Unit = {},
+    private val onIncomingCallReaction: (String) -> Unit = {}
 ) {
     private val eglBase: EglBase = EglBase.create()
     val eglContext: EglBase.Context get() = eglBase.eglBaseContext
@@ -224,8 +225,46 @@ class VirgoWebRTCClient(
         localAudioTrack?.setEnabled(!muted)
     }
 
+    fun setVideoEnabled(enabled: Boolean) {
+        localVideoTrack?.setEnabled(enabled)
+    }
+
     fun switchCamera() {
         runCatching { videoCapturer?.switchCamera(null) }
+    }
+
+    fun sendCallReaction(emoji: String) {
+        val dc = dataChannel ?: return
+        if (dc.state() != DataChannel.State.OPEN) return
+        val bytes = JSONObject().apply {
+            put("type", "call_reaction")
+            put("emoji", emoji)
+        }.toString().toByteArray(Charsets.UTF_8)
+        runCatching { dc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false)) }
+    }
+
+    fun queryNetworkQuality(onResult: (String) -> Unit) {
+        val pc = peerConnection ?: return
+        pc.getStats { report ->
+            var rttSec: Double? = null
+            report.statsMap.values.forEach { stats ->
+                if (stats.type == "candidate-pair") {
+                    val nominated = stats.members["nominated"] as? Boolean ?: false
+                    val state = stats.members["state"] as? String ?: ""
+                    if (nominated || state == "succeeded") {
+                        val rtt = (stats.members["currentRoundTripTime"] as? Number)?.toDouble()
+                        if (rtt != null) rttSec = rtt
+                    }
+                }
+            }
+            val label = when {
+                rttSec == null -> "HD"
+                rttSec!! < 0.16 -> "HD"
+                rttSec!! < 0.35 -> "Fair"
+                else -> "Weak"
+            }
+            onResult(label)
+        }
     }
 
     fun startScreenShare(permissionData: Intent, onRenegotiate: (String) -> Unit, onStopped: () -> Unit) {
@@ -327,6 +366,10 @@ class VirgoWebRTCClient(
                     "wt_file_cancel" -> {
                         closeIncomingFile(delete = true)
                         onIncomingFileError("Peer cancelled video transfer")
+                    }
+                    "call_reaction" -> {
+                        val emoji = json.optString("emoji", "")
+                        if (emoji.isNotBlank()) onIncomingCallReaction(emoji)
                     }
                 }
             }.onFailure {
